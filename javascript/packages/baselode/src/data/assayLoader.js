@@ -215,10 +215,15 @@ function nonValuePolicyKey(fields = ASSAY_NON_VALUE_FIELDS) {
 }
 
 class AssayFileScanner {
-  constructor(file, sourceColumnMap, cacheable) {
+  /**
+   * @param {*} file - CSV source
+   * @param {Object|null} columnMap - Normalized column map snapshot
+   *   (snapshotColumnMap), shared with the cache key
+   * @param {boolean} cacheable - Whether the scanner is remembered
+   */
+  constructor(file, columnMap, cacheable) {
     this.file = file;
-    // Normalized once: the cache key and every pass use the same mappings.
-    this.sourceColumnMap = snapshotColumnMap(sourceColumnMap);
+    this.sourceColumnMap = columnMap;
     // Whether this scanner is remembered for its source, so metadata
     // collected in a pass can serve later requests.
     this.cacheable = cacheable;
@@ -378,10 +383,12 @@ const scannersBySource = new WeakMap();
 const MAX_COLUMN_MAPS_PER_FILE = 8;
 
 function assayFileScanner(file, sourceColumnMap) {
+  // Normalized once: the cache key and every pass use the same mappings.
+  const columnMap = snapshotColumnMap(sourceColumnMap);
   // Only File and Blob inputs can be read again, so only they are remembered
   // and share passes. Text and one-shot streams are read at once.
   if (typeof Blob === 'undefined' || !(file instanceof Blob)) {
-    return new AssayFileScanner(file, sourceColumnMap, false);
+    return new AssayFileScanner(file, columnMap, false);
   }
   let byColumnMap = scannersBySource.get(file);
   if (!byColumnMap) {
@@ -390,18 +397,26 @@ function assayFileScanner(file, sourceColumnMap) {
   }
   // Keyed by the mappings' contents, so equal maps share passes and a
   // changed map gets its own.
-  const key = columnMapKey(sourceColumnMap);
+  const key = columnMapKey(columnMap);
   let scanner = byColumnMap.get(key);
   if (scanner) {
     byColumnMap.delete(key);
   } else {
-    scanner = new AssayFileScanner(file, sourceColumnMap, true);
+    scanner = new AssayFileScanner(file, columnMap, true);
     if (byColumnMap.size >= MAX_COLUMN_MAPS_PER_FILE) {
       byColumnMap.delete(byColumnMap.keys().next().value);
     }
   }
   byColumnMap.set(key, scanner);
   return scanner;
+}
+
+// Runs a scanner request so that setup errors (such as an invalid column
+// map) reject the returned promise rather than throwing.
+function scanWith(file, sourceColumnMap, request) {
+  return new Promise((resolve) => {
+    resolve(request(assayFileScanner(file, sourceColumnMap)));
+  });
 }
 
 function withContext(context) {
@@ -421,7 +436,7 @@ function withContext(context) {
  * @returns {Promise<Array<string>>} Array of unique hole IDs
  */
 export function parseAssayHoleIds(file, sourceColumnMap = null) {
-  return assayFileScanner(file, sourceColumnMap).readMetadata('holeIds')
+  return scanWith(file, sourceColumnMap, (scanner) => scanner.readMetadata('holeIds'))
     .then((holeIds) => [...holeIds], withContext('parseAssayHoleIds'));
 }
 
@@ -436,7 +451,7 @@ export function parseAssayHoleIds(file, sourceColumnMap = null) {
  * @returns {Promise<Array<{holeId: string}>>} Array of objects with hole IDs that have assay data
  */
 export function parseAssayHoleIdsWithAssays(file, sourceColumnMap = null) {
-  return assayFileScanner(file, sourceColumnMap).readMetadata('holeIdsWithAssays')
+  return scanWith(file, sourceColumnMap, (scanner) => scanner.readMetadata('holeIdsWithAssays'))
     .then((holeIds) => holeIds.map((holeId) => ({ holeId })), withContext('parseAssayHoleIdsWithAssays'));
 }
 
@@ -457,7 +472,7 @@ export function parseAssayHole(file, holeId, config = null, sourceColumnMap = nu
   if (!wanted) {
     return Promise.reject(withDataErrorContext('parseAssayHole', new Error('Missing hole id')));
   }
-  return assayFileScanner(file, sourceColumnMap).readHoleIntervals(wanted).then(
+  return scanWith(file, sourceColumnMap, (scanner) => scanner.readHoleIntervals(wanted)).then(
     (intervals) => (intervals?.length ? intervalsToHole(wanted, intervals) : null),
     withContext('parseAssayHole'),
   );

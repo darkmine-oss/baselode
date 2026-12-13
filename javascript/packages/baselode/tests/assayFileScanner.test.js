@@ -48,7 +48,7 @@ beforeEach(() => {
   parseSpy = vi.spyOn(Papa, 'parse');
 });
 
-const csvFile = () => new File([CSV], 'assays.csv', { type: 'text/csv' });
+const csvFile = (text = CSV) => new File([text], 'assays.csv', { type: 'text/csv' });
 
 describe('File-based assay parsers', () => {
   it('reads the file once for hole requests made together', async () => {
@@ -277,11 +277,21 @@ describe('column standardizers', () => {
   });
 
   it('keeps using the column map it was given after the caller changes it', async () => {
-    const file = csvFile(CSV.replace('hole_id', 'drill'));
+    const file = csvFile(CSV.replace('Hole ID', 'Drill'));
     const target = ['hole_id'];
-    await expect(parseAssayHoleIds(file, { drill: target })).resolves.toEqual(['DH1', 'DH2', 'DH3']);
+    const map = { drill: target };
+    await expect(parseAssayHoleIds(file, map)).resolves.toEqual(['DH1', 'DH2', 'DH3']);
     target[0] = 'other';
-    await expect(parseAssayHole(file, 'DH1', { drill: 'hole_id' })).resolves.not.toBeNull();
+    const hole = await parseAssayHole(file, 'DH1', null, { drill: 'hole_id' });
+    expect(hole?.id ?? hole?.holeId).toBe('DH1');
+    expect(parseSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects, rather than throws, on an invalid column map', () => {
+    const bad = { drill: { toString: null } };
+    let result;
+    expect(() => { result = parseAssayHoleIds('Drill\nDH1\n', bad); }).not.toThrow();
+    return expect(result).rejects.toThrow();
   });
 
   it('keys column maps by their normalized contents', async () => {
