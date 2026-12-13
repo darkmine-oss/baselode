@@ -1251,6 +1251,23 @@ scene.setBlockClickHandler((blockRow) => console.log(blockRow));
 scene.dispose();
 ```
 
+#### Rendering on demand
+
+The scene draws a frame only when something visible may have changed: the camera moves, an animation runs (camera tween, colour cross-fade, pivot marker fade, gizmo turn), the viewport is resized, or a `Baselode3DScene` method or exported scene-module function such as `setDrillholeFilter(scene, ...)` is called. An untouched scene draws nothing. Orbit controls have no damping: the camera stops when you let go, and so does drawing. OrbitControls is updated only after the camera or orbit target changes, on a requested frame (call `scene.requestRender()` after changing limits such as `controls.maxDistance`), in continuous mode, or while `controls.autoRotate` is on; setting `controls.enableDamping = true` brings the glide back but makes the scene redraw continuously.
+
+Changes made to three.js objects directly, through `scene.scene`, need `scene.requestRender()` to appear. If you cannot call it, set `idleRenderIntervalMs` to redraw periodically.
+
+```js
+const scene = new Baselode3DScene({
+  idleRenderIntervalMs: 0,     // > 0 redraws periodically (default 0: never)
+  renderMode: 'on-demand',     // 'continuous' draws every frame
+});
+
+scene.init(containerElement);
+scene.scene.add(myMesh);
+scene.requestRender();
+```
+
 #### Drillholes: one mesh, colour by anything
 
 All drillholes are drawn as **one merged tube mesh**.  Colour is resolved in

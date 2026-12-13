@@ -275,6 +275,7 @@ export function buildStripLogGroup(hole, stripLog) {
  *       - `valueMax`      {number} explicit maximum value for scaling
  */
 export function setStripLogs(sceneCtx, holes, stripLogs) {
+  sceneCtx?.requestRender?.();
   if (!sceneCtx.scene) return;
 
   clearStripLogs(sceneCtx);
@@ -304,6 +305,7 @@ export function setStripLogs(sceneCtx, holes, stripLogs) {
  * @param {object} sceneCtx - Baselode3DScene instance
  */
 export function clearStripLogs(sceneCtx) {
+  sceneCtx?.requestRender?.();
   if (!sceneCtx.stripLogGroups) return;
   sceneCtx.stripLogGroups.forEach((group) => {
     if (sceneCtx.scene) sceneCtx.scene.remove(group);

@@ -74,6 +74,8 @@ export function initSelectionGlow(sceneCtx) {
       const outputPass = new OutputPass();
       composer.addPass(outputPass);
       sceneCtx._outputPass = outputPass;
+      // A selection drawn before the pass arrived lacks its colour conversion.
+      sceneCtx.requestRender?.();
     })
     .catch(() => { /* older three: composer output stays untransformed */ });
 }
@@ -99,6 +101,7 @@ export function resizeGlow(sceneCtx, width, height) {
  * @param {THREE.Object3D|null} object - Object to highlight, or null to clear
  */
 export function applySelection(sceneCtx, object) {
+  sceneCtx?.requestRender?.();
   if (!sceneCtx._outlinePass) return;
   sceneCtx._outlinePass.selectedObjects = object ? [object] : [];
   sceneCtx._selectedObject = object || null;

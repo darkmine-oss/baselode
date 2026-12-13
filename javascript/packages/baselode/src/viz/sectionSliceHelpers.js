@@ -55,7 +55,11 @@ export class SectionHelper {
   setPosition(position) {
     if (!Number.isFinite(position)) return this;
     this.position = position;
-    if (this.plane) this.plane.constant = -position;
+    if (this.plane) {
+      this.plane.constant = -position;
+      // Moving the plane can clip geometry without a visible camera change.
+      requestRender(this.ctx);
+    }
     this._setSectionViewPosition();
     return this;
   }
@@ -135,6 +139,7 @@ export class SectionHelper {
     if (!renderer) return;
     renderer.clippingPlanes = [...(renderer.clippingPlanes || []), ...planes];
     renderer.localClippingEnabled = true;
+    requestRender(this.ctx);
   }
 
   _removePlanes(planes) {
@@ -143,6 +148,7 @@ export class SectionHelper {
     const removed = new Set(planes.filter(Boolean));
     renderer.clippingPlanes = (renderer.clippingPlanes || []).filter((plane) => !removed.has(plane));
     renderer.localClippingEnabled = this.savedLocalClippingEnabled;
+    requestRender(this.ctx);
   }
 }
 
@@ -182,6 +188,7 @@ export class SliceHelper {
     }
     this.ctx._baselodeViewingHelper = this;
     this.active = true;
+    requestRender(this.ctx);
     return this;
   }
 
@@ -211,6 +218,7 @@ export class SliceHelper {
     if (this.ctx._baselodeViewingHelper === this) this.ctx._baselodeViewingHelper = null;
     this.planes = [];
     this.active = false;
+    requestRender(this.ctx);
     return this;
   }
 
@@ -220,5 +228,11 @@ export class SliceHelper {
     const halfWidth = this.width / 2;
     this.planes[0].set(normal, -(this.position - halfWidth));
     this.planes[1].set(normal.clone().negate(), this.position + halfWidth);
+    requestRender(this.ctx);
   }
+}
+
+/** Ask an on-demand scene to draw the clipping change. */
+function requestRender(sceneCtx) {
+  sceneCtx?.requestRender?.();
 }

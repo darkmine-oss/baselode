@@ -195,9 +195,11 @@ export function createPivotIndicator(opts = {}) {
 export function updatePivotIndicator(sprite, { target, camera, viewportHeight, active, dt }) {
   if (!sprite) return;
   const goal = active ? 0.95 : 0;
-  const rate = active ? 12 : 4;
+  // Fades in over about 0.25 s and out over about 0.4 s; it snaps once
+  // within 0.02 of the goal (invisible), so the on-demand renderer can stop.
+  const rate = active ? 12 : 10;
   const o = sprite.material.opacity + (goal - sprite.material.opacity) * Math.min(1, rate * (dt || 0.016));
-  sprite.material.opacity = Math.abs(o - goal) < 0.005 ? goal : o;
+  sprite.material.opacity = Math.abs(o - goal) < 0.02 ? goal : o;
   sprite.visible = sprite.material.opacity > 0.01;
   if (!sprite.visible) return;
   sprite.position.copy(target);

@@ -26,6 +26,17 @@ function fmtCoord(v) {
   return v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
+// The scene leaves a settled camera untouched, so an unchanged view gives
+// identical numbers and exact comparison suffices.
+export function hudStateEqual(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => hudStateEqual(a[key], b[key]));
+}
+
 function useHudState(scene, hz = 10) {
   const [state, setState] = useState(null);
   const [hover, setHover] = useState(null);
@@ -33,15 +44,27 @@ function useHudState(scene, hz = 10) {
     if (!scene) return undefined;
     let frame = 0;
     let last = 0;
+    // Compared here rather than in a setState updater, so an unchanged
+    // snapshot queues no React update at all.
+    // Unset until the first poll, so a new scene's first values always land.
+    const unset = {};
+    let lastState = unset;
+    let lastHover = unset;
     const interval = 1000 / hz;
     const tick = (t) => {
       frame = requestAnimationFrame(tick);
       if (t - last < interval) return;
       last = t;
       const next = typeof scene.getHudState === 'function' ? scene.getHudState() : null;
-      if (next) setState(next);
+      if (next && !hudStateEqual(lastState, next)) {
+        lastState = next;
+        setState(next);
+      }
       const h = typeof scene.getHover === 'function' ? scene.getHover() : null;
-      setHover(h);
+      if (!hudStateEqual(lastHover, h)) {
+        lastHover = h;
+        setHover(h);
+      }
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
@@ -81,6 +104,9 @@ function Compass({ azimuthDeg, pitchDeg }) {
 
 function MiniMap({ state, paths, collars, onClick }) {
   const bounds = state?.bounds;
+  // getHudState returns a fresh bounds object each tick: key the projection
+  // on its values so it (and the hole traces) are only rebuilt on change.
+  const boundsKey = bounds ? `${bounds.minX}|${bounds.maxX}|${bounds.minY}|${bounds.maxY}` : '';
   const geometry = useMemo(() => {
     if (!bounds) return null;
     const w = bounds.maxX - bounds.minX;
@@ -95,7 +121,15 @@ function MiniMap({ state, paths, collars, onClick }) {
     const toY = (y) => size - (oy + (y - bounds.minY) * scale);
     const fromXY = (px, py) => ({ x: bounds.minX + (px - ox) / scale, y: bounds.minY + ((size - py) - oy) / scale });
     return { size, toX, toY, fromXY, scale, w, h };
-  }, [bounds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boundsKey]);
+  const tracePoints = useMemo(() => {
+    if (!geometry) return [];
+    return (paths || []).map((path) => path
+      .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+      .map((p) => `${geometry.toX(p.x)},${geometry.toY(p.y)}`)
+      .join(' '));
+  }, [paths, geometry]);
   if (!geometry || !state) return null;
   const { size, toX, toY, fromXY } = geometry;
   const clamp = (v) => Math.max(-size, Math.min(size * 2, v));
@@ -118,10 +152,9 @@ function MiniMap({ state, paths, collars, onClick }) {
         {footprint.length >= 3 && (
           <polygon points={footprint.map((p) => `${clamp(toX(p.x))},${clamp(toY(p.y))}`).join(' ')} className="baselode-hud-minimap-footprint" />
         )}
-        {(paths || []).map((path, i) => {
-          const pts = path.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)).map((p) => `${toX(p.x)},${toY(p.y)}`).join(' ');
-          return pts ? <polyline key={i} points={pts} className="baselode-hud-minimap-trace" /> : null;
-        })}
+        {tracePoints.map((pts, i) => (
+          pts ? <polyline key={i} points={pts} className="baselode-hud-minimap-trace" /> : null
+        ))}
         {(collars || []).map((c, i) => (
           <circle key={i} cx={toX(c.x)} cy={toY(c.y)} r="1.4" className="baselode-hud-minimap-collar" />
         ))}
