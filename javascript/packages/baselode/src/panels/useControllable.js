@@ -5,10 +5,18 @@
 
 import { useCallback, useRef, useState } from 'react';
 
-/** Whether applying `patch` to `current` would change any value. */
+/**
+ * Whether merging `patch` into `current` with object spread would change it:
+ * spread copies own enumerable keys, symbols included, and adds a key that
+ * is absent even when its value is undefined.
+ */
 function patchChanges(current, patch) {
   if (patch == null) return false;
-  return Object.keys(patch).some((key) => !Object.is(current?.[key], patch[key]));
+  if (typeof patch !== 'object') return true;
+  return Reflect.ownKeys(patch).some((key) => Object.prototype.propertyIsEnumerable.call(patch, key)
+    && (current == null
+      || !Object.prototype.hasOwnProperty.call(current, key)
+      || !Object.is(current[key], patch[key])));
 }
 
 /**

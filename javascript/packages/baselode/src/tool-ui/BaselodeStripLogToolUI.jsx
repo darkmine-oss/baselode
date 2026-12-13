@@ -501,10 +501,9 @@ export function BaselodeStripLogToolUI({
     })),
     [allowChartTypeSelection, allowPropertySelection, classified, selectableProperties, showLegend, tracks]
   );
-  const normalizedDepthRange = normalizeDepthRange(depthRange);
-  // Kept by value, so a new array with the same depths does not redraw.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by value
-  const controlledDepthRange = useMemo(() => normalizedDepthRange, [normalizedDepthRange?.[0], normalizedDepthRange?.[1]]);
+  // A new controlled range redraws the tracks even when its depths are
+  // unchanged, which restores a track whose zoom the parent rejected.
+  const controlledDepthRange = normalizeDepthRange(depthRange);
   const initialDepthRange = controlledDepthRange ?? normalizeDepthRange(defaultDepthRange);
   const [trackState, setTrackState] = useState(normalizedInitialTracks);
   const [localDepthRange, setLocalDepthRange] = useState(initialDepthRange);

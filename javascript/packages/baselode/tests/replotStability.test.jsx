@@ -55,14 +55,23 @@ describe('strip-log Tool UI redraws', () => {
     return renderer;
   }
 
-  it('does not redraw when the parent re-renders with new callbacks and an equal depth range', async () => {
-    const renderer = await mount({ depthRange: [1, 5], onDepthRangeChange: () => {}, onIntervalClick: () => {} });
+  it('does not redraw when the parent re-renders with new callbacks', async () => {
+    const renderer = await mount({ onDepthRangeChange: () => {}, onIntervalClick: () => {} });
     expect(Plotly.react).toHaveBeenCalledTimes(2);
     await act(async () => {
-      renderer.update(<BaselodeStripLogToolUI hole={hole} tracks={tracks} depthRange={[1, 5]} onDepthRangeChange={() => {}} onIntervalClick={() => {}} />);
+      renderer.update(<BaselodeStripLogToolUI hole={hole} tracks={tracks} onDepthRangeChange={() => {}} onIntervalClick={() => {}} />);
     });
     expect(Plotly.react).toHaveBeenCalledTimes(2);
     expect(Plotly.relayout).not.toHaveBeenCalled();
+  });
+
+  it('redraws to the controlled range after the parent rejects a zoom', async () => {
+    const renderer = await mount({ depthRange: [1, 5], onDepthRangeChange: () => {} });
+    const calls = Plotly.react.mock.calls.length;
+    await act(async () => {
+      renderer.update(<BaselodeStripLogToolUI hole={hole} tracks={tracks} depthRange={[1, 5]} onDepthRangeChange={() => {}} />);
+    });
+    expect(Plotly.react.mock.calls.length).toBeGreaterThan(calls);
   });
 
   it('calls the latest callbacks after a re-render', async () => {
@@ -98,6 +107,15 @@ describe('panel state', () => {
     expect(onChange).not.toHaveBeenCalled();
     await act(async () => { create(<Probe value={{ prop: 'cu' }} onChange={onChange} patch={{ prop: 'zn' }} seen={[]} />); });
     expect(onChange).toHaveBeenCalledWith({ prop: 'zn' });
+  });
+
+  it('applies patches that add a key or use a symbol key', async () => {
+    const onChange = vi.fn();
+    const sym = Symbol('k');
+    await act(async () => { create(<Probe value={{ prop: 'cu' }} onChange={onChange} patch={{ extra: undefined }} seen={[]} />); });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    await act(async () => { create(<Probe value={{ prop: 'cu', [sym]: 1 }} onChange={onChange} patch={{ [sym]: 2 }} seen={[]} />); });
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 });
 
