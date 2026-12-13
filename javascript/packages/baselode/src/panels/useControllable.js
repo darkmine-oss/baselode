@@ -5,6 +5,12 @@
 
 import { useCallback, useRef, useState } from 'react';
 
+/** Whether applying `patch` to `current` would change any value. */
+function patchChanges(current, patch) {
+  if (patch == null) return false;
+  return Object.keys(patch).some((key) => !Object.is(current?.[key], patch[key]));
+}
+
 /**
  * Controlled / uncontrolled state hook used by every panel.
  *
@@ -63,16 +69,17 @@ export function useControllable({ value, onChange, defaultValue } = {}) {
     if (isControlled) {
       const current = value;
       const patch = typeof patchOrFn === 'function' ? patchOrFn(current) : patchOrFn;
-      // Patch functions returning null / undefined → no-op (the
-      // current state stays).  Same shape as React's `setState`
-      // returning early when the next value is the same reference.
-      if (patch == null) return;
+      // Patches returning null / undefined, or changing nothing, are a
+      // no-op (the current state stays). Same shape as React's `setState`
+      // returning early when the next value is the same reference, and it
+      // keeps the panel from re-plotting on an unchanged state.
+      if (!patchChanges(current, patch)) return;
       onChange({ ...current, ...patch });
       return;
     }
     setInternal((current) => {
       const patch = typeof patchOrFn === 'function' ? patchOrFn(current) : patchOrFn;
-      if (patch == null) return current;
+      if (!patchChanges(current, patch)) return current;
       return { ...current, ...patch };
     });
   }, [isControlled, value, onChange]);

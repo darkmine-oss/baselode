@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Plotly from 'plotly.js-dist-min';
 import { buildPlotConfig } from './drillholeViz.js';
 import { formatPropertyLabel } from '../data/propertyLabels.js';
@@ -230,6 +230,11 @@ function TracePlot({
   }
   const hole = graph?.hole;
   const points = graph?.points || [];
+  // Redraw when the colour map's contents change, not on every new object
+  // literal from the caller.
+  const colourMapKey = colourMap && typeof colourMap === 'object' ? JSON.stringify(colourMap) : colourMap;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by value
+  const stableColourMap = useMemo(() => colourMap, [colourMapKey]);
   const property = config?.property || '';
   const meta = propertyMeta?.[property];
   const chartType = config?.chartType || DEFAULT_NUMERIC_CHART_TYPE;
@@ -384,11 +389,11 @@ function TracePlot({
       } else if (displayType === DISPLAY_CATEGORICAL && effectiveChartType === 'point-log') {
         // Categorical interval points carry the category in `val` and the
         // interval mid-depth in `z`.
-        plotData = buildPointLogConfig({ rows: points, depthKey: 'z', categoryKey: 'val', startFromZero: config?.startFromZero === true, template, colourMap });
+        plotData = buildPointLogConfig({ rows: points, depthKey: 'z', categoryKey: 'val', startFromZero: config?.startFromZero === true, template, colourMap: stableColourMap });
       } else {
         plotData = buildPlotConfig({
           points,
-          colourMap,
+          colourMap: stableColourMap,
           isCategorical: displayType === DISPLAY_CATEGORICAL,
           property,
           chartType: effectiveChartType,
@@ -460,6 +465,7 @@ function TracePlot({
     selectedColorBy,
     config?.usePatterns,
     config?.patternMap,
+    stableColourMap,
     hasPlotSize,
   ]);
 

@@ -68,7 +68,7 @@ export function BaselodeTernaryPanel({
     if (!categoricals.length) return;
     const defaultColor = defaultColorByColumn(categoricals);
     if (!defaultColor) return;
-    setState((current) => (current.colorBy ? {} : { colorBy: defaultColor }));
+    setState((current) => (current.colorBy ? null : { colorBy: defaultColor }));
   }, [categoricals, setState]);
 
   const config = useMemo(() => buildTernaryPlotConfig(rows || [], {

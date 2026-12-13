@@ -23,7 +23,9 @@ import { buildIntervalPoints, holeHasData } from './drillholeViz.js';
  */
 export function mergeHoleSets(primary, extra) {
   if (!extra?.length) return primary;
-  const byId = new Map(primary.map((h) => [h.id || h.holeId, { ...h }]));
+  // Holes that gain no rows keep their identity, so per-track memoisation
+  // downstream can tell they did not change.
+  const byId = new Map(primary.map((h) => [h.id || h.holeId, h]));
   for (const eh of extra) {
     const id = eh.id || eh.holeId;
     if (!id) continue;
@@ -33,12 +35,9 @@ export function mergeHoleSets(primary, extra) {
       // caller's array identity changes (e.g. another async source lands),
       // re-presenting rows already merged — concatenating those again would
       // double every marker on point-based tracks.
-      const mergedPoints = [...(existing.points || [])];
-      const seenPoints = new Set(mergedPoints);
-      for (const point of eh.points || []) {
-        if (!seenPoints.has(point)) mergedPoints.push(point);
-      }
-      byId.set(id, { ...existing, points: mergedPoints });
+      const seenPoints = new Set(existing.points || []);
+      const added = (eh.points || []).filter((point) => !seenPoints.has(point));
+      if (added.length) byId.set(id, { ...existing, points: [...(existing.points || []), ...added] });
     } else {
       byId.set(id, eh);
     }
@@ -281,11 +280,32 @@ export default function useDrillholeTraceGrid({
     [holeIds]
   );
 
+  // Per-track cache: a track whose inputs are unchanged keeps its graph
+  // object (and its points arrays), so its TracePlot does not redraw when
+  // another track changes or another hole finishes loading.
+  const graphCacheRef = useRef([]);
   const traceGraphs = useMemo(() => {
     const allProps = [...numericProps, ...categoricalProps, ...commentProps];
-    return Array.from({ length: plotCount }).map((_, idx) => {
+    const propsKey = [numericProps, categoricalProps, commentProps].map((list) => list.join('\u0000')).join('\u0001');
+    const cache = graphCacheRef.current;
+    const graphs = Array.from({ length: plotCount }).map((_, idx) => {
       const cfg = traceConfigs[idx] || {};
       const hole = holes.find((h) => (h.id || h.holeId) === cfg.holeId) || null;
+      const inputs = [
+        cfg.holeId, cfg.property, cfg.chartType, cfg.colorBy,
+        Array.isArray(cfg.multiProps) ? cfg.multiProps.join('\u0000') : null,
+        hole, defaultProp, propsKey, loadingHoles.includes(cfg.holeId),
+      ];
+      const cached = cache[idx];
+      if (cached && cached.inputs.every((value, i) => Object.is(value, inputs[i]))) return cached.graph;
+      const graph = buildTraceGraph(cfg, hole);
+      cache[idx] = { inputs, graph };
+      return graph;
+    });
+    cache.length = plotCount;
+    return graphs;
+
+    function buildTraceGraph(cfg, hole) {
 
       // Per-hole property list: only columns this hole actually has data for
       const holePropertyOptions = hole
@@ -367,7 +387,7 @@ export default function useDrillholeTraceGrid({
         multiSeries,
         label: holeId
       };
-    });
+    }
   }, [traceConfigs, holes, defaultProp, categoricalProps, commentProps, loadingHoles, plotCount, numericProps]);
 
   const handleConfigChange = (index, patch) => {
