@@ -133,6 +133,41 @@ describe('File-based assay parsers', () => {
     expect(parseSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('answers a metadata request made during a pass from that pass', async () => {
+    const file = csvFile();
+    const first = parseAssayHole(file, 'DH1');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    // The next pass (for DH3) fails; the hole IDs come from the running one.
+    parseSpy.mockImplementationOnce((_input, config) => config.error(new Error('second pass failed')));
+    const later = parseAssayHole(file, 'DH3');
+    const ids = parseAssayHoleIds(file);
+    await expect(ids).resolves.toEqual(['DH1', 'DH2', 'DH3']);
+    await expect(first).resolves.toEqual(parseAssayHoleFromRows(ROWS, 'DH1'));
+    await expect(later).rejects.toThrow('parseAssayHole: second pass failed');
+    expect(parseSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads CSV text without collecting hole IDs nobody asked for', async () => {
+    const hole = await parseAssayHole(CSV, 'DH3');
+    expect(hole).toEqual(parseAssayHoleFromRows(ROWS, 'DH3'));
+    expect(await parseAssayHoleIds(CSV)).toEqual(['DH1', 'DH2', 'DH3']);
+  });
+
+  it('rebuilds the assay hole IDs when the non-value fields change', async () => {
+    const { ASSAY_NON_VALUE_FIELDS } = await import('../src/data/assayFieldSets.js');
+    const file = new File(['hole_id,from,to,lab_id,au\nDH1,0,1,L1,\nDH2,0,1,L2,0.5\n'], 'lab.csv');
+    expect((await parseAssayHoleIdsWithAssays(file)).map((h) => h.holeId)).toEqual(['DH1', 'DH2']);
+    ASSAY_NON_VALUE_FIELDS.add('lab_id');
+    try {
+      expect((await parseAssayHoleIdsWithAssays(file)).map((h) => h.holeId)).toEqual(['DH2']);
+    } finally {
+      ASSAY_NON_VALUE_FIELDS.delete('lab_id');
+    }
+    expect((await parseAssayHoleIdsWithAssays(file)).map((h) => h.holeId)).toEqual(['DH1', 'DH2']);
+  });
+
   it('gives concurrent requests for one hole independent values', async () => {
     const file = new File(['hole_id,from,to,sampled\nDH1,0,1,2024-01-02T00:00:00Z\n'], 'dated.csv');
     const [a, b] = await Promise.all([parseAssayHole(file, 'DH1'), parseAssayHole(file, 'DH1')]);

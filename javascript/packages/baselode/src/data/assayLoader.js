@@ -202,18 +202,37 @@ const PAPA_ASSAY_OPTIONS = {
  * later changes to the caller's object do not mix mappings.
  * @private
  */
+// Hole IDs "with assays" depend on which fields count as non-values; that
+// set is exported and can change, so cached metadata records the policy it
+// was built with.
+function nonValuePolicyKey() {
+  return [...ASSAY_NON_VALUE_FIELDS].sort().join('\u0000');
+}
+
 class AssayFileScanner {
-  constructor(file, sourceColumnMap) {
+  constructor(file, sourceColumnMap, cacheable) {
     this.file = file;
     this.sourceColumnMap = sourceColumnMap ? { ...sourceColumnMap } : null;
+    // Whether this scanner is remembered for its source, so metadata
+    // collected in a pass can serve later requests.
+    this.cacheable = cacheable;
     this.metadata = null;
+    this.metadataPass = null;
     this.next = null;
     this.running = Promise.resolve();
   }
 
+  _currentMetadata() {
+    return this.metadata?.policy === nonValuePolicyKey() ? this.metadata : null;
+  }
+
   /** @returns {Promise<{holeIds: string[], holeIdsWithAssays: string[]}>} */
   readMetadata() {
-    if (this.metadata) return Promise.resolve(this.metadata);
+    const metadata = this._currentMetadata();
+    if (metadata) return Promise.resolve(metadata);
+    // A pass already collecting metadata answers it, without waiting for
+    // passes queued after it.
+    if (this.metadataPass) return this.metadataPass.then((result) => result.metadata);
     return this._enqueue(null).then((result) => result.metadata);
   }
 
@@ -237,30 +256,36 @@ class AssayFileScanner {
   _enqueue(holeId) {
     let batch = this.next;
     if (!batch) {
-      batch = { wanted: new Set() };
+      batch = { wanted: new Set(), wantsMetadata: false };
       this.next = batch;
       batch.promise = this.running.then(() => {
         if (this.next === batch) this.next = null;
         // A metadata request queued behind the pass that produced it.
-        if (!batch.wanted.size && this.metadata) {
-          return { metadata: this.metadata, intervalsByHole: new Map(), handedOut: null };
+        const metadata = this._currentMetadata();
+        if (!batch.wanted.size && metadata) {
+          return { metadata, intervalsByHole: new Map(), handedOut: null };
         }
-        return this._scan(batch.wanted);
+        return this._scan(batch);
       });
       // Sequence passes without keeping the last one's intervals alive.
       this.running = batch.promise.then(() => {}, () => {});
     }
-    if (holeId !== null) batch.wanted.add(holeId);
+    if (holeId === null) batch.wantsMetadata = true;
+    else batch.wanted.add(holeId);
     return batch.promise;
   }
 
-  _scan(wanted) {
-    const needMetadata = !this.metadata;
+  _scan(batch) {
+    const { wanted } = batch;
+    const cached = this._currentMetadata();
+    // One-off sources (CSV text) collect metadata only when asked for it.
+    const needMetadata = !cached && (this.cacheable || batch.wantsMetadata);
+    const policy = nonValuePolicyKey();
     const holeIds = new Set();
     const withAssays = new Map();
     const intervalsByHole = new Map();
     const standardize = createColumnStandardizer(this.sourceColumnMap);
-    return new Promise((resolve, reject) => {
+    const pass = new Promise((resolve, reject) => {
       Papa.parse(this.file, {
         ...PAPA_ASSAY_OPTIONS,
         step: (results) => {
@@ -272,17 +297,26 @@ class AssayFileScanner {
           if (wanted.size) addInterval(intervalsByHole, row, wanted);
         },
         complete: () => {
+          let metadata = cached;
           if (needMetadata) {
-            this.metadata = {
+            metadata = {
               holeIds: Array.from(holeIds),
               holeIdsWithAssays: Array.from(withAssays.keys()),
+              policy,
             };
+            this.metadata = metadata;
           }
-          resolve({ metadata: this.metadata, intervalsByHole, handedOut: new Set() });
+          resolve({ metadata, intervalsByHole, handedOut: new Set() });
         },
         error: reject,
       });
     });
+    if (needMetadata) {
+      this.metadataPass = pass;
+      const clear = () => { if (this.metadataPass === pass) this.metadataPass = null; };
+      pass.then(clear, clear);
+    }
+    return pass;
   }
 }
 
@@ -295,7 +329,7 @@ function assayFileScanner(file, sourceColumnMap) {
   // Only objects (File, Blob) can be remembered; other inputs Papa accepts
   // get a scanner of their own.
   if (file === null || (typeof file !== 'object' && typeof file !== 'function')) {
-    return new AssayFileScanner(file, sourceColumnMap);
+    return new AssayFileScanner(file, sourceColumnMap, false);
   }
   let byColumnMap = scannersBySource.get(file);
   if (!byColumnMap) {
@@ -309,7 +343,7 @@ function assayFileScanner(file, sourceColumnMap) {
   if (scanner) {
     byColumnMap.delete(key);
   } else {
-    scanner = new AssayFileScanner(file, sourceColumnMap);
+    scanner = new AssayFileScanner(file, sourceColumnMap, true);
     if (byColumnMap.size >= MAX_COLUMN_MAPS_PER_FILE) {
       byColumnMap.delete(byColumnMap.keys().next().value);
     }
