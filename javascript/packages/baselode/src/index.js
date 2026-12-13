@@ -435,7 +435,9 @@ export {
 
 export {
   dipAzimuthToNormal,
-  buildStructuralDiscs
+  buildStructuralDiscs,
+  sortStructuralDiscs,
+  structuralDiscAt
 } from './viz/structuralScene.js';
 
 export {

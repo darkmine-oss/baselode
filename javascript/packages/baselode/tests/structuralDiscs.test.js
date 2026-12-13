@@ -1,0 +1,161 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+
+import {
+  buildStructuralDiscs,
+  clearStructuralDiscs,
+  getStructuralHighlightMesh,
+  sortStructuralDiscs,
+  structuralDiscAt,
+  updateStructuralDiscsFrame,
+} from '../src/viz/structuralScene.js';
+import { pickScene, updateSelectionFromPointer } from '../src/viz/sceneClickHandler.js';
+
+// Discs along x at a large northing, of different types.
+function rows(count = 3, northing = 6500000) {
+  const types = ['bedding', 'fault', 'joint'];
+  return Array.from({ length: count }, (_, i) => ({
+    x: 500000 + i * 20,
+    y: northing,
+    z: 300,
+    dip: 0, // horizontal: the disc faces up
+    azimuth: 0,
+    structure_type: types[i % types.length],
+    hole_id: `H${i}`,
+    depth: 10 + i,
+  }));
+}
+
+function discMesh(group) {
+  expect(group.children).toHaveLength(1);
+  return group.children[0];
+}
+
+// A world-space ray straight down onto disc i of rows().
+function rayDownOnto(i, northing = 6500000) {
+  return new THREE.Raycaster(new THREE.Vector3(500000 + i * 20, northing, 1000), new THREE.Vector3(0, 0, -1));
+}
+
+describe('structural discs', () => {
+  it('builds one instanced mesh with a colour per measurement', () => {
+    const group = buildStructuralDiscs(rows(), { colorMap: null });
+    const mesh = discMesh(group);
+    expect(mesh.isInstancedMesh).toBe(true);
+    expect(mesh.count).toBe(3);
+    const colour = new THREE.Color();
+    mesh.getColorAt(1, colour);
+    expect(colour.getHex()).toBe(new THREE.Color('#dc2626').getHex()); // fault
+    expect(mesh.userData.structures.map((s) => s.hole_id)).toEqual(['H0', 'H1', 'H2']);
+  });
+
+  it('keeps instance positions small next to large map coordinates', () => {
+    const mesh = discMesh(buildStructuralDiscs(rows()));
+    const instance = new THREE.Matrix4();
+    const local = new THREE.Vector3();
+    for (let i = 0; i < 3; i += 1) {
+      mesh.getMatrixAt(i, instance);
+      local.setFromMatrixPosition(instance);
+      expect(Math.abs(local.x)).toBeLessThan(100);
+      // World position in double precision, as three.js composes it.
+      expect(mesh.position.x + local.x).toBe(500000 + i * 20);
+      expect(mesh.position.y + local.y).toBe(6500000);
+    }
+  });
+
+  it('skips rows without coordinates or orientation', () => {
+    const group = buildStructuralDiscs([{ x: 1, y: 2 }, { x: 1, y: 2, z: 3, dip: null, azimuth: 4 }]);
+    expect(group.children).toHaveLength(0);
+  });
+
+  it('draws the discs back to front and keeps picking in step', () => {
+    const mesh = discMesh(buildStructuralDiscs(rows()));
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    // Looking along -x from the east: disc 0 (lowest x) is farthest.
+    camera.position.set(500200, 6500000, 300);
+    camera.lookAt(500000, 6500000, 300);
+    expect(sortStructuralDiscs(mesh, camera)).toBe(false); // already far to near
+    camera.position.set(499800, 6500000, 300);
+    camera.lookAt(500100, 6500000, 300);
+    expect(sortStructuralDiscs(mesh, camera)).toBe(true);
+    expect(Array.from(mesh.userData.order)).toEqual([2, 1, 0]);
+    expect(sortStructuralDiscs(mesh, camera)).toBe(false);
+    // Slot 0 now draws disc 2, in disc 2's colour.
+    const colour = new THREE.Color();
+    mesh.getColorAt(0, colour);
+    expect(colour.getHex()).toBe(new THREE.Color('#9333ea').getHex()); // joint
+    mesh.updateMatrixWorld();
+    for (let i = 0; i < 3; i += 1) {
+      const hit = rayDownOnto(i).intersectObject(mesh, false)[0];
+      expect(structuralDiscAt(hit).hole_id).toBe(`H${i}`);
+    }
+  });
+
+  it('outlines only the picked disc', () => {
+    const scene = new THREE.Scene();
+    const group = buildStructuralDiscs(rows());
+    scene.add(group);
+    scene.updateMatrixWorld();
+    const mesh = discMesh(group);
+    const sceneCtx = { scene };
+    const hit = rayDownOnto(1).intersectObject(mesh, false)[0];
+    const proxy = getStructuralHighlightMesh(sceneCtx, hit);
+    expect(proxy.isInstancedMesh).toBeFalsy();
+    scene.updateMatrixWorld(); // as the renderer does before drawing
+    expect(new THREE.Vector3().setFromMatrixPosition(proxy.matrixWorld).x).toBeCloseTo(500020, 6);
+    expect(getStructuralHighlightMesh(sceneCtx, hit)).toBe(proxy); // reused
+  });
+
+  it('picks and selects through the scene handlers', () => {
+    const scene = new THREE.Scene();
+    const group = buildStructuralDiscs(rows());
+    scene.add(group);
+    scene.updateMatrixWorld();
+    const selected = [];
+    const sceneCtx = {
+      scene,
+      blocks: [],
+      drillMeshes: [],
+      structuralMeshes: [discMesh(group)],
+      selectables: [discMesh(group)],
+      raycaster: rayDownOnto(2),
+      _outlinePass: { selectedObjects: [] },
+      drillholeLayer: null,
+    };
+    Object.defineProperty(sceneCtx._outlinePass, 'selectedObjects', {
+      get() { return selected; },
+      set(v) { selected.splice(0, selected.length, ...v); },
+    });
+    const hit = pickScene(sceneCtx);
+    expect(hit).toMatchObject({ type: 'structure', hole_id: 'H2', structure_type: 'joint', depth: 12 });
+    expect(hit.structures).toBeUndefined();
+    updateSelectionFromPointer(sceneCtx);
+    expect(selected).toHaveLength(1);
+    expect(selected[0]).toBe(sceneCtx._structuralHighlightMesh);
+    // Clearing the discs clears the outline and removes the proxy.
+    sceneCtx.structuralGroup = group;
+    clearStructuralDiscs(sceneCtx);
+    expect(selected).toHaveLength(0);
+    expect(sceneCtx._structuralHighlightMesh).toBeNull();
+    expect(scene.children).toHaveLength(0);
+  });
+
+  it('sorts each frame only while the discs are shown', () => {
+    const group = buildStructuralDiscs(rows());
+    const mesh = discMesh(group);
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    camera.position.set(499800, 6500000, 300);
+    camera.lookAt(500100, 6500000, 300);
+    const sceneCtx = { structuralGroup: group, structuralMeshes: [mesh], camera };
+    group.visible = false;
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(Array.from(mesh.userData.order)).toEqual([0, 1, 2]);
+    group.visible = true;
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(Array.from(mesh.userData.order)).toEqual([2, 1, 0]);
+  });
+});

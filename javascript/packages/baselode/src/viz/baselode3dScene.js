@@ -62,7 +62,8 @@ import { setBlocks as _setBlocks, clearBlocks as _clearBlocks, setBlockOpacity a
 import {
   setStructuralDiscs as _setStructuralDiscs,
   clearStructuralDiscs as _clearStructuralDiscs,
-  setStructuralDiscsVisible as _setStructuralDiscsVisible
+  setStructuralDiscsVisible as _setStructuralDiscsVisible,
+  updateStructuralDiscsFrame as _updateStructuralDiscsFrame
 } from './structuralScene.js';
 import {
   attachCanvasClickHandler as _attachCanvasClickHandler,
@@ -425,6 +426,7 @@ class Baselode3DScene {
     updateClipPlanes(this);
     const viewportHeight = this.container?.clientHeight || 1;
     _updateDrillholeFrame(this, { dt: delta, viewportHeight });
+    _updateStructuralDiscsFrame(this);
     this._updateAnchorsFrame(delta, viewportHeight, tweening, now);
     // Consume the invalidation before drawing, so a requestRender() raised
     // while drawing (for example from an onAfterRender callback) gets the
