@@ -212,11 +212,8 @@ function makeOrbitScene(position, target) {
 function addInitChangeListener(scene) {
   scene.controls.addEventListener('change', () => {
     if (!scene._updatingControls) return;
-    scene._poseAtChange.set([
-      ...scene.camera.position.toArray(), ...scene.camera.quaternion.toArray(),
-      ...scene.controls.target.toArray(),
-    ]);
-    scene._changedDuringUpdate = true;
+    // Same as init(): snapshot through the scene's own listener logic.
+    scene._recordStateAtChange();
   });
 }
 
@@ -346,21 +343,6 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(idleDraws(scene, 516, 2_000)).toBeLessThanOrEqual(1);
   });
 
-  it('keeps a frame requested by an OrbitControls change listener', () => {
-    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
-    idleDraws(scene, 0, 500);
-    const clampAgain = () => {
-      scene.controls.removeEventListener('change', clampAgain);
-      scene.controls.maxDistance = 10;
-      scene.requestRender();
-    };
-    scene.controls.addEventListener('change', clampAgain);
-    scene.controls.maxDistance = 25;
-    scene.requestRender();
-    idleDraws(scene, 500, 1_000);
-    expect(scene.controls.getDistance()).toBeCloseTo(10, 9);
-  });
-
   it('stays idle after an orbit limit clamps a settled camera', () => {
     const scene = makeOrbitScene(new THREE.Vector3(1, 1, 1), new THREE.Vector3(0, 0, 0));
     addInitChangeListener(scene);
@@ -369,6 +351,51 @@ describe('Baselode3DScene with OrbitControls', () => {
     scene.requestRender();
     idleDraws(scene, 500, 1_000);
     expect(idleDraws(scene, 1_000, 50_000)).toBe(0);
+  });
+
+  it('stays idle when a change listener requests a redraw on every change', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(1, 1, 1), new THREE.Vector3(0, 0, 0));
+    addInitChangeListener(scene);
+    scene.controls.addEventListener('change', () => scene.requestRender());
+    idleDraws(scene, 0, 500);
+    scene.controls.minDistance = 10;
+    scene.requestRender();
+    idleDraws(scene, 500, 1_000);
+    expect(idleDraws(scene, 1_000, 30_000)).toBe(0);
+  });
+
+  it('applies a limit lowered by a change listener', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
+    addInitChangeListener(scene);
+    idleDraws(scene, 0, 500);
+    const lower = () => {
+      scene.controls.removeEventListener('change', lower);
+      scene.controls.maxDistance = 10;
+      scene.requestRender();
+    };
+    scene.controls.addEventListener('change', lower);
+    scene.controls.maxDistance = 25;
+    scene.requestRender();
+    idleDraws(scene, 500, 1_000);
+    expect(scene.controls.getDistance()).toBeCloseTo(10, 9);
+  });
+
+  it('applies zoom limits after a change listener zooms the camera', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
+    makeOrthographic(scene, 10);
+    addInitChangeListener(scene);
+    idleDraws(scene, 0, 500);
+    const zoom = () => {
+      scene.controls.removeEventListener('change', zoom);
+      scene.camera.zoom = 8;
+      scene.camera.updateProjectionMatrix();
+    };
+    scene.controls.addEventListener('change', zoom);
+    scene.controls.maxZoom = 2;
+    scene.controls.target.x += 1; // the update re-aims, raising change
+    scene.requestRender();
+    idleDraws(scene, 500, 1_000);
+    expect(scene.camera.zoom).toBe(2);
   });
 
   it('re-aims the camera when a change listener moves the target', () => {
@@ -541,6 +568,24 @@ describe('raster overlay textures', () => {
     expect(scene._tick(16, 0.016)).toBe(false);
     texture.image = { complete: true, width: 1, height: 1 };
     expect(scene._tick(32, 0.016)).toBe(true);
+  });
+
+  it('draws a video overlay while it plays, and not while paused', async () => {
+    const { scene, add } = await overlayScene();
+    const video = { readyState: 0, paused: true, ended: false, addEventListener() {}, removeEventListener() {} };
+    const texture = new THREE.VideoTexture(video);
+    add('v', texture);
+    scene._tick(0, 0.016);
+    expect(scene._tick(16, 0.016)).toBe(false);
+    video.readyState = 4;
+    video.paused = false;
+    expect(scene._tick(32, 0.016)).toBe(true);
+    expect(scene._tick(48, 0.016)).toBe(true);
+    video.paused = true;
+    texture.version += 1; // as three.js may do on every draw of a video texture
+    scene._tick(64, 0.016);
+    texture.version += 1;
+    expect(scene._tick(80, 0.016)).toBe(false);
   });
 
   it('ignores texture updates of a hidden overlay', async () => {

@@ -189,8 +189,10 @@ class Baselode3DScene {
     // Camera pose and orbit target after the last OrbitControls update, and
     // whether a requested frame should re-apply the controls.
     this._orbitPose = new Float64Array(10);
-    // Pose as the controls' update aimed it, before other change listeners.
-    this._poseAtChange = new Float64Array(10);
+    // Camera, pose, zoom and limits as the controls' update left them,
+    // before other change listeners run.
+    this._stateAtChange = new Float64Array(CONTROLS_STATE_LENGTH);
+    this._cameraAtChange = null;
     this._changedDuringUpdate = false;
     this._dampingWasOn = false;
     this._controlsDirty = true;
@@ -216,9 +218,19 @@ class Baselode3DScene {
    */
   requestRender() {
     this._needsRender = true;
-    // Also re-apply OrbitControls, so changed limits (distance, angles,
-    // zoom) take effect on a settled camera.
-    this._controlsDirty = true;
+    this._invalidateControls();
+  }
+
+  /**
+   * Re-apply OrbitControls on the next frame, so changed limits (distance,
+   * angles, zoom) take effect on a settled camera. A request made by a
+   * listener while the controls update does not: whether that listener
+   * changed the camera, target or limits is checked afterwards, so a
+   * listener that only asks for a redraw cannot keep the controls updating.
+   * @private
+   */
+  _invalidateControls() {
+    if (!this._updatingControls) this._controlsDirty = true;
   }
 
   init(container) {
@@ -305,10 +317,7 @@ class Baselode3DScene {
     // Registered first, so it records the target before other change
     // listeners run (see _updateOrbitControls).
     this.controls.addEventListener('change', () => {
-      if (this._updatingControls) {
-        writePose(this._poseAtChange, this.camera, this.controls.target);
-        this._changedDuringUpdate = true;
-      }
+      if (this._updatingControls) this._recordStateAtChange();
     });
     this.controls.addEventListener('start', () => {
       cancelCameraTween(this);
@@ -459,7 +468,8 @@ class Baselode3DScene {
       }
       // A change listener moved the target after the camera was aimed:
       // update once more on the next frame so they agree.
-      if (this._changedDuringUpdate && poseChanged(this._poseAtChange, this.camera, controls.target)) {
+      if (this._changedDuringUpdate && (this._cameraAtChange !== controls.object
+        || controlsStateChanged(this._stateAtChange, controls))) {
         this._controlsDirty = true;
       }
       this._changedDuringUpdate = false;
@@ -481,10 +491,21 @@ class Baselode3DScene {
       if (!layer?.mesh?.visible) continue;
       const entry = seen.get(id);
       const map = layer.mesh.material?.map;
-      if (!entry || entry.id !== map?.id || entry.version !== map?.version
-        || entry.sourceVersion !== map?.source?.version || entry.ready !== imageReady(map)) return true;
+      // A playing video shows new frames; three.js may bump a video
+      // texture's version on every draw, so only readiness is compared.
+      if (map?.isVideoTexture && videoPlaying(map.image)) return true;
+      if (!entry || entry.id !== map?.id || entry.ready !== imageReady(map)) return true;
+      if (!map?.isVideoTexture && (entry.version !== map?.version
+        || entry.sourceVersion !== map?.source?.version)) return true;
     }
     return false;
+  }
+
+  /** The controls' state as their update left it. @private */
+  _recordStateAtChange() {
+    writeControlsState(this._stateAtChange, this.controls);
+    this._cameraAtChange = this.controls.object;
+    this._changedDuringUpdate = true;
   }
 
   /** @private */
@@ -1254,7 +1275,7 @@ for (const name of Object.getOwnPropertyNames(Baselode3DScene.prototype)) {
   const invalidating = function invalidatingMethod(...args) {
     const result = method.apply(this, args);
     this._needsRender = true;
-    this._controlsDirty = true;
+    this._invalidateControls();
     return result;
   };
   Object.defineProperty(invalidating, 'name', { value: name });
@@ -1295,7 +1316,13 @@ function changed(previous, current) {
  */
 function imageReady(texture) {
   const image = texture?.image;
-  return image != null && image.complete !== false;
+  if (image == null) return false;
+  if (texture.isVideoTexture) return image.readyState >= 2; // HAVE_CURRENT_DATA
+  return image.complete !== false;
+}
+
+function videoPlaying(video) {
+  return Boolean(video) && !video.paused && !video.ended && video.readyState >= 2;
 }
 
 /** Whether the camera pose or orbit target differs from `pose`. */
@@ -1304,6 +1331,29 @@ function poseChanged(pose, camera, target) {
   return pose[0] !== p.x || pose[1] !== p.y || pose[2] !== p.z
     || pose[3] !== q.x || pose[4] !== q.y || pose[5] !== q.z || pose[6] !== q.w
     || pose[7] !== target.x || pose[8] !== target.y || pose[9] !== target.z;
+}
+
+const CONTROLS_LIMITS = [
+  'minDistance', 'maxDistance', 'minZoom', 'maxZoom', 'minPolarAngle', 'maxPolarAngle',
+  'minAzimuthAngle', 'maxAzimuthAngle', 'minTargetRadius', 'maxTargetRadius',
+];
+const CONTROLS_STATE_LENGTH = 11 + CONTROLS_LIMITS.length;
+
+/** The controls' camera pose, orbit target, camera zoom and limits into `out`. */
+function writeControlsState(out, controls) {
+  const camera = controls.object;
+  writePose(out, camera, controls.target);
+  out[10] = camera.zoom;
+  for (let i = 0; i < CONTROLS_LIMITS.length; i += 1) out[11 + i] = controls[CONTROLS_LIMITS[i]];
+}
+
+function controlsStateChanged(state, controls) {
+  const camera = controls.object;
+  if (poseChanged(state, camera, controls.target) || changed(state[10], camera.zoom)) return true;
+  for (let i = 0; i < CONTROLS_LIMITS.length; i += 1) {
+    if (changed(state[11 + i], controls[CONTROLS_LIMITS[i]])) return true;
+  }
+  return false;
 }
 
 /** Camera position, quaternion and orbit target into `out`. */
