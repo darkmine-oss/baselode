@@ -367,13 +367,9 @@ export function packIntervalLayer(layer, opts = {}) {
     }
     offset += count;
   }
-  const halfFloat = halfFloatIsExact(data.subarray(0, offset), source.rampContinuous);
-  if (halfFloat) {
-    const { toHalfFloat } = THREE.DataUtils;
-    const half = new Uint16Array(data.length);
-    for (let i = 0; i < offset; i += 1) half[i] = toHalfFloat(data[i]);
-    data = half;
-  }
+  const half = source.rampContinuous ? null : toHalfFloatIfExact(data, offset);
+  const halfFloat = half !== null;
+  if (halfFloat) data = half;
   return {
     layer: source, data, width: size.width, height: size.height, halfFloat,
     layout, layoutWidth: layoutSize.width, layoutHeight: layoutSize.height,
@@ -441,6 +437,23 @@ export function createIntervalTextures(packed) {
   return { intervals, layout };
 }
 
+/**
+ * The layer's interval rows as one texture row per hole (the original,
+ * unpacked layout), for renderers without high-precision fragment floats,
+ * which cannot address packed texels exactly.
+ * @param {object} layer - from buildDrillholeColorLayer
+ * @returns {{intervals: THREE.DataTexture, layout: null}|null}
+ */
+export function createRectangularIntervalTextures(layer) {
+  if (!layer?.intervalData) return null;
+  return {
+    intervals: nearestDataTexture(new THREE.DataTexture(
+      layer.intervalData, layer.width, layer.height, THREE.RedFormat, THREE.FloatType,
+    )),
+    layout: null,
+  };
+}
+
 function nearestDataTexture(tex) {
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
@@ -453,25 +466,24 @@ function nearestDataTexture(tex) {
 }
 
 /**
- * Whether storing the packed values as half floats changes no colour: on a
- * stepped ramp, every distinct value picks the same ramp texel (and sign)
- * as at full precision. A continuous ramp is linearly filtered, so any
- * change of value can change its colour: never half floats.
+ * The first `count` values as half floats, or null as soon as one would
+ * change colour: on a stepped ramp a value must keep its ramp texel (and
+ * sign) after the round trip. (A continuous ramp is linearly filtered, so
+ * any change of value can change its colour: callers keep 32-bit floats.)
  */
-function halfFloatIsExact(values, rampContinuous) {
-  if (rampContinuous) return false;
+function toHalfFloatIfExact(values, count) {
   const { toHalfFloat, fromHalfFloat } = THREE.DataUtils;
   const rampTexel = (t) => Math.min(RAMP_WIDTH - 1, Math.max(0, Math.floor(t * RAMP_WIDTH)));
-  const seen = new Set();
-  for (let i = 0; i < values.length; i += 1) {
+  const half = new Uint16Array(values.length);
+  for (let i = 0; i < count; i += 1) {
     const v = values[i];
-    if (seen.has(v)) continue;
-    seen.add(v);
-    const h = fromHalfFloat(toHalfFloat(v));
-    if ((v < 0) !== (h < 0)) return false;
-    if (v >= 0 && rampTexel(v) !== rampTexel(h)) return false;
+    const h = toHalfFloat(v);
+    const back = fromHalfFloat(h);
+    if ((v < 0) !== (back < 0)) return null;
+    if (v >= 0 && rampTexel(v) !== rampTexel(back)) return null;
+    half[i] = h;
   }
-  return true;
+  return half;
 }
 
 /**

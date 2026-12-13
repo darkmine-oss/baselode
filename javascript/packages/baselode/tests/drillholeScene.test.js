@@ -61,12 +61,12 @@ describe('normalizeDrillholeRenderOptions', () => {
 });
 
 describe('setDrillholeColorBy', () => {
-  const sceneWithHoles = (maxTextureSize) => {
+  const sceneWithHoles = (maxTextureSize, precision = 'highp') => {
     const sceneCtx = {
       scene: new THREE.Scene(),
       camera: new THREE.PerspectiveCamera(),
       controls: { target: new THREE.Vector3(), update() {} },
-      renderer: { capabilities: { maxTextureSize }, domElement: { clientWidth: 100, clientHeight: 100 } },
+      renderer: { capabilities: { maxTextureSize, precision }, domElement: { clientWidth: 100, clientHeight: 100 } },
       blocks: [],
       drillLines: [],
       drillMeshes: [],
@@ -134,6 +134,18 @@ describe('setDrillholeColorBy', () => {
     expect(disposed).toBe(1);
     expect(sceneCtx.drillholeLayer.textures.prevLayout).toBeNull();
     expect(sceneCtx.drillholeLayer.uniforms.uIntervalLayoutPrev.value).toBeNull();
+  });
+
+  it('keeps one texture row per hole on renderers without high-precision floats', () => {
+    const sceneCtx = sceneWithHoles(4096, 'mediump');
+    colourBy(sceneCtx, 'a');
+    const { textures, uniforms, colorLayer } = sceneCtx.drillholeLayer;
+    expect([textures.hole.image.width, textures.hole.image.height]).toEqual([3, 1]);
+    expect(uniforms.uHoleTexSize.value.x).toBe(0);
+    expect([textures.interval.image.width, textures.interval.image.height]).toEqual([1024, 3]);
+    expect(textures.interval.image.data).toBe(colorLayer.intervalData);
+    expect(textures.layout).toBeNull();
+    expect(uniforms.uIntervalPacked.value).toBe(0);
   });
 
   it('sizes the per-hole textures to the GPU limit', () => {

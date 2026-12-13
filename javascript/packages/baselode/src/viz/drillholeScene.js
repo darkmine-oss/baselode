@@ -13,6 +13,7 @@ import {
   buildHoleTextureData,
   createHoleTexture,
   createIntervalTextures,
+  createRectangularIntervalTextures,
   holeTextureWidth,
   packIntervalLayer,
   createRampTexture,
@@ -269,11 +270,16 @@ export function setDrillholes(sceneCtx, holes, options = {}) {
   uniforms.uHoleCount.value = Math.max(1, built.holes.length);
   if (sceneCtx._ghostColor) uniforms.uGhostColor.value.copy(sceneCtx._ghostColor);
 
-  const holeTexWidth = holeTextureWidth(sceneCtx.renderer?.capabilities?.maxTextureSize);
+  // Packed textures address texels by value, which needs high-precision
+  // fragment floats; without them keep one texture row per layer (as before).
+  const packedTextures = usesPackedTextures(sceneCtx);
+  const holeTexWidth = packedTextures
+    ? holeTextureWidth(sceneCtx.renderer?.capabilities?.maxTextureSize)
+    : Math.max(1, built.holes.length);
   const holeTexData = buildHoleTextureData(built.holes, { width: holeTexWidth });
   const holeTexture = createHoleTexture(holeTexData, built.holes.length, holeTexWidth);
   uniforms.uHoleTex.value = holeTexture;
-  uniforms.uHoleTexSize.value.set(holeTexture.image.width, holeTexture.image.height);
+  if (packedTextures) uniforms.uHoleTexSize.value.set(holeTexture.image.width, holeTexture.image.height);
 
   const material = createDrillholeTubeMaterial(uniforms);
   let mesh = null;
@@ -311,6 +317,7 @@ export function setDrillholes(sceneCtx, holes, options = {}) {
     },
     holeTexData,
     holeTexWidth,
+    packedTextures,
     visibleIds: null,
     selectedIndex: -1,
     crossfade: null,
@@ -759,10 +766,12 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
 
   // Pack before the crossfade clock starts: on large scenes packing takes a
   // noticeable part of the fade.
-  const packed = packIntervalLayer(colorLayer, {
-    maxTextureSize: sceneCtx.renderer?.capabilities?.maxTextureSize,
-    holeTextureWidth: layer.holeTexWidth,
-  });
+  const packed = layer.packedTextures
+    ? packIntervalLayer(colorLayer, {
+      maxTextureSize: sceneCtx.renderer?.capabilities?.maxTextureSize,
+      holeTextureWidth: layer.holeTexWidth,
+    })
+    : null;
   // A layer too large for the GPU is drawn at a coarser depth resolution;
   // both levels of detail use that reduced layer so they agree.
   const drawnLayer = packed?.layer ?? colorLayer;
@@ -771,7 +780,7 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
       `Baselode drillholes: colour depth resolution reduced from ${colorLayer.width} to ${drawnLayer.width} texels per hole to fit the GPU texture limit`,
     );
   }
-  const textures = createIntervalTextures(packed);
+  const textures = layer.packedTextures ? createIntervalTextures(packed) : createRectangularIntervalTextures(colorLayer);
 
   const u = layer.uniforms;
   const t = layer.textures;
@@ -800,7 +809,7 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
   t.layout = textures?.layout ?? null;
   t.ramp = createRampTexture(colorLayer);
   u.uIntervalTex.value = t.interval;
-  u.uIntervalPacked.value = 1;
+  u.uIntervalPacked.value = packed ? 1 : 0;
   if (packed) u.uIntervalTexSize.value.set(packed.width, packed.height);
   u.uIntervalLayout.value = t.layout;
   u.uRampTex.value = t.ramp;
@@ -808,6 +817,11 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
   layer.colorLayer = drawnLayer;
   layer.colorOptions = { ...opts };
   layer.linesDirty = true;
+}
+
+function usesPackedTextures(sceneCtx) {
+  const precision = sceneCtx.renderer?.capabilities?.precision;
+  return precision === undefined || precision === 'highp';
 }
 
 function disposePrevTextures(layer) {

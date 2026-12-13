@@ -43,6 +43,18 @@ describe('createDrillholeTubeMaterial', () => {
       expect(shader.fragmentShader).toContain(`uniform BASELODE_DATA sampler2D ${name};`);
     }
     expect(shader.fragmentShader).toContain('BASELODE_DATA sampler2D holeRows');
+    // and do the address arithmetic at that precision too
+    for (const declaration of [
+      'varying BASELODE_DATA float vHole;',
+      'varying BASELODE_DATA float vMdNorm;',
+      'uniform BASELODE_DATA vec2 uHoleTexSize;',
+      'uniform BASELODE_DATA vec2 uIntervalTexSize;',
+      'BASELODE_DATA vec2 baselodeTexelUv(BASELODE_DATA float column, BASELODE_DATA float row, BASELODE_DATA vec2 size)',
+      'BASELODE_DATA vec3 row = texture2D(holeRows, holeUv).xyz;',
+      'BASELODE_DATA float column =',
+      'BASELODE_DATA float baselodeIndex = floor(vHole + 0.5);',
+      'BASELODE_DATA vec2 baselodeHoleUv',
+    ]) expect(shader.fragmentShader).toContain(declaration);
   });
 
   it('defaults to the rectangular interval lookup for callers that supply their own textures', () => {
