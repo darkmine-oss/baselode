@@ -512,6 +512,16 @@ describe('Baselode3DScene.dispose', async () => {
     expect(section.position.toArray()).toEqual([5, 0, 0]);
   });
 
+  it('leaves a running animation alone when there are no bounds to fit', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.controls = { enabled: true, target: new THREE.Vector3(), update() {} };
+    const tween = { start: 0, duration: 300 };
+    scene._cameraTween = tween;
+    scene.focusOnLastBounds();
+    expect(scene._cameraTween).toBe(tween);
+  });
+
   it('forgets a cancelled gizmo turn when the background changes later', () => {
     const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
     scene.scene = new THREE.Scene();

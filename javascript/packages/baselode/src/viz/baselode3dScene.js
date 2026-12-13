@@ -923,6 +923,7 @@ class Baselode3DScene {
   }
 
   focusOnLastBounds(padding = 1.2, opts = {}) {
+    if (!this.lastBounds) return; // nothing to fit: leave navigation be
     this._takeCamera();
     focusOnLastBounds(this, padding, { animate: true, ...opts });
     if (!this._cameraTween) this._syncWalkHeading();
