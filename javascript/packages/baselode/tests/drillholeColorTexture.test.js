@@ -147,10 +147,14 @@ describe('buildHoleTextureData', () => {
 });
 
 // The shader's lookup (drillholeMaterial.js) on the packed textures.
+// The packed lookup as the shader does it, in 32-bit floats.
 function packedValue(packed, hole, md) {
-  const [column, row, count] = packed.layout.subarray(hole * 4, hole * 4 + 3);
+  const f = Math.fround;
+  const [column, row, count, stride] = packed.layout.subarray(hole * 4, hole * 4 + 4);
   if (count < 0.5) return -1;
-  const at = column + Math.min(count - 1, Math.max(0, Math.floor(md * count)));
+  const full = f(count * stride);
+  const fullTexel = Math.min(full - 1, Math.max(0, Math.floor(f(f(md) * full))));
+  const at = column + Math.min(count - 1, Math.floor(f(f(fullTexel + 0.5) / stride)));
   const raw = packed.data[(row + Math.floor(at / packed.width)) * packed.width + (at % packed.width)];
   return packed.halfFloat ? THREE.DataUtils.fromHalfFloat(raw) : raw;
 }
@@ -388,6 +392,41 @@ describe('packIntervalLayer', () => {
     expect([packed.width, packed.height]).toEqual([128, 100]);
     expect(packed.data).toBe(layer.intervalData);
     expectPackedMatchesLayer(packed);
+  });
+
+  it('picks the full row\'s texel at interval boundaries in 32-bit floats', () => {
+    // 1200 texels with a boundary at 84%: the row packs to 25 texels (stride
+    // 48), and floor(md * 25) would round differently from floor(md * 1200).
+    const f = Math.fround;
+    const bits = new Float32Array(1);
+    const words = new Uint32Array(bits.buffer);
+    const step = (x, by) => { bits[0] = x; words[0] += by; return bits[0]; };
+    const holesMeta = manyHoles(3);
+    const layer = buildDrillholeColorLayer(holesMeta, {
+      mode: 'categorical',
+      depthTexels: 1200,
+      intervalsByHole: {
+        H0: [{ from: 0, to: 84, value: 'a' }, { from: 84, to: 100, value: 'b' }],
+        H1: [{ from: 0, to: 37.5, value: 'a' }, { from: 37.5, to: 62.5, value: 'b' }, { from: 62.5, to: 100, value: 'c' }],
+        H2: [{ from: 0, to: 30, value: 'c' }, { from: 30, to: 100, value: 'a' }],
+      },
+    });
+    const packed = packIntervalLayer(layer);
+    expect(packed.texels[0]).toBe(25);
+    const mismatches = [];
+    for (let hole = 0; hole < 3; hole += 1) {
+      for (let k = 1; k < 1200; k += 1) {
+        const boundary = f(k / 1200);
+        for (let by = -4; by <= 4; by += 1) {
+          const md = step(boundary, by);
+          const expected = layer.intervalData[hole * 1200 + Math.min(1199, Math.floor(f(md * 1200)))];
+          const value = packedValue(packed, hole, md);
+          if (rampTexel(value) !== rampTexel(expected)) mismatches.push({ hole, md, expected, value });
+        }
+      }
+    }
+    expect(mismatches.slice(0, 5)).toEqual([]);
+    expect(rampTexel(packedValue(packed, 0, f(0.84)))).toBe(rampTexel(layer.intervalData[Math.floor(f(f(0.84) * 1200))]));
   });
 
   it('samples every downsampled resolution from the original layer', () => {

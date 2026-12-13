@@ -309,9 +309,10 @@ export function buildDrillholeColorLayer(holesMeta, options = {}) {
  * row width and every change of value falls on a multiple of it), so a hole
  * with one value takes one texel and a hole with no data takes none; rows are laid
  * end to end in a texture `maxTextureSize` wide at most. A layout entry per
- * hole (start column, start row, texel count) locates its row; a hole's
- * texel for normalised depth `md` is `floor(md * count)`, the same texel
- * value as `floor(md * layer.width)` in the full row.
+ * hole (start column, start row, texel count, stride) locates its row; a
+ * hole's texel for normalised depth `md` is the full row's texel
+ * `floor(md * layer.width)` divided by the stride, so the lookup rounds
+ * exactly as the full row's does.
  *
  * Values are half floats when every value picks the same ramp texel as at
  * full precision on a stepped ramp, else 32-bit floats (always for a
@@ -386,6 +387,7 @@ export function packIntervalLayer(layer, opts = {}) {
     layout[h * 4 + 1] = Math.floor(offset / size.width);
     layout[h * 4 + 2] = count;
     if (count === 0) continue;
+    layout[h * 4 + 3] = full / count;
     if (!sameAsSource) {
       const base = h * full;
       const stride = full / count;

@@ -144,14 +144,18 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
 
         // Rectangular: one row of depth texels per hole. Packed: the hole's
         // row starts at (column, row) of the texture and wraps at its width
-        // (see packIntervalLayer).
+        // (see packIntervalLayer). The full row's texel is found first, as
+        // the rectangular lookup rounds it, then divided by the hole's
+        // stride; the half texel keeps that floor() off exact multiples.
         vec3 baselodeLayerColor(BASELODE_DATA sampler2D intervals, float isPacked, BASELODE_DATA vec2 size, BASELODE_DATA sampler2D holeRows, sampler2D ramp, float mode, vec3 base, BASELODE_DATA vec2 holeUv, BASELODE_DATA float legacyRow, BASELODE_DATA float md) {
           if (mode < 0.5) return base;
           BASELODE_DATA float t;
           if (isPacked > 0.5) {
-            BASELODE_DATA vec3 row = texture2D(holeRows, holeUv).xyz;
+            BASELODE_DATA vec4 row = texture2D(holeRows, holeUv);
             if (row.z < 0.5) return uNoDataColor;
-            BASELODE_DATA float column = row.x + clamp(floor(md * row.z), 0.0, row.z - 1.0);
+            BASELODE_DATA float full = row.z * row.w;
+            BASELODE_DATA float fullTexel = clamp(floor(md * full), 0.0, full - 1.0);
+            BASELODE_DATA float column = row.x + min(floor((fullTexel + 0.5) / row.w), row.z - 1.0);
             t = texture2D(intervals, baselodeTexelUv(column, row.y, size)).r;
           } else {
             t = texture2D(intervals, vec2(md, legacyRow)).r;

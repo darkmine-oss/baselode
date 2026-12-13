@@ -50,7 +50,7 @@ describe('createDrillholeTubeMaterial', () => {
       'uniform BASELODE_DATA vec2 uHoleTexSize;',
       'uniform BASELODE_DATA vec2 uIntervalTexSize;',
       'BASELODE_DATA vec2 baselodeTexelUv(BASELODE_DATA float column, BASELODE_DATA float row, BASELODE_DATA vec2 size)',
-      'BASELODE_DATA vec3 row = texture2D(holeRows, holeUv).xyz;',
+      'BASELODE_DATA vec4 row = texture2D(holeRows, holeUv);',
       'BASELODE_DATA float column =',
       'BASELODE_DATA float baselodeIndex = floor(vHole + 0.5);',
       'BASELODE_DATA vec2 baselodeHoleUv',
