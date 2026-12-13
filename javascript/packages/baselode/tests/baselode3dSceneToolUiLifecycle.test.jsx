@@ -311,6 +311,33 @@ describe('Baselode3DScene.dispose', async () => {
     expect(scene.flyControls.syncFromCamera).toHaveBeenCalled();
   });
 
+  it('returns to perspective when switching to walk mode', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+    scene.controls = { enabled: true, target: new THREE.Vector3(), update() {} };
+    scene.flyControls = { enabled: false, syncFromCamera() {}, setSpeedFromBounds() {} };
+    scene.setProjection = vi.fn(() => { scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000); return true; });
+    scene.setControlMode('fly');
+    expect(scene.setProjection).toHaveBeenCalledWith('perspective');
+    expect(scene.flyControls.enabled).toBe(true);
+  });
+
+  it('rejects views with null vectors without throwing', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    expect(scene.setViewState({ camera: null })).toBe(false);
+    expect(scene.setViewState({ camera: { x: 1, y: 2, z: 3 }, target: null })).toBe(false);
+    expect(scene.setViewState(null)).toBe(false);
+  });
+
+  it('restores the default walking speed when the bounds are reset', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.scene = new THREE.Scene();
+    scene.flyControls = { movementSpeed: 5000, setSpeedFromBounds() {} };
+    scene.resetBounds();
+    expect(scene.flyControls.movementSpeed).toBe(50);
+  });
+
   it('stops a gizmo turn when switching to walk mode', () => {
     const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
     scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);

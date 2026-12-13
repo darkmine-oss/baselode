@@ -7,6 +7,9 @@ import * as THREE from 'three';
 const Z_UP = new THREE.Vector3(0, 0, 1);
 const MAX_PITCH = THREE.MathUtils.degToRad(89);
 
+/** Walking speed, in scene units per second, before any bounds are known. */
+export const DEFAULT_MOVEMENT_SPEED = 50;
+
 /**
  * Compute a Z-up forward vector from an azimuth (radians, clockwise from
  * north / +Y) and a pitch (radians, positive looks up).
@@ -48,7 +51,7 @@ export class WalkControls {
     this.object = camera;
     this.domElement = domElement;
     this.enabled = false;
-    this.movementSpeed = 50;
+    this.movementSpeed = DEFAULT_MOVEMENT_SPEED;
     this.lookSpeed = 0.0032;
     this.sprintMultiplier = 4;
     this.azimuth = 0;

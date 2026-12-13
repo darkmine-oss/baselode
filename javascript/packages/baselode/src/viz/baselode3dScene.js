@@ -96,7 +96,7 @@ import {
   updateExtentLabels,
   updatePivotIndicator,
 } from './sceneAnchors.js';
-import { WalkControls, isTypingTarget } from './walkControls.js';
+import { DEFAULT_MOVEMENT_SPEED, WalkControls, isTypingTarget } from './walkControls.js';
 
 const ACCENT = 0x8c2981;
 const HOVER_THROTTLE_MS = 40;
@@ -780,7 +780,8 @@ class Baselode3DScene {
 
   getViewState() { return getViewState(this); }
   setViewState(viewState) {
-    const { camera = {}, target = {} } = viewState || {};
+    const camera = viewState?.camera || {};
+    const target = viewState?.target || {};
     const values = [camera.x, camera.y, camera.z, target.x, target.y, target.z];
     // An incomplete view changes nothing, so it does not interrupt either.
     if (!values.every(Number.isFinite)) return false;
@@ -827,8 +828,9 @@ class Baselode3DScene {
       camera.far = DEFAULT_FAR;
       camera.updateProjectionMatrix();
     }
-    // Grid and extent box follow the bounds: none now.
+    // Grid, extent box and walking speed follow the bounds: none now.
     this._syncAnchors();
+    if (this.flyControls) this.flyControls.movementSpeed = DEFAULT_MOVEMENT_SPEED;
     if (this.anchors) this.anchors.gridInfo = null;
   }
 
@@ -972,6 +974,11 @@ class Baselode3DScene {
   setControlMode(mode = 'orbit') {
     // A gizmo turn would carry on and re-enable orbit input when it ends.
     this._takeCamera();
+    // Walking needs perspective: in orthographic, moving changes no scale,
+    // and the projection shortcut is off in walk mode.
+    if ((mode === 'fly' || mode === 'walk') && this.camera?.isOrthographicCamera) {
+      this.setProjection('perspective');
+    }
     setControlMode(this, mode);
   }
 
