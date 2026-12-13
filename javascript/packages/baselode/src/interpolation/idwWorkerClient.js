@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { IDW_WORKER_NAME } from './idwGridJob.js';
+
 /**
  * Start the IDW worker. Its code is bundled inline (started from a Blob
  * URL), so applications need no bundler or asset configuration; it is only
@@ -11,7 +13,7 @@
  */
 export async function createIdwWorker() {
   const { default: IdwWorker } = await import('./idwGrid.worker.js?worker&inline');
-  return new IdwWorker();
+  return new IdwWorker({ name: IDW_WORKER_NAME });
 }
 
 /**

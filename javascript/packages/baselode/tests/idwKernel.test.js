@@ -147,7 +147,7 @@ describe('IDW kernel', () => {
 
   it('indexes a few far-apart samples sparsely, with the same values', () => {
     const samples = [{ x: 0, y: 0, z: 0, value: 1 }, { x: 4e6, y: 0, z: 0, value: 3 }, { x: 10, y: 0, z: 0, value: 2 }];
-    const options = { searchRadius: 50, cellSize: 1 };
+    const options = { searchRadius: 50, cellSize: 10 };
     const sampler = new IDWSampler(samples, options);
     expect(sampler.kernelIndex.cellStart).toBeNull();
     for (const x of [0, 5, 7.5, 4e6 - 3]) {
@@ -367,19 +367,54 @@ describe('IDW voxel grid in a worker', () => {
     expect(calls).toBe(1);
   });
 
-  it('leaves the page message handler alone when the worker module loads on the main thread', async () => {
+  it('installs its message handler only in a worker made for IDW grids', async () => {
     const host = globalThis;
+    const saved = { self: host.self, WorkerGlobalScope: host.WorkerGlobalScope, hadSelf: 'self' in host };
     const handler = () => {};
-    const hadSelf = 'self' in host;
-    if (!hadSelf) host.self = host;
-    host.onmessage = handler;
-    try {
+    class WorkerGlobalScope {}
+    host.WorkerGlobalScope = WorkerGlobalScope;
+    const load = async (scope) => {
+      host.self = scope;
+      vi.resetModules();
       await import('../src/interpolation/idwGrid.worker.js');
-      expect(host.onmessage).toBe(handler);
+      return scope.onmessage;
+    };
+    try {
+      // The page, or another application's worker: left alone.
+      expect(await load({ onmessage: handler })).toBe(handler);
+      expect(await load(Object.assign(new WorkerGlobalScope(), { name: '', onmessage: handler }))).toBe(handler);
+      // A worker started for IDW grids.
+      const { IDW_WORKER_NAME } = await import('../src/interpolation/idwGridJob.js');
+      expect(await load(Object.assign(new WorkerGlobalScope(), { name: IDW_WORKER_NAME, onmessage: null }))).toBeTypeOf('function');
     } finally {
-      delete host.onmessage;
-      if (!hadSelf) delete host.self;
+      if (saved.hadSelf) host.self = saved.self; else delete host.self;
+      if (saved.WorkerGlobalScope) host.WorkerGlobalScope = saved.WorkerGlobalScope; else delete host.WorkerGlobalScope;
+      vi.resetModules();
     }
+  });
+
+  it('samples a subclass voxel by voxel, keeping its own no-data sentinel', async () => {
+    class SentinelSampler extends IDWSampler {
+      get nodataValue() { return -9999; }
+    }
+    const createWorker = vi.fn();
+    const sampler = new SentinelSampler([{ x: 5, y: 5, z: 5, value: -9999 }], { searchRadius: 50 });
+    const unit = { min: [0, 0, 0], max: [10, 10, 10], size: [10, 10, 10] };
+    const grid = await buildVoxelGrid(sampler, unit, [1, 1, 1], { createWorker });
+    expect(createWorker).not.toHaveBeenCalled();
+    expect(grid.nodataMask[0]).toBe(1);
+  });
+
+  it('does not call a subclass setSamples from the constructor', () => {
+    class TrackingSampler extends IDWSampler {
+      #count = 0;
+      setSamples(samples) { this.#count += 1; super.setSamples(samples); }
+      get count() { return this.#count; }
+    }
+    const sampler = new TrackingSampler([{ x: 0, y: 0, z: 0, value: 1 }], { searchRadius: 5 });
+    expect(sampler.count).toBe(0);
+    sampler.setSamples([{ x: 0, y: 0, z: 0, value: 2 }]);
+    expect(sampler.getValueAt(0, 0, 0)).toBe(2);
   });
 
   it('keeps other samplers on the calling thread', async () => {

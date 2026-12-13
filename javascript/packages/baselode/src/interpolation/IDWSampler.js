@@ -57,7 +57,9 @@ export class IDWSampler {
     this._cellSize = cellSize ?? this._searchRadius;
     this._scratch = createIdwScratch();
     this._result = { value: NaN, hit: -1 };
-    this.setSamples(samples);
+    // Not this.setSamples(): a subclass override would run before its own
+    // fields exist, as the original constructor never called it.
+    indexSamples(this, samples);
   }
 
   // ---------------------------------------------------------------------------
@@ -154,20 +156,30 @@ export class IDWSampler {
    * @param {import('./InterpSamplePoint.js').InterpSamplePoint[]} samples
    */
   setSamples(samples) {
-    const list = Array.isArray(samples) ? samples : [];
-    const n = list.length;
-    const xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n);
-    const vs = new Float64Array(n), hitVs = new Float64Array(n);
-    this._values = new Array(n);
-    list.forEach((pt, i) => {
-      const value = pt.value;
-      xs[i] = pt.x; ys[i] = pt.y; zs[i] = pt.z;
-      // Weighted, null counts as 0 (as `w * null` did); returned on an exact
-      // hit, it is no data, as buildVoxelGrid treated a null value.
-      vs[i] = value;
-      hitVs[i] = value === null ? NaN : value;
-      this._values[i] = value;
-    });
-    this._index = buildIdwIndex(xs, ys, zs, vs, this._cellSize, hitVs);
+    indexSamples(this, samples);
   }
+}
+
+/**
+ * Read the samples into typed arrays and build the sampler's index.
+ * @param {IDWSampler} sampler
+ * @param {object[]} samples
+ */
+function indexSamples(sampler, samples) {
+  const list = Array.isArray(samples) ? samples : [];
+  const n = list.length;
+  const xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n);
+  const vs = new Float64Array(n), hitVs = new Float64Array(n);
+  const values = new Array(n);
+  list.forEach((pt, i) => {
+    const value = pt.value;
+    xs[i] = pt.x; ys[i] = pt.y; zs[i] = pt.z;
+    // Weighted, null counts as 0 (as `w * null` did); returned on an exact
+    // hit, it is no data, as buildVoxelGrid treated a null value.
+    vs[i] = value;
+    hitVs[i] = value === null ? NaN : value;
+    values[i] = value;
+  });
+  sampler._values = values;
+  sampler._index = buildIdwIndex(xs, ys, zs, vs, sampler._cellSize, hitVs);
 }

@@ -4,6 +4,9 @@
  */
 import { buildIdwIndex, createIdwScratch, fillIdwGrid } from './idwKernel.js';
 
+/** Name given to IDW grid workers, which the worker entry checks. */
+export const IDW_WORKER_NAME = 'baselode-idw-grid';
+
 /**
  * Evaluate an IDW voxel grid slab by slab, reporting progress after each
  * slab. Runs in the IDW worker (see `idwGrid.worker.js`), or anywhere a
