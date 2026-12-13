@@ -148,6 +148,29 @@ describe('setDrillholeColorBy', () => {
     expect(uniforms.uIntervalPacked.value).toBe(0);
   });
 
+  it('keeps one texture row per hole when packing would not save memory', () => {
+    const sceneCtx = sceneWithHoles(4096);
+    // Every row changes value at an odd texel of a continuous ramp: no row
+    // packs smaller, so the layout texture would only add bytes.
+    setDrillholeColorBy(sceneCtx, {
+      selectedAssayVariable: 'grade',
+      isCategoricalVariable: false,
+      scaleMode: 'linear',
+      continuous: true,
+      assayIntervalsByHole: Object.fromEntries(['H0', 'H1', 'H2'].map((id, i) => [id, [{ from: ((2 * i + 1) * 100) / 1024 + 0.01, to: 99, value: i + 1 }]])),
+    });
+    const { textures, uniforms, colorLayer } = sceneCtx.drillholeLayer;
+    expect([textures.interval.image.width, textures.interval.image.height]).toEqual([1024, 3]);
+    expect(textures.interval.image.data).toBe(colorLayer.intervalData);
+    expect(textures.layout).toBeNull();
+    expect(uniforms.uIntervalPacked.value).toBe(0);
+    // A layer that does pack smaller switches back to packed textures.
+    colourBy(sceneCtx, 'a');
+    expect(sceneCtx.drillholeLayer.textures.layout).not.toBeNull();
+    expect(uniforms.uIntervalPacked.value).toBe(1);
+    expect(uniforms.uIntervalPackedPrev.value).toBe(0);
+  });
+
   it('sizes the per-hole textures to the GPU limit', () => {
     const sceneCtx = sceneWithHoles(2);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

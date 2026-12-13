@@ -253,16 +253,18 @@ describe('packIntervalLayer', () => {
   // detail draws, at every depth; and a downsample must read whole indices.
   const expectPackedMatchesLayer = (packed) => {
     const { layer } = packed;
-    for (let hole = 0; hole < layer.height; hole += 1) {
+    const mismatches = [];
+    for (let hole = 0; hole < layer.height && mismatches.length < 5; hole += 1) {
       for (let k = 0; k <= 2048; k += 1) {
         const md = k / 2048;
         const expected = layer.intervalData[hole * layer.width + Math.min(layer.width - 1, Math.floor(md * layer.width))];
-        expect(Number.isNaN(expected)).toBe(false);
-        const value = packedValue(packed, hole, md);
-        expect(value < 0).toBe(expected < 0);
-        if (expected >= 0) expect(rampTexel(value)).toBe(rampTexel(expected));
+        const value = packed.rectangular ? expected : packedValue(packed, hole, md);
+        const same = !Number.isNaN(expected) && (value < 0) === (expected < 0)
+          && (expected < 0 || rampTexel(value) === rampTexel(expected));
+        if (!same) mismatches.push({ hole, md, expected, value });
       }
     }
+    expect(mismatches).toEqual([]);
   };
 
   it('downsamples a row width that is not a power of two with whole source indices', () => {
@@ -331,26 +333,46 @@ describe('packIntervalLayer', () => {
     expect(rampTexel(packedValue(packed, 4199, 0.99999))).not.toBe(rampTexel(packedValue(packed, 4199, 0.5)));
   });
 
-  it('shares the layer buffer when every row is stored at full width', () => {
-    const holesMeta = manyHoles(4);
-    const intervalsByHole = Object.fromEntries(holesMeta.map((h, i) => [h.id, [{ from: 0.37 * (i + 1), to: 50, value: i + 1 }]]));
-    const layer = buildDrillholeColorLayer(holesMeta, { mode: 'numeric', scaleMode: 'linear', continuous: true, intervalsByHole });
-    const packed = packIntervalLayer(layer, { maxTextureSize: 1024 });
-    expect(Array.from(packed.texels)).toEqual([1024, 1024, 1024, 1024]);
-    expect(packed.halfFloat).toBe(false);
+  it('keeps rows as they are, sharing the layer buffer, when packing saves nothing', () => {
+    // Each row changes at an odd texel, so every row needs its full width.
+    const fullRows = (count, depthTexels = 1024, constant = []) => {
+      const holesMeta = manyHoles(count);
+      const intervalsByHole = Object.fromEntries(holesMeta.map((h, i) => [h.id, constant.includes(i)
+        ? [{ from: 0, to: 100, value: 5 }]
+        : [{ from: (((2 * i + 1) % depthTexels) * 100) / depthTexels + 0.01, to: 99, value: i + 1 }]]));
+      return buildDrillholeColorLayer(holesMeta, { mode: 'numeric', scaleMode: 'linear', continuous: true, depthTexels, intervalsByHole });
+    };
+    const four = fullRows(4);
+    const rows = packIntervalLayer(four, { maxTextureSize: 1024 });
+    expect(rows.rectangular).toBe(true);
+    expect(rows.layout).toBe(null);
+    expect([rows.width, rows.height]).toEqual([1024, 4]);
+    expect(rows.data).toBe(four.intervalData);
+    // Rows wider than the GPU allows cannot stay as they are.
+    const wrapped = packIntervalLayer(four, { maxTextureSize: 1000 });
+    expect(wrapped.rectangular).toBe(false);
+    expectPackedMatchesLayer(wrapped);
+    // All but one row full: packing saves 63 texels (252 bytes) but needs a
+    // 512-entry layout texture (8 KiB), more bytes than the rows.
+    const nearlyFull = fullRows(512, 64, [7]);
+    expect(Array.from(packIntervalLayer(nearlyFull, { maxTextureSize: 256 }).texels).filter((t) => t !== 64)).toEqual([1]);
+    const kept = packIntervalLayer(nearlyFull, { maxTextureSize: 16384 });
+    expect(kept.rectangular).toBe(true);
+    expect(kept.data).toBe(nearlyFull.intervalData);
+  });
+
+  it('shares the layer buffer when full rows wrap past the GPU row limit', () => {
+    // 200 full rows of 64 texels with a 128-texel limit: 128 x 100, the
+    // source buffer in order.
+    const holesMeta = manyHoles(200);
+    const intervalsByHole = Object.fromEntries(holesMeta.map((h, i) => [h.id, [{ from: (((2 * i + 1) % 64) * 100) / 64 + 0.01, to: 99, value: i + 1 }]]));
+    const layer = buildDrillholeColorLayer(holesMeta, { mode: 'numeric', scaleMode: 'linear', continuous: true, depthTexels: 64, intervalsByHole });
+    const packed = packIntervalLayer(layer, { maxTextureSize: 128 });
+    expect(packed.rectangular).toBe(false);
+    expect(Array.from(packed.texels).every((t) => t === 64)).toBe(true);
+    expect([packed.width, packed.height]).toEqual([128, 100]);
     expect(packed.data).toBe(layer.intervalData);
-    expect(packIntervalLayer(layer, { maxTextureSize: 1000 }).data).not.toBe(layer.intervalData); // rows too wide
-    // Five full rows would pad a 4096-wide packing; they keep one row each.
-    const five = buildDrillholeColorLayer(manyHoles(5), {
-      mode: 'numeric', scaleMode: 'linear', continuous: true,
-      // each row changes at an odd texel, so every row needs all 1024
-      intervalsByHole: Object.fromEntries(manyHoles(5).map((h, i) => [h.id, [{ from: ((2 * i + 1) * 100) / 1024 + 0.01, to: 50, value: i + 1 }]])),
-    });
-    expect(Array.from(packIntervalLayer(five).texels)).toEqual([1024, 1024, 1024, 1024, 1024]);
-    const rectangular = packIntervalLayer(five, { maxTextureSize: 4096 });
-    expect([rectangular.width, rectangular.height]).toEqual([1024, 5]);
-    expect(rectangular.data).toBe(five.intervalData);
-    expectPackedMatchesLayer(rectangular);
+    expectPackedMatchesLayer(packed);
   });
 
   it('samples every downsampled resolution from the original layer', () => {

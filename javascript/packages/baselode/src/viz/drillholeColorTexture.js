@@ -322,6 +322,11 @@ export function buildDrillholeColorLayer(holesMeta, options = {}) {
  * returned `layer` is then a reduced copy (`downsampledFrom` gives the
  * original width) and is what every level of detail should draw.
  *
+ * When the layer fits the GPU as it is (one texture row per hole) and the
+ * packed texture plus its layout would not take fewer bytes, nothing is
+ * packed: the result has `rectangular: true`, `layout: null`, and `data`
+ * is the layer's own buffer, for {@link createRectangularIntervalTextures}.
+ *
  * @param {object} layer - from buildDrillholeColorLayer
  * @param {object} [opts]
  * @param {number} [opts.maxTextureSize=4096] - the GPU's limit
@@ -330,7 +335,7 @@ export function buildDrillholeColorLayer(holesMeta, options = {}) {
  * @returns {{layer: object, data: Float32Array|Uint16Array, width: number,
  *   height: number, halfFloat: boolean, layout: Float32Array,
  *   layoutWidth: number, layoutHeight: number, texels: Uint32Array,
- *   lossy: boolean}|null}
+ *   lossy: boolean, rectangular: boolean}|null}
  */
 export function packIntervalLayer(layer, opts = {}) {
   if (!layer?.intervalData) return null;
@@ -353,17 +358,23 @@ export function packIntervalLayer(layer, opts = {}) {
   const full = source.width;
   const holes = source.height;
   const rows = source.intervalData;
-  // When packing would not save space, lay the rows out as they are (one
-  // texture row per hole, every row at full width) so the texture shares
-  // the layer's own buffer rather than a copy at least as large.
-  if (full <= maxSize && holes <= maxSize && full * holes <= size.width * size.height) {
-    texels.fill(full);
-    total = full * holes;
-    size = { width: full, height: holes };
-  }
-  const sameAsSource = rows instanceof Float32Array && total === full * holes && size.width === full;
-  let data = sameAsSource ? rows : new Float32Array(size.width * size.height);
   const layoutSize = packedTextureSize(holes, opts.holeTextureWidth || holeTextureWidth(maxSize));
+  const layoutBytes = layoutSize.width * layoutSize.height * 16; // RGBA float
+  // The rows as they are: one 32-bit float texture row per hole.
+  const fitsAsRows = source === layer && full <= maxSize && holes <= maxSize;
+  const rowsBytes = full * holes * 4;
+  const rectangular = () => ({
+    layer, data: rows, width: full, height: holes, halfFloat: false,
+    layout: null, layoutWidth: 0, layoutHeight: 0,
+    texels: new Uint32Array(holes).fill(full), lossy: false, rectangular: true,
+  });
+  // Not smaller even as half floats: keep the rows as they are.
+  if (fitsAsRows && size.width * size.height * 2 + layoutBytes >= rowsBytes) return rectangular();
+
+  // Every row at full width with no padding: the packed texels are the
+  // layer's own buffer in order, so share it rather than copy it.
+  const sameAsSource = rows instanceof Float32Array && total === full * holes && size.width * size.height === total;
+  let data = sameAsSource ? rows : new Float32Array(size.width * size.height);
   const layout = new Float32Array(layoutSize.width * layoutSize.height * 4);
   let offset = 0;
   for (let h = 0; h < holes; h += 1) {
@@ -382,10 +393,11 @@ export function packIntervalLayer(layer, opts = {}) {
   const half = source.rampContinuous ? null : toHalfFloatIfExact(data, offset);
   const halfFloat = half !== null;
   if (halfFloat) data = half;
+  if (fitsAsRows && data.byteLength + layoutBytes >= rowsBytes) return rectangular();
   return {
     layer: source, data, width: size.width, height: size.height, halfFloat,
     layout, layoutWidth: layoutSize.width, layoutHeight: layoutSize.height,
-    texels, lossy: source !== layer,
+    texels, lossy: source !== layer, rectangular: false,
   };
 }
 

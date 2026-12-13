@@ -780,7 +780,9 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
       `Baselode drillholes: colour depth resolution reduced from ${colorLayer.width} to ${drawnLayer.width} texels per hole to fit the GPU texture limit`,
     );
   }
-  const textures = layer.packedTextures ? createIntervalTextures(packed) : createRectangularIntervalTextures(colorLayer);
+  // Packing saves nothing for some layers; those keep one row per hole.
+  const packedLayer = packed && !packed.rectangular ? packed : null;
+  const textures = packedLayer ? createIntervalTextures(packedLayer) : createRectangularIntervalTextures(colorLayer);
 
   const u = layer.uniforms;
   const t = layer.textures;
@@ -809,8 +811,8 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
   t.layout = textures?.layout ?? null;
   t.ramp = createRampTexture(colorLayer);
   u.uIntervalTex.value = t.interval;
-  u.uIntervalPacked.value = packed ? 1 : 0;
-  if (packed) u.uIntervalTexSize.value.set(packed.width, packed.height);
+  u.uIntervalPacked.value = packedLayer ? 1 : 0;
+  if (packedLayer) u.uIntervalTexSize.value.set(packedLayer.width, packedLayer.height);
   u.uIntervalLayout.value = t.layout;
   u.uRampTex.value = t.ramp;
   u.uMode.value = mode === 'none' ? 0 : 1;
