@@ -412,6 +412,31 @@ describe('hole labels', () => {
     expect(shown(clone)).toEqual(shown(group));
   });
 
+  it('gives a clone of a drawn group its own textures', () => {
+    const group = buildHoleLabels(gridHoles(4), [], { lift: 5 });
+    const camera = new THREE.OrthographicCamera(-60, 60, 60, -60, 1, 1e6);
+    camera.position.set(0, 0, 1000);
+    updateLabelSprites(group, camera, 800, { maxLabels: 1 });
+    const originalMaterials = group.children.map((s) => s.material);
+    const disposed = new Set();
+    for (const m of originalMaterials) {
+      const dispose = m.map?.dispose?.bind(m.map);
+      if (m.map) m.map.dispose = () => { disposed.add(m); dispose(); };
+    }
+    const clone = group.clone();
+    for (const x of [100, 0, 100]) {
+      camera.position.set(x, x, 1000);
+      updateLabelSprites(clone, camera, 800, { maxLabels: 1 });
+    }
+    // The clone holds one texture of its own and never disposes the
+    // original's.
+    const cloneTextures = new Set(clone.children.map((s) => s.material.map).filter(Boolean));
+    expect(cloneTextures.size).toBe(1);
+    expect(originalMaterials.some((m) => clone.children.some((s) => s.material === m && m.map))).toBe(false);
+    expect(disposed.size).toBe(0);
+    expect(group.children.map((s) => s.material)).toEqual(originalMaterials);
+  });
+
   it('clips only labels that may cross a section plane', () => {
     const group = buildHoleLabels(gridHoles(400, 5), [], { lift: 0 });
     const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);

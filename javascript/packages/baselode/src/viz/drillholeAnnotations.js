@@ -152,6 +152,15 @@ function labelState(group) {
   if (!state) {
     state = { textures: new Set(), distance: new Float64Array(0), opacity: new Float64Array(0) };
     labelGroupState.set(group, state);
+    // A group seen for the first time owns no texture yet: a clone of a
+    // drawn group shares the original's materials, so it lets go of them
+    // (without disposing) and draws its own.
+    for (const sprite of group.children) {
+      if (sprite.userData.isLabel && sprite.material !== UNDRAWN_LABEL_MATERIAL) {
+        sprite.material = UNDRAWN_LABEL_MATERIAL;
+        sprite.visible = false;
+      }
+    }
   }
   return state;
 }
