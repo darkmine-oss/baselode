@@ -205,6 +205,10 @@ export function buildCollarDropLines(holesMeta, singlePointHoles, datumZ, opts =
  * @param {number} [opts.fadeEnd] - distance where labels vanish
  * @param {number} [opts.maxLabels=MAX_HOLE_LABEL_TEXTURES] - labels shown,
  *   and label textures kept, at most
+ * @param {THREE.Plane[]} [opts.clippingPlanes] - the renderer's world-space
+ *   clipping planes (sections, slices): labels whose anchor they cut away
+ *   are not shown
+ * @param {boolean} [opts.clipIntersection=false] - the renderer's setting
  * @param {THREE.Vector3} [opts.origin] - the group's world offset (sprite positions are local)
  */
 export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}) {
@@ -216,14 +220,28 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const camPos = opts.origin ? camera.position.clone().sub(opts.origin) : camera.position;
   const fades = !camera.isOrthographicCamera && Number.isFinite(fadeStart);
   // Label positions to clip space, to leave labels out of view out of the
-  // limit. The margin keeps labels whose anchor is just off screen.
+  // limit: a label counts while any part of it (its pixel size around the
+  // anchor) is on screen.
   camera.updateMatrixWorld();
   labelGroup.updateWorldMatrix(true, false);
   const toClip = new THREE.Matrix4()
     .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     .multiply(labelGroup.matrixWorld);
   const m = toClip.elements;
-  const margin = 1.25;
+  const halfHeight = px / Math.max(viewportHeight, 1); // in normalised device units
+  const viewAspect = camera.isOrthographicCamera
+    ? Math.abs((camera.right - camera.left) / (camera.top - camera.bottom)) || 1
+    : camera.aspect || 1;
+  const fontSize = labelGroup.userData.labelStyle?.fontSize ?? 11;
+  // Section and slice planes, moved into the group's space.
+  const toLocal = new THREE.Matrix4().copy(labelGroup.matrixWorld).invert();
+  const planes = (opts.clippingPlanes || []).map((plane) => plane.clone().applyMatrix4(toLocal));
+  const clippedAway = (p) => {
+    if (!planes.length) return false;
+    return opts.clipIntersection
+      ? planes.every((plane) => plane.distanceToPoint(p) < 0)
+      : planes.some((plane) => plane.distanceToPoint(p) < 0);
+  };
   const sprites = labelGroup.children;
   const n = sprites.length;
   let scratch = labelGroup.userData.labelScratch;
@@ -240,7 +258,14 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     const x = (m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12]) / w;
     const y = (m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]) / w;
     const z = (m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]) / w;
-    const inView = w > 0 && Math.abs(x) <= margin && Math.abs(y) <= margin && z >= -1 && z <= 1;
+    // Before its text is drawn, a label's width is estimated generously
+    // from its length so a label partly on screen is never left out.
+    const sprite = sprites[i];
+    const aspect = sprite.userData.aspect
+      ?? (String(sprite.userData.labelText ?? '').length * 0.7 * fontSize + 10) / (fontSize + 10);
+    const halfWidth = (halfHeight * aspect) / viewAspect;
+    const inView = w > 0 && Math.abs(x) <= 1 + halfWidth && Math.abs(y) <= 1 + halfHeight
+      && z >= -1 && z <= 1 && !clippedAway(p);
     const o = !inView ? 0 : !fades ? 1 : d <= fadeStart ? 1 : d >= fadeEnd ? 0 : 1 - (d - fadeStart) / (fadeEnd - fadeStart);
     distance[i] = d;
     opacity[i] = o;

@@ -86,6 +86,43 @@ describe('hole labels', () => {
     expect(canvases).toBe(1);
   });
 
+  it('leaves labels wholly off screen out of the limit', () => {
+    // An 800 px square view: an 18 px label at y = 1.2 (off screen, nearer
+    // the camera's axis) and one at (0.9, 0.9) on screen, on one depth plane.
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(0, 0, 500);
+    const holes = [
+      { id: 'off', index: 0, collar: new THREE.Vector3(0, 120, 0) },
+      { id: 'on', index: 1, collar: new THREE.Vector3(90, 90, 0) },
+    ];
+    const group = buildHoleLabels(holes, [], { lift: 0 });
+    updateLabelSprites(group, camera, 800, { maxLabels: 1 });
+    expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['on']);
+    // A label straddling the edge still counts.
+    const edge = buildHoleLabels([{ id: 'edge', index: 0, collar: new THREE.Vector3(0, 101, 0) }], [], { lift: 0 });
+    updateLabelSprites(edge, camera, 800, { maxLabels: 1 });
+    expect(edge.children[0].visible).toBe(true);
+  });
+
+  it('leaves labels cut away by section planes out of the limit', () => {
+    // 1024 nearer holes at x < 0 are cut away by a section keeping x >= 0.
+    const holes = [
+      ...Array.from({ length: 1024 }, (_, i) => ({ id: `C${i}`, index: i, collar: new THREE.Vector3(-5 - (i % 32), Math.floor(i / 32) - 16, 0) })),
+      { id: 'kept', index: 1024, collar: new THREE.Vector3(60, 0, 0) },
+    ];
+    const group = buildHoleLabels(holes, [], { lift: 0 });
+    group.position.set(1000, 0, 0); // planes are in world space
+    const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);
+    camera.position.set(980, 0, 500);
+    const keepEast = new THREE.Plane(new THREE.Vector3(1, 0, 0), -1000); // world x >= 1000
+    updateLabelSprites(group, camera, 800, { clippingPlanes: [keepEast] });
+    expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['kept']);
+    updateLabelSprites(group, camera, 800, { clippingPlanes: [keepEast], clipIntersection: true });
+    expect(group.children.filter((s) => s.visible)).toHaveLength(1);
+    updateLabelSprites(group, camera, 800);
+    expect(group.children.filter((s) => s.visible)).toHaveLength(1024);
+  });
+
   it('shows labels nearer than the cutoff before labels tied at it', () => {
     const holes = [10, -10, 0].map((x, index) => ({ id: `X${x}`, index, collar: new THREE.Vector3(x, 0, 0) }));
     const group = buildHoleLabels(holes, [], { lift: 5 });
