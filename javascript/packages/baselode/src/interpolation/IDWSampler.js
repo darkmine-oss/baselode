@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { SpatialHash3D } from './SpatialHash3D.js';
+import { buildIdwIndex, createIdwScratch, idwValueAt } from './idwKernel.js';
 
 /**
  * IDW interpolation options.
@@ -54,9 +54,14 @@ export class IDWSampler {
     this._nodataValue  = isFinite(nodataValue) ? nodataValue : NaN;
     this._epsilon      = Math.max(0, Number(epsilon));
 
-    /** @type {import('./SpatialHash3D.js').SpatialHash3D} */
-    this._index = new SpatialHash3D({ cellSize: cellSize ?? this._searchRadius });
-    this._index.build(Array.isArray(samples) ? samples : []);
+    this._cellSize = cellSize ?? this._searchRadius;
+    this._scratch = createIdwScratch();
+    this._result = { value: NaN, hit: -1 };
+    // Set here, not on first query, so a frozen sampler can still be queried.
+    this._params = this.kernelParams;
+    // Not this.setSamples(): a subclass override would run before its own
+    // fields exist, as the original constructor never called it.
+    indexSamples(this, samples);
   }
 
   // ---------------------------------------------------------------------------
@@ -73,36 +78,46 @@ export class IDWSampler {
    * @returns {number|null}
    */
   getValueAt(x, y, z) {
-    let candidates = this._index.queryRadius(x, y, z, this._searchRadius);
-    if (candidates.length === 0) return this._nodataValue;
+    const result = idwValueAt(this._index, this._params, x, y, z, this._scratch, this._result);
+    // An exact or near-exact hit returns the sample's own value (as read by
+    // setSamples, like the values interpolated between).
+    return result.hit >= 0 ? this._values[result.hit] : result.value;
+  }
 
-    // Cap to maxNeighbors nearest, if requested
-    if (this._maxNeighbors !== null && candidates.length > this._maxNeighbors) {
-      candidates = _sortByDistance(candidates, x, y, z).slice(0, this._maxNeighbors);
-    }
+  /**
+   * The kernel parameters, for evaluating this sampler's field elsewhere
+   * (see `idwKernel.js`).
+   * @returns {{power: number, searchRadius: number, maxNeighbors: number|null,
+   *   minNeighbors: number, nodataValue: number, epsilon: number}}
+   */
+  get kernelParams() {
+    return {
+      power: this._power,
+      searchRadius: this._searchRadius,
+      maxNeighbors: this._maxNeighbors,
+      minNeighbors: this._minNeighbors,
+      nodataValue: this._nodataValue,
+      epsilon: this._epsilon,
+    };
+  }
 
-    if (candidates.length < this._minNeighbors) return this._nodataValue;
+  /**
+   * The sample coordinates and values as typed arrays, with the hash cell
+   * size, from which `buildIdwIndex()` rebuilds this sampler's index (for
+   * example in a worker).
+   * @returns {{xs: Float64Array, ys: Float64Array, zs: Float64Array, vs: Float64Array, cellSize: number}}
+   */
+  get kernelSamples() {
+    const { xs, ys, zs, vs, hitVs } = this._index;
+    return { xs, ys, zs, vs, hitVs, cellSize: this._index.cellSize };
+  }
 
-    // IDW kernel
-    let weightSum = 0;
-    let valueSum  = 0;
-    for (const pt of candidates) {
-      const dx = pt.x - x, dy = pt.y - y, dz = pt.z - z;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      const d  = Math.sqrt(d2);
-
-      if (d < this._epsilon) {
-        // Exact or near-exact hit — return sample value immediately
-        return pt.value;
-      }
-
-      const w = 1.0 / Math.pow(d, this._power);
-      weightSum += w;
-      valueSum  += w * pt.value;
-    }
-
-    if (weightSum === 0) return this._nodataValue;
-    return valueSum / weightSum;
+  /**
+   * The spatial index built by {@link setSamples}, for `idwKernel.js`.
+   * @returns {object}
+   */
+  get kernelIndex() {
+    return this._index;
   }
 
   // ---------------------------------------------------------------------------
@@ -110,11 +125,12 @@ export class IDWSampler {
   // ---------------------------------------------------------------------------
 
   /** @param {number} power */
-  setPower(power) { this._power = Math.max(0, Number(power)); }
+  setPower(power) { this._power = Math.max(0, Number(power)); this._params = this.kernelParams; }
 
   /** @param {number} radius */
   setSearchRadius(radius) {
     this._searchRadius = Math.max(0, Number(radius));
+    this._params = this.kernelParams;
   }
 
   /**
@@ -132,29 +148,41 @@ export class IDWSampler {
   /** @param {number|null} max */
   setMaxNeighbors(max) {
     this._maxNeighbors = (max != null && max > 0) ? Math.round(max) : null;
+    this._params = this.kernelParams;
   }
 
   /**
-   * Replace all samples and rebuild the spatial index.
+   * Replace all samples and rebuild the spatial index. Coordinates and
+   * values are read now: call this again after changing a sample.
    * @param {import('./InterpSamplePoint.js').InterpSamplePoint[]} samples
    */
   setSamples(samples) {
-    this._index.build(Array.isArray(samples) ? samples : []);
+    indexSamples(this, samples);
   }
 }
 
-// ---------------------------------------------------------------------------
-// Private helpers
-// ---------------------------------------------------------------------------
-
 /**
- * @private
- * Sort an array of {x,y,z} objects by distance to (qx,qy,qz), ascending.
+ * Read the samples into typed arrays and build the sampler's index.
+ * @param {IDWSampler} sampler
+ * @param {object[]} samples
  */
-function _sortByDistance(pts, qx, qy, qz) {
-  return pts.slice().sort((a, b) => {
-    const dxa = a.x - qx, dya = a.y - qy, dza = a.z - qz;
-    const dxb = b.x - qx, dyb = b.y - qy, dzb = b.z - qz;
-    return (dxa * dxa + dya * dya + dza * dza) - (dxb * dxb + dyb * dyb + dzb * dzb);
+function indexSamples(sampler, samples) {
+  // filter() drops the holes of a sparse array, which would otherwise be
+  // zero-filled samples at the origin.
+  const list = Array.isArray(samples) ? samples.filter(() => true) : [];
+  const n = list.length;
+  const xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n);
+  const vs = new Float64Array(n), hitVs = new Float64Array(n);
+  const values = new Array(n);
+  list.forEach((pt, i) => {
+    const value = pt.value;
+    xs[i] = pt.x; ys[i] = pt.y; zs[i] = pt.z;
+    // Weighted, null counts as 0 (as `w * null` did); returned on an exact
+    // hit, it is no data, as buildVoxelGrid treated a null value.
+    vs[i] = value;
+    hitVs[i] = value === null ? NaN : value;
+    values[i] = value;
   });
+  sampler._values = values;
+  sampler._index = buildIdwIndex(xs, ys, zs, vs, sampler._cellSize, hitVs);
 }
