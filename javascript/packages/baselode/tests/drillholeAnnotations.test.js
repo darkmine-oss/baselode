@@ -54,10 +54,10 @@ describe('hole labels', () => {
 
   it('draws a label only when it is first shown, then reuses it', () => {
     const group = buildHoleLabels(gridHoles(400), [], { lift: 5 });
-    const camera = new THREE.PerspectiveCamera(28, 1, 1, 1e6);
-    camera.position.set(0, 0, 300); // above the first hole
-    camera.lookAt(0, 0, 0);
-    updateLabelSprites(group, camera, 800, { pixelHeight: 18, fadeStart: 300, fadeEnd: 500 });
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e6);
+    camera.position.set(-300, -300, 400); // looking across the grid
+    camera.lookAt(800, 800, 0);
+    updateLabelSprites(group, camera, 800, { pixelHeight: 18, fadeStart: 1000, fadeEnd: 1600 });
     const shown = group.children.filter((s) => s.visible);
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.length).toBeLessThan(400);
@@ -67,8 +67,34 @@ describe('hole labels', () => {
     // Labels between fadeStart and fadeEnd fade as before.
     const faded = shown.filter((s) => s.material.opacity < 1);
     expect(faded.length).toBeGreaterThan(0);
-    updateLabelSprites(group, camera, 800, { pixelHeight: 18, fadeStart: 300, fadeEnd: 500 });
+    updateLabelSprites(group, camera, 800, { pixelHeight: 18, fadeStart: 1000, fadeEnd: 1600 });
     expect(canvases).toBe(shown.length);
+  });
+
+  it('leaves labels out of view out of the limit', () => {
+    // 1024 holes behind the camera, nearer than the one hole in view.
+    const holes = [
+      ...Array.from({ length: 1024 }, (_, i) => ({ id: `B${i}`, index: i, collar: new THREE.Vector3(-10 - (i % 32) * 20, Math.floor(i / 32) * 20 - 320, 0) })),
+      { id: 'A', index: 1024, collar: new THREE.Vector3(5000, 0, 0) },
+    ];
+    const group = buildHoleLabels(holes, [], { lift: 5 });
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e6);
+    camera.position.set(0, 0, 50);
+    camera.lookAt(5000, 0, 0);
+    updateLabelSprites(group, camera, 800);
+    expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['A']);
+    expect(canvases).toBe(1);
+  });
+
+  it('shows labels nearer than the cutoff before labels tied at it', () => {
+    const holes = [10, -10, 0].map((x, index) => ({ id: `X${x}`, index, collar: new THREE.Vector3(x, 0, 0) }));
+    const group = buildHoleLabels(holes, [], { lift: 5 });
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(0, 0, 500);
+    updateLabelSprites(group, camera, 800, { maxLabels: 2 });
+    const shown = group.children.filter((s) => s.visible).map((s) => s.userData.holeId);
+    expect(shown).toHaveLength(2);
+    expect(shown).toContain('X0');
   });
 
   it('shows the nearest labels when more are in view than the limit', () => {

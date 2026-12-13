@@ -193,7 +193,9 @@ export function buildCollarDropLines(holesMeta, singlePointHoles, datumZ, opts =
 
 /**
  * Per-frame update: keep labels a constant pixel size and fade them out with
- * distance so a dense project does not become a wall of text.
+ * distance so a dense project does not become a wall of text. Of the labels
+ * in view, at most `maxLabels` - the nearest to the camera - are shown; a
+ * label's text is drawn the first time it is shown.
  * @param {THREE.Group} labelGroup
  * @param {THREE.Camera} camera
  * @param {number} viewportHeight
@@ -201,6 +203,8 @@ export function buildCollarDropLines(holesMeta, singlePointHoles, datumZ, opts =
  * @param {number} [opts.pixelHeight=18]
  * @param {number} [opts.fadeStart] - distance where fading starts
  * @param {number} [opts.fadeEnd] - distance where labels vanish
+ * @param {number} [opts.maxLabels=MAX_HOLE_LABEL_TEXTURES] - labels shown,
+ *   and label textures kept, at most
  * @param {THREE.Vector3} [opts.origin] - the group's world offset (sprite positions are local)
  */
 export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}) {
@@ -211,6 +215,15 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const limit = Math.max(0, Math.floor(opts.maxLabels ?? MAX_HOLE_LABEL_TEXTURES));
   const camPos = opts.origin ? camera.position.clone().sub(opts.origin) : camera.position;
   const fades = !camera.isOrthographicCamera && Number.isFinite(fadeStart);
+  // Label positions to clip space, to leave labels out of view out of the
+  // limit. The margin keeps labels whose anchor is just off screen.
+  camera.updateMatrixWorld();
+  labelGroup.updateWorldMatrix(true, false);
+  const toClip = new THREE.Matrix4()
+    .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    .multiply(labelGroup.matrixWorld);
+  const m = toClip.elements;
+  const margin = 1.25;
   const sprites = labelGroup.children;
   const n = sprites.length;
   let scratch = labelGroup.userData.labelScratch;
@@ -221,26 +234,43 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const { distance, opacity } = scratch;
   let candidates = 0;
   for (let i = 0; i < n; i += 1) {
-    const d = camPos.distanceTo(sprites[i].position);
-    const o = !fades ? 1 : d <= fadeStart ? 1 : d >= fadeEnd ? 0 : 1 - (d - fadeStart) / (fadeEnd - fadeStart);
+    const p = sprites[i].position;
+    const d = camPos.distanceTo(p);
+    const w = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15];
+    const x = (m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12]) / w;
+    const y = (m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]) / w;
+    const z = (m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]) / w;
+    const inView = w > 0 && Math.abs(x) <= margin && Math.abs(y) <= margin && z >= -1 && z <= 1;
+    const o = !inView ? 0 : !fades ? 1 : d <= fadeStart ? 1 : d >= fadeEnd ? 0 : 1 - (d - fadeStart) / (fadeEnd - fadeStart);
     distance[i] = d;
     opacity[i] = o;
     if (o > 0.02) candidates += 1;
   }
-  // More labels in view than the limit: show the nearest ones.
+  // More labels in view than the limit: show the nearest ones. Every label
+  // nearer than the cutoff is shown; labels at exactly the cutoff fill the
+  // slots left.
   let cutoff = Infinity;
+  let tieSlots = limit;
   if (candidates > limit) {
     const near = new Float64Array(candidates);
     for (let i = 0, k = 0; i < n; i += 1) if (opacity[i] > 0.02) near[k++] = distance[i];
     near.sort();
     cutoff = limit > 0 ? near[limit - 1] : -Infinity;
+    let below = 0;
+    while (below < limit && near[below] < cutoff) below += 1;
+    tieSlots = limit - below;
   }
   const drawn = labelGroup.userData.labelTextures || new Set();
   labelGroup.userData.labelTextures = drawn;
   let shown = 0;
   for (let i = 0; i < n; i += 1) {
     const sprite = sprites[i];
-    const show = opacity[i] > 0.02 && distance[i] <= cutoff && shown < limit && drawLabel(labelGroup, sprite);
+    let show = opacity[i] > 0.02 && distance[i] <= cutoff;
+    if (show && distance[i] === cutoff && cutoff !== Infinity) {
+      show = tieSlots > 0;
+      if (show) tieSlots -= 1;
+    }
+    show = show && drawLabel(labelGroup, sprite);
     sprite.visible = show;
     if (!show) continue;
     shown += 1;
