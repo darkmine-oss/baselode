@@ -279,7 +279,9 @@ class Baselode3DScene {
     if (this.options.environment) {
       try {
         this._pmrem = new THREE.PMREMGenerator(this.renderer);
-        this._environment = this._pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        const room = new RoomEnvironment();
+        this._environment = this._pmrem.fromScene(room, 0.04).texture;
+        room.dispose?.(); // its geometries and materials are needed only to bake the map
         this.scene.environment = this._environment;
       } catch (err) {
         console.warn('Baselode3DScene: environment map unavailable', err);
@@ -623,6 +625,8 @@ class Baselode3DScene {
   }
 
   dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
     if (this.frameId) cancelAnimationFrame(this.frameId);
     if (this.renderer && this.handleCanvasClick) {
       this.renderer.domElement.removeEventListener('click', this.handleCanvasClick);
@@ -653,9 +657,12 @@ class Baselode3DScene {
     this._pmrem?.dispose?.();
     if (this.renderer) {
       this.renderer.dispose();
-      if (this.container && this.renderer.domElement) {
+      // Release the WebGL context now: browsers keep only about 16 alive.
+      this.renderer.forceContextLoss?.();
+      if (this.container && this.renderer.domElement?.parentNode === this.container) {
         this.container.removeChild(this.renderer.domElement);
       }
+      this.renderer = null;
     }
   }
 

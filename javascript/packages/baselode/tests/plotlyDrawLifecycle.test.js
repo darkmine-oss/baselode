@@ -103,3 +103,38 @@ describe('createPlotlyDrawLifecycle', () => {
     }
   });
 });
+
+describe('Plotly WebGL context release', () => {
+  function glCanvas() {
+    const loseContext = vi.fn();
+    let lost = false;
+    const gl = {
+      isContextLost: () => lost,
+      getExtension: (name) => (name === 'WEBGL_lose_context' ? { loseContext: () => { lost = true; loseContext(); } } : null),
+    };
+    return { canvas: { getContext: (type) => (type === 'webgl' ? gl : null) }, loseContext };
+  }
+
+  it('releases the WebGL contexts of a purged plot', async () => {
+    const lifecycle = createPlotlyDrawLifecycle();
+    const a = glCanvas();
+    const b = glCanvas();
+    const target = { querySelectorAll: (selector) => (selector === 'canvas.gl-canvas' ? [a.canvas, b.canvas] : []) };
+    const plotly = { purge: vi.fn() };
+    const owner = lifecycle.begin();
+    await lifecycle.purgeWhenIdle(target, plotly, owner);
+    expect(plotly.purge).toHaveBeenCalledWith(target);
+    expect(a.loseContext).toHaveBeenCalledTimes(1);
+    expect(b.loseContext).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a plot taken over by a newer render alone', async () => {
+    const lifecycle = createPlotlyDrawLifecycle();
+    const a = glCanvas();
+    const target = { querySelectorAll: () => [a.canvas] };
+    const owner = lifecycle.begin();
+    lifecycle.begin();
+    await lifecycle.purgeWhenIdle(target, { purge: vi.fn() }, owner);
+    expect(a.loseContext).not.toHaveBeenCalled();
+  });
+});

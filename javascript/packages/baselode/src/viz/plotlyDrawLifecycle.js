@@ -35,14 +35,40 @@ export function createPlotlyDrawLifecycle() {
       const pendingDraws = lastDraw;
       return pendingDraws.then(() => {
         if (epoch !== ownerEpoch) return;
+        const glCanvases = plotlyWebglCanvases(target);
         try {
           plotly.purge(target);
         } catch (error) {
           console.warn('Plot purge error', error);
         }
+        releaseWebglContexts(glCanvases);
       });
     },
   };
+}
+
+/** The canvases Plotly draws WebGL traces (such as scattergl) on. */
+function plotlyWebglCanvases(target) {
+  if (typeof target?.querySelectorAll !== 'function') return [];
+  return Array.from(target.querySelectorAll('canvas.gl-canvas'));
+}
+
+/**
+ * Release the WebGL contexts of purged Plotly canvases. Plotly destroys its
+ * renderer on purge but leaves the context alive until garbage collection,
+ * and browsers keep only about 16, so pages that mount and unmount WebGL
+ * charts would otherwise run out.
+ */
+function releaseWebglContexts(canvases) {
+  for (const canvas of canvases) {
+    try {
+      // Returns the canvas's existing context (Plotly asks for 'webgl').
+      const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+      if (gl && !gl.isContextLost?.()) gl.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // Canvas holds another kind of context: nothing to release.
+    }
+  }
 }
 
 /**
