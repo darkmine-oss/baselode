@@ -77,8 +77,8 @@ function addHoleId(holeIds, row) {
   }
 }
 
-function addHoleWithAssays(byHole, row) {
-  if (!hasAssayValue(row)) return;
+function addHoleWithAssays(byHole, row, nonValueFields = ASSAY_NON_VALUE_FIELDS) {
+  if (!hasAssayValue(row, nonValueFields)) return;
   const { holeId } = extractIdFields(row);
   if (holeId === undefined || `${holeId}`.trim() === '') return;
   const key = `${holeId}`.trim();
@@ -172,9 +172,9 @@ export function parseAssaysFromRows(rows, config = null, sourceColumnMap = null)
  * @param {Object} row - Normalized row object
  * @returns {boolean} True if row contains assay data
  */
-function hasAssayValue(row) {
+function hasAssayValue(row, nonValueFields = ASSAY_NON_VALUE_FIELDS) {
   return Object.entries(row || {}).some(([k, v]) => {
-    if (ASSAY_NON_VALUE_FIELDS.has(k)) return false;
+    if (nonValueFields.has(k)) return false;
     if (v === undefined || v === null) return false;
     if (typeof v === 'string' && v.trim() === '') return false;
     return true;
@@ -205,8 +205,8 @@ const PAPA_ASSAY_OPTIONS = {
 // Hole IDs "with assays" depend on which fields count as non-values; that
 // set is exported and can change, so cached metadata records the policy it
 // was built with.
-function nonValuePolicyKey() {
-  return [...ASSAY_NON_VALUE_FIELDS].sort().join('\u0000');
+function nonValuePolicyKey(fields = ASSAY_NON_VALUE_FIELDS) {
+  return [...fields].sort().join('\u0000');
 }
 
 class AssayFileScanner {
@@ -217,7 +217,9 @@ class AssayFileScanner {
     // collected in a pass can serve later requests.
     this.cacheable = cacheable;
     this.metadata = null;
+    // The running pass that collects metadata, with the policy it uses.
     this.metadataPass = null;
+    this.metadataPassPolicy = null;
     this.next = null;
     this.running = Promise.resolve();
   }
@@ -226,14 +228,19 @@ class AssayFileScanner {
     return this.metadata?.policy === nonValuePolicyKey() ? this.metadata : null;
   }
 
-  /** @returns {Promise<{holeIds: string[], holeIdsWithAssays: string[]}>} */
-  readMetadata() {
+  /**
+   * @param {'holeIds'|'holeIdsWithAssays'} list - The ID list wanted
+   * @returns {Promise<string[]>}
+   */
+  readMetadata(list) {
     const metadata = this._currentMetadata();
-    if (metadata) return Promise.resolve(metadata);
-    // A pass already collecting metadata answers it, without waiting for
-    // passes queued after it.
-    if (this.metadataPass) return this.metadataPass.then((result) => result.metadata);
-    return this._enqueue(null).then((result) => result.metadata);
+    if (metadata) return Promise.resolve(metadata[list]);
+    // A pass already collecting metadata under the current policy answers
+    // it, without waiting for passes queued after it.
+    if (this.metadataPass && this.metadataPassPolicy === nonValuePolicyKey()) {
+      return this.metadataPass.then((result) => result.metadata[list]);
+    }
+    return this._enqueue(null, list).then((result) => result.metadata[list]);
   }
 
   /**
@@ -253,10 +260,10 @@ class AssayFileScanner {
     });
   }
 
-  _enqueue(holeId) {
+  _enqueue(holeId, list = null) {
     let batch = this.next;
     if (!batch) {
-      batch = { wanted: new Set(), wantsMetadata: false };
+      batch = { wanted: new Set(), lists: new Set() };
       this.next = batch;
       batch.promise = this.running.then(() => {
         if (this.next === batch) this.next = null;
@@ -270,7 +277,7 @@ class AssayFileScanner {
       // Sequence passes without keeping the last one's intervals alive.
       this.running = batch.promise.then(() => {}, () => {});
     }
-    if (holeId === null) batch.wantsMetadata = true;
+    if (holeId === null) batch.lists.add(list);
     else batch.wanted.add(holeId);
     return batch.promise;
   }
@@ -278,9 +285,16 @@ class AssayFileScanner {
   _scan(batch) {
     const { wanted } = batch;
     const cached = this._currentMetadata();
-    // One-off sources (CSV text) collect metadata only when asked for it.
-    const needMetadata = !cached && (this.cacheable || batch.wantsMetadata);
-    const policy = nonValuePolicyKey();
+    // Remembered sources collect both ID lists for later requests; one-off
+    // sources (CSV text) only the lists asked for.
+    const lists = this.cacheable ? new Set(['holeIds', 'holeIdsWithAssays']) : batch.lists;
+    const needMetadata = !cached && lists.size > 0;
+    // Classify rows against a snapshot of the non-value fields, so a change
+    // during the pass does not mix policies.
+    const nonValueFields = new Set(ASSAY_NON_VALUE_FIELDS);
+    const policy = nonValuePolicyKey(nonValueFields);
+    const collectIds = needMetadata && lists.has('holeIds');
+    const collectWithAssays = needMetadata && lists.has('holeIdsWithAssays');
     const holeIds = new Set();
     const withAssays = new Map();
     const intervalsByHole = new Map();
@@ -290,30 +304,35 @@ class AssayFileScanner {
         ...PAPA_ASSAY_OPTIONS,
         step: (results) => {
           const row = standardize(results.data);
-          if (needMetadata) {
-            addHoleId(holeIds, row);
-            addHoleWithAssays(withAssays, row);
-          }
+          if (collectIds) addHoleId(holeIds, row);
+          if (collectWithAssays) addHoleWithAssays(withAssays, row, nonValueFields);
           if (wanted.size) addInterval(intervalsByHole, row, wanted);
         },
         complete: () => {
           let metadata = cached;
           if (needMetadata) {
             metadata = {
-              holeIds: Array.from(holeIds),
-              holeIdsWithAssays: Array.from(withAssays.keys()),
+              holeIds: collectIds ? Array.from(holeIds) : null,
+              holeIdsWithAssays: collectWithAssays ? Array.from(withAssays.keys()) : null,
               policy,
             };
-            this.metadata = metadata;
+            // Only complete metadata of a remembered source is kept.
+            if (this.cacheable) this.metadata = metadata;
           }
           resolve({ metadata, intervalsByHole, handedOut: new Set() });
         },
         error: reject,
       });
     });
-    if (needMetadata) {
+    if (needMetadata && this.cacheable) {
       this.metadataPass = pass;
-      const clear = () => { if (this.metadataPass === pass) this.metadataPass = null; };
+      this.metadataPassPolicy = policy;
+      const clear = () => {
+        if (this.metadataPass === pass) {
+          this.metadataPass = null;
+          this.metadataPassPolicy = null;
+        }
+      };
       pass.then(clear, clear);
     }
     return pass;
@@ -369,8 +388,8 @@ function withContext(context) {
  * @returns {Promise<Array<string>>} Array of unique hole IDs
  */
 export function parseAssayHoleIds(file, sourceColumnMap = null) {
-  return assayFileScanner(file, sourceColumnMap).readMetadata()
-    .then((metadata) => [...metadata.holeIds], withContext('parseAssayHoleIds'));
+  return assayFileScanner(file, sourceColumnMap).readMetadata('holeIds')
+    .then((holeIds) => [...holeIds], withContext('parseAssayHoleIds'));
 }
 
 /**
@@ -384,8 +403,8 @@ export function parseAssayHoleIds(file, sourceColumnMap = null) {
  * @returns {Promise<Array<{holeId: string}>>} Array of objects with hole IDs that have assay data
  */
 export function parseAssayHoleIdsWithAssays(file, sourceColumnMap = null) {
-  return assayFileScanner(file, sourceColumnMap).readMetadata()
-    .then((metadata) => metadata.holeIdsWithAssays.map((holeId) => ({ holeId })), withContext('parseAssayHoleIdsWithAssays'));
+  return assayFileScanner(file, sourceColumnMap).readMetadata('holeIdsWithAssays')
+    .then((holeIds) => holeIds.map((holeId) => ({ holeId })), withContext('parseAssayHoleIdsWithAssays'));
 }
 
 /**

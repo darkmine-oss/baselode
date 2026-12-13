@@ -25,6 +25,7 @@ const CSV = [
   'DH3,4,5,0.1,SH',
 ].join('\n');
 
+const realPapaParse = Papa.parse.bind(Papa);
 const ROWS = Papa.parse(CSV, { header: true, dynamicTyping: true, skipEmptyLines: true }).data;
 
 // Node has no FileReader; Papa streams File objects through one.
@@ -166,6 +167,27 @@ describe('File-based assay parsers', () => {
       ASSAY_NON_VALUE_FIELDS.delete('lab_id');
     }
     expect((await parseAssayHoleIdsWithAssays(file)).map((h) => h.holeId)).toEqual(['DH1', 'DH2']);
+  });
+
+  it('classifies a whole pass with the non-value fields it started with', async () => {
+    const { ASSAY_NON_VALUE_FIELDS } = await import('../src/data/assayFieldSets.js');
+    const file = new File(['hole_id,from,to,lab_id,au\nDH1,0,1,L1,\nDH2,0,1,L2,\n'], 'lab.csv');
+    // Mark lab_id as a non-value after the pass has read its first row.
+    parseSpy.mockImplementationOnce((input, config) => realPapaParse(input, {
+      ...config,
+      step: (results, parser) => {
+        config.step(results, parser);
+        ASSAY_NON_VALUE_FIELDS.add('lab_id');
+      },
+    }));
+    try {
+      expect((await parseAssayHoleIdsWithAssays(file)).map((h) => h.holeId)).toEqual(['DH1', 'DH2']);
+      // Under the new policy, the cached list is rebuilt.
+      expect(await parseAssayHoleIdsWithAssays(file)).toEqual([]);
+    } finally {
+      ASSAY_NON_VALUE_FIELDS.delete('lab_id');
+    }
+    expect(parseSpy).toHaveBeenCalledTimes(2);
   });
 
   it('gives concurrent requests for one hole independent values', async () => {
