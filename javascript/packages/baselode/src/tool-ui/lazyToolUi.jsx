@@ -15,9 +15,10 @@ import { Suspense, lazy } from 'react';
  * @param {Function} load - Returns a promise for the component's module
  * @param {string} exportName - Named export holding the component
  * @param {number} defaultHeight - Height reserved when `props.height` is unset
+ * @param {number} [minHeight=0] - Smallest height the loaded component takes
  * @returns {Function} React component taking the wrapped component's props
  */
-function lazyToolUi(load, exportName, defaultHeight) {
+function lazyToolUi(load, exportName, defaultHeight, minHeight = 0) {
   const Impl = lazy(() => load().then((module) => ({ default: module[exportName] })));
   function LazyToolUi(props) {
     return (
@@ -26,7 +27,7 @@ function lazyToolUi(load, exportName, defaultHeight) {
           <section
             className="baselode-tool-ui-loading"
             aria-busy="true"
-            style={{ minHeight: props.height ?? defaultHeight }}
+            style={{ minHeight: Math.max(props.height ?? defaultHeight, minHeight) }}
           />
         )}
       >
@@ -42,6 +43,8 @@ export const LazyBaselode3DSceneToolUI = lazyToolUi(
   () => import('./Baselode3DSceneToolUI.jsx'),
   'Baselode3DSceneToolUI',
   520,
+  // `.baselode-tool-3d-scene__viewport` has a 320px minimum height.
+  320,
 );
 
 export const LazyBaselodeGeophysicsRasterToolUI = lazyToolUi(

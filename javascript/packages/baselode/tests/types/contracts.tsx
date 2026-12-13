@@ -13,6 +13,10 @@ import {
   resolveBaselodeToolUiToolNames,
 } from 'baselode/tool-ui/contracts';
 import {
+  BASELODE_TOOL_UI_CONTRACTS as REGISTRY_CONTRACTS,
+  getBaselodeToolUiContractByToolName,
+} from 'baselode/tool-ui/registry';
+import {
   type BaselodeAssistantToolEvent,
   createBaselodeAssistantToolRenderer,
   createBaselodeAssistantUiToolkit,
@@ -46,3 +50,6 @@ const toolkit: Toolkit = createBaselodeAssistantUiToolkit({
 toolkit.plot_assays.render;
 
 createBaselodeAssistantToolRenderer('scatter-plot', { payloadSource: 'result' });
+
+const registryKind: BaselodeToolUiKind = REGISTRY_CONTRACTS['3d-scene'].kind;
+getBaselodeToolUiContractByToolName('baselode_histogram_plot')?.Component;

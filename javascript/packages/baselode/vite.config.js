@@ -15,6 +15,7 @@ export default defineConfig({
         geophysics: resolve(__dirname, 'src/geophysics.js'),
         'tool-ui': resolve(__dirname, 'src/tool-ui/index.js'),
         'tool-ui-contracts': resolve(__dirname, 'src/tool-ui/contracts-entry.js'),
+        'tool-ui-registry': resolve(__dirname, 'src/tool-ui/registry-entry.js'),
         'assistant-ui': resolve(__dirname, 'src/assistant-ui/index.jsx'),
       },
       formats: ['es'],
@@ -39,7 +40,7 @@ export default defineConfig({
         preserveModules: false,
         assetFileNames: 'style[extname]',
         banner: (chunk) => (
-          ['tool-ui', 'assistant-ui'].includes(chunk.name) ? '"use client";' : ''
+          ['tool-ui', 'tool-ui-registry', 'assistant-ui'].includes(chunk.name) ? '"use client";' : ''
         )
       }
     },

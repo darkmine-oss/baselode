@@ -71,6 +71,9 @@ describe('lazily loaded Tool UI contracts', () => {
     });
     const placeholder = renderer.root.findByProps({ 'aria-busy': 'true' });
     expect(placeholder.props.style).toEqual({ minHeight: 410 });
+    act(() => renderer.update(<Component height={120} />));
+    expect(renderer.root.findByProps({ 'aria-busy': 'true' }).props.style)
+      .toEqual({ minHeight: 320 });
     act(() => renderer.unmount());
   });
 });
