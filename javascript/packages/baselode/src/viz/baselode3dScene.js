@@ -406,11 +406,12 @@ class Baselode3DScene {
    * @returns {boolean} Whether a frame was drawn
    */
   _tick(now, delta) {
+    const tweenBefore = Boolean(this._cameraTween);
     const tweening = updateCameraTween(this, now);
-    // A fit that ended, or was cancelled since the last frame, leaves walk
-    // controls to catch up with where it put the camera.
+    // A fit that ended (even on its first frame), or was cancelled since
+    // the last frame, leaves walk controls to catch up with the camera.
     const tweenActive = Boolean(this._cameraTween);
-    if (this._tweenWasActive && !tweenActive) this._syncWalkHeading();
+    if ((this._tweenWasActive || tweenBefore) && !tweenActive) this._syncWalkHeading();
     this._tweenWasActive = tweenActive;
     if (this.controlMode === 'fly' && this.flyControls?.enabled) {
       this.flyControls.update(delta);
@@ -849,6 +850,8 @@ class Baselode3DScene {
     this.controls?.target.set(0, 0, 0);
     this.camera.lookAt(0, 0, 0);
     this._syncWalkHeading();
+    // The gizmo follows orbit-control changes, which walk mode skips.
+    this.gizmo?.cameraUpdate?.();
   }
 
   /**
@@ -974,10 +977,12 @@ class Baselode3DScene {
     if (this.scene.fog) this.scene.fog.color.copy(c);
     if (wasDark !== this.isDarkBackground) {
       if (this.options.gizmo) {
+        const turning = Boolean(this.gizmo?.animating);
         this._createGizmo();
         // A gizmo replaced mid-turn never re-enables the orbit controls it
-        // disabled: restore what the control mode wants.
-        if (this.controls) this.controls.enabled = this.controlMode !== 'fly';
+        // disabled: restore what the control mode wants. Otherwise leave
+        // input as the host set it.
+        if (turning && this.controls) this.controls.enabled = this.controlMode !== 'fly';
       }
       _rebuildDrillholeAnnotations(this);
       this._rebuildAnchors();

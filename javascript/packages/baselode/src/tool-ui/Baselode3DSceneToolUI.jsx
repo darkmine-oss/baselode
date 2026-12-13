@@ -77,6 +77,9 @@ export function Baselode3DSceneToolUI({
     if (!scene) return;
     const holes = drillholes?.holes || [];
     const failures = [
+      // The viewport may have changed size in this same render, before the
+      // ResizeObserver reports it: sizes and fits use the current one.
+      attempt(() => scene.resize()),
       // The selected mesh may be about to be replaced.
       attempt(() => scene.selectObject(null)),
       attempt(() => scene.resetBounds()),
@@ -111,6 +114,7 @@ export function Baselode3DSceneToolUI({
     if (!scene) return;
     const view = JSON.parse(cameraKey);
     report('camera', attempt(() => {
+      scene.resize();
       // Views and fits are meant for the perspective camera a new scene has.
       if (scene.getProjection() === 'orthographic') scene.setProjection('perspective');
       if (view?.viewState) {

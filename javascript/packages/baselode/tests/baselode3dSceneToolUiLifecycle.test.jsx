@@ -116,7 +116,7 @@ describe('Baselode3DSceneToolUI scene lifecycle', () => {
     await update(renderer, { drillholes, camera: { viewState: { zoom: 2 } } });
     expect(scene.calls).toEqual([]);
     await update(renderer, { drillholes, camera: { viewState: { zoom: 3 } } });
-    expect(scene.calls).toEqual([['setViewState', { zoom: 3 }]]);
+    expect(scene.calls).toEqual([['resize'], ['setViewState', { zoom: 3 }]]);
     expect(instances).toHaveLength(1);
   });
 
@@ -126,10 +126,10 @@ describe('Baselode3DSceneToolUI scene lifecycle', () => {
     scene.calls.length = 0;
     await update(renderer, { drillholes: { holes: [] }, blocks: { data: [{ x: 0 }], selectedProperty: 'grade' } });
     expect(names(scene)).toEqual([
-      'selectObject', 'resetBounds', 'clearDrillholes', 'clearStripLogs', 'setStructuralDiscs', 'setBlocks',
-      'focusOnLastBounds',
+      'resize', 'selectObject', 'resetBounds', 'clearDrillholes', 'clearStripLogs', 'setStructuralDiscs', 'setBlocks',
+      'resize', 'focusOnLastBounds',
     ]);
-    expect(scene.calls[0]).toEqual(['selectObject', null]);
+    expect(scene.calls[1]).toEqual(['selectObject', null]);
     expect(instances).toHaveLength(1);
   });
 
@@ -170,7 +170,7 @@ describe('Baselode3DSceneToolUI scene lifecycle', () => {
     scene.projection = 'orthographic'; // the user pressed 5
     scene.calls.length = 0;
     await update(renderer, { drillholes, camera: { viewState: { zoom: 2 } } });
-    expect(scene.calls).toEqual([['setProjection', 'perspective'], ['setViewState', { zoom: 2 }]]);
+    expect(scene.calls).toEqual([['resize'], ['setProjection', 'perspective'], ['setViewState', { zoom: 2 }]]);
   });
 
   it('stops a running fit when fitting is turned off', async () => {
@@ -179,7 +179,7 @@ describe('Baselode3DSceneToolUI scene lifecycle', () => {
     const [scene] = instances;
     scene.calls.length = 0;
     await update(renderer, { drillholes, camera: { fitToBounds: false } });
-    expect(names(scene)).toEqual(['stopCameraAnimation']);
+    expect(names(scene)).toEqual(['resize', 'stopCameraAnimation']);
   });
 
   it('treats camera values with reordered keys as equal', async () => {
@@ -325,6 +325,45 @@ describe('Baselode3DScene.dispose', async () => {
     expect(scene.flyControls.enabled).toBe(true);
   });
 
+  it('syncs walk heading when a fit ends on its first frame', () => {
+    const scene = new RealScene({ gizmo: false, environment: false, pivotIndicator: false, keyboard: false });
+    scene.scene = new THREE.Scene();
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.renderer = { clear() {}, render() {} };
+    scene.container = { clientWidth: 400, clientHeight: 400 };
+    scene.flyControls = { enabled: true, syncFromCamera: vi.fn(), update() {} };
+    // A fit set up this frame whose time is already up (a resumed tab).
+    scene.controls = { enabled: false, target: new THREE.Vector3(), update() {} };
+    scene._cameraTween = {
+      start: -10_000, duration: 10,
+      fromPos: new THREE.Vector3(), toPos: new THREE.Vector3(1, 1, 1),
+      fromTarget: new THREE.Vector3(), toTarget: new THREE.Vector3(),
+    };
+    scene._tick(0, 0.016);
+    expect(scene._cameraTween).toBe(null);
+    expect(scene.flyControls.syncFromCamera).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps orbit input as the host set it when the background changes without a gizmo turn', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.scene = new THREE.Scene();
+    scene._createGizmo = vi.fn();
+    scene.controls = { enabled: false };
+    scene.controlMode = 'orbit';
+    scene.isDarkBackground = false;
+    scene.gizmo = { animating: false };
+    scene.setBackground('black');
+    expect(scene.controls.enabled).toBe(false);
+  });
+
+  it('refreshes the gizmo when the view is reset', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.gizmo = { animating: false, cameraUpdate: vi.fn() };
+    scene.resetView();
+    expect(scene.gizmo.cameraUpdate).toHaveBeenCalled();
+  });
+
   it('syncs walk heading when a fit is cancelled outside the tween', () => {
     const scene = new RealScene({ gizmo: false, environment: false, pivotIndicator: false, keyboard: false });
     scene.scene = new THREE.Scene();
@@ -373,6 +412,7 @@ describe('Baselode3DScene.dispose', async () => {
     scene.scene = new THREE.Scene();
     scene._createGizmo = vi.fn();
     scene.controls = { enabled: false }; // disabled by a gizmo turn in progress
+    scene.gizmo = { animating: true };
     scene.controlMode = 'orbit';
     scene.isDarkBackground = false;
     scene.setBackground('black');
