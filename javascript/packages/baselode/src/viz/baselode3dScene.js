@@ -199,9 +199,9 @@ class Baselode3DScene {
     this._lastRenderMs = -Infinity;
     this._renderCount = 0;
     this._renderedCamera = null;
-    // Camera position (3), quaternion (4) and projection matrix (16) at the
-    // last drawn frame.
-    this._renderedCameraState = new Float64Array(23);
+    // Camera position (3), quaternion (4), projection matrix (16) and orbit
+    // target (3) at the last drawn frame.
+    this._renderedCameraState = new Float64Array(26);
   }
 
   /**
@@ -431,6 +431,9 @@ class Baselode3DScene {
       // NaN (from a zero-sized viewport's aspect) is unchanged, not moved.
       if (s[7 + i] !== m[i] && !(Number.isNaN(s[7 + i]) && Number.isNaN(m[i]))) return true;
     }
+    // The orbit target sets line LOD and label visibility.
+    const t = this.controls?.target;
+    if (t && (Math.abs(s[23] - t.x) > tol || Math.abs(s[24] - t.y) > tol || Math.abs(s[25] - t.z) > tol)) return true;
     return false;
   }
 
@@ -447,9 +450,22 @@ class Baselode3DScene {
   _viewHeightUnits() {
     const camera = this.camera;
     if (camera.isOrthographicCamera) return (camera.top - camera.bottom) / (camera.zoom || 1);
+    // Geometry can be nearer than the orbit target: use the nearer of the
+    // target and the scene bounds, so movement of foreground objects is not
+    // mistaken for sub-pixel.
     const target = this.controls?.target;
-    const distance = target ? camera.position.distanceTo(target) : 1;
-    return 2 * Math.max(distance, 1e-6) * Math.tan(THREE.MathUtils.degToRad(camera.fov || 28) / 2);
+    let distance = target ? camera.position.distanceTo(target) : 1;
+    const b = this.lastBounds;
+    if (b) {
+      const p = camera.position;
+      const dx = Math.max(b.minX - p.x, 0, p.x - b.maxX);
+      const dy = Math.max(b.minY - p.y, 0, p.y - b.maxY);
+      const dz = Math.max(b.minZ - p.z, 0, p.z - b.maxZ);
+      const toBounds = Math.hypot(dx, dy, dz);
+      if (Number.isFinite(toBounds)) distance = Math.min(distance, toBounds);
+    }
+    distance = Math.max(distance, camera.near || 1e-6);
+    return 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov || 28) / 2);
   }
 
   /** @private */
@@ -462,6 +478,8 @@ class Baselode3DScene {
     s[3] = q.x; s[4] = q.y; s[5] = q.z; s[6] = q.w;
     const m = camera.projectionMatrix.elements;
     for (let i = 0; i < 16; i += 1) s[7 + i] = m[i];
+    const t = this.controls?.target;
+    s[23] = t ? t.x : 0; s[24] = t ? t.y : 0; s[25] = t ? t.z : 0;
   }
 
   /** @private */
@@ -922,6 +940,8 @@ class Baselode3DScene {
       pinGizmoToZUp(this.gizmo);
       this.gizmo.attachControls(this.controls);
       this.gizmo.addEventListener('change', () => this.requestRender());
+      // Releasing a drag clears the face highlight without a 'change' event.
+      this.gizmo.addEventListener('end', () => this.requestRender());
     } catch (err) {
       console.warn('Baselode3DScene: cube gizmo unavailable, falling back to sphere', err);
       this.gizmo = new ViewportGizmo(this.camera, this.renderer, {
@@ -930,6 +950,8 @@ class Baselode3DScene {
       pinGizmoToZUp(this.gizmo);
       this.gizmo.attachControls(this.controls);
       this.gizmo.addEventListener('change', () => this.requestRender());
+      // Releasing a drag clears the face highlight without a 'change' event.
+      this.gizmo.addEventListener('end', () => this.requestRender());
     } finally {
       THREE.Object3D.DEFAULT_UP.copy(savedUp);
     }
@@ -951,7 +973,12 @@ class Baselode3DScene {
       // Orbit / pan around whatever is under the cursor: move the target to
       // that depth along the view axis so the view itself does not jump.
       const hit = pickScene(this);
-      if (hit && Number.isFinite(hit.distance) && hit.distance > 0) setOrbitDepth(this, hit.distance);
+      if (hit && Number.isFinite(hit.distance) && hit.distance > 0) {
+        setOrbitDepth(this, hit.distance);
+        // The orbit depth drives line LOD and labels even when the view does
+        // not move.
+        this.requestRender();
+      }
     });
     this._listen(canvas, 'dblclick', (e) => {
       if (this.controlMode !== 'orbit') return;

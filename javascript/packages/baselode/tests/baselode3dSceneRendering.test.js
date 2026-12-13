@@ -161,6 +161,28 @@ describe('Baselode3DScene on-demand rendering edge cases', () => {
     expect(scene._tick(32, 0.016)).toBe(false);
   });
 
+  it('draws when the orbit target moves without the camera moving', () => {
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    scene.controls = { target: new THREE.Vector3(0, 0, 0), update: () => false };
+    scene._tick(0, 0.016);
+    expect(scene._tick(16, 0.016)).toBe(false);
+    scene.controls.target.set(5, 5, 5);
+    expect(scene._tick(32, 0.016)).toBe(true);
+  });
+
+  it('scales the movement tolerance to geometry nearer than the orbit target', () => {
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    scene.camera.position.set(0, 0, 0);
+    scene.camera.lookAt(0, 1000, 0);
+    scene.controls = { target: new THREE.Vector3(0, 1000, 0), update: () => false };
+    scene._tick(0, 0.016);
+    // About 2 mm: invisible at the 1 km target, visible on a face 1 m away.
+    scene.camera.position.x += 0.002;
+    expect(scene._tick(16, 0.016)).toBe(false);
+    scene.lastBounds = { minX: -5, maxX: 5, minY: 1, maxY: 2, minZ: -5, maxZ: 5 };
+    expect(scene._tick(32, 0.016)).toBe(true);
+  });
+
   it('draws when a section plane moves', async () => {
     const { SectionHelper } = await import('../src/viz/sectionSliceHelpers.js');
     const scene = makeScene({ idleRenderIntervalMs: 0 });
@@ -190,5 +212,11 @@ describe('HUD state comparison', () => {
     expect(hudStateEqual(a, noisy)).toBe(true);
     expect(hudStateEqual(a, { ...a, camera: { ...a.camera, x: 412_345.65 } })).toBe(false);
     expect(hudStateEqual(a, { ...a, camera: { ...a.camera, z: 0.30001 } })).toBe(false);
+  });
+
+  it('updates when a small move crosses the displayed rounding', () => {
+    const a = { target: { x: 0, y: 7_012_345.049, z: 0 } };
+    const b = { target: { x: 0, y: 7_012_345.053, z: 0 } };
+    expect(hudStateEqual(a, b)).toBe(false);
   });
 });
