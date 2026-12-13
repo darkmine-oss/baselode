@@ -442,16 +442,24 @@ function greatestCommonDivisor(a, b) {
   return a;
 }
 
-// A copy of the layer at a coarser depth resolution: texel x takes the
-// value of source texel floor(x * width / newWidth), an integer index.
+// A copy of the layer at a coarser depth resolution. Texel x spans source
+// texels floor(x * width / newWidth) up to ceil((x + 1) * width / newWidth),
+// integer indices, and takes the first of them that has data (no data only
+// if none has), so - as when an interval is painted at the coarser width,
+// covering every texel it touches - no interval disappears.
 function downsampleColorLayer(layer, newWidth, originalWidth) {
   const full = layer.width;
   const holes = layer.height;
   const rows = layer.intervalData;
   const data = new Float32Array(newWidth * holes);
   for (let h = 0; h < holes; h += 1) {
+    const base = h * full;
     for (let x = 0; x < newWidth; x += 1) {
-      data[h * newWidth + x] = rows[h * full + Math.floor((x * full) / newWidth)];
+      const start = Math.floor((x * full) / newWidth);
+      const end = Math.min(full, Math.ceil(((x + 1) * full) / newWidth));
+      let value = rows[base + start];
+      for (let i = start + 1; value < 0 && i < end; i += 1) value = rows[base + i];
+      data[h * newWidth + x] = value;
     }
   }
   return { ...layer, width: newWidth, intervalData: data, downsampledFrom: originalWidth };

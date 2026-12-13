@@ -161,6 +161,18 @@ function packedValue(packed, hole, md) {
 }
 const rampTexel = (t) => Math.min(RAMP_WIDTH - 1, Math.max(0, Math.floor(t * RAMP_WIDTH)));
 
+// Texel x of a hole's row reduced to `width`: the first texel with data
+// among the source texels it spans, else no data.
+function downsampledTexel(layer, hole, x, width) {
+  const start = Math.floor((x * layer.width) / width);
+  const end = Math.min(layer.width, Math.ceil(((x + 1) * layer.width) / width));
+  for (let i = start; i < end; i += 1) {
+    const v = layer.intervalData[hole * layer.width + i];
+    if (v >= 0) return v;
+  }
+  return layer.intervalData[hole * layer.width + start];
+}
+
 // Hole metadata as buildDrillholeTubeGeometry reports it, without geometry.
 function manyHoles(count, length = 100) {
   return Array.from({ length: count }, (_, index) => ({ id: `H${index}`, index, mdMin: 0, length }));
@@ -459,9 +471,24 @@ describe('packIntervalLayer', () => {
     }
   });
 
+  it('keeps every interval when downsampling, as painting at that width does', () => {
+    // A 0.1 m assay at the bottom of each 100 m hole: at 64 texels it still
+    // covers the last texel, as a layer built at 64 texels paints it.
+    const holesMeta = manyHoles(64);
+    const intervalsByHole = Object.fromEntries(holesMeta.map((h) => [h.id, [{ from: 99.9, to: 100, value: 1 }]]));
+    const layer = buildDrillholeColorLayer(holesMeta, { mode: 'presence', intervalsByHole });
+    const packed = packIntervalLayer(layer, { maxTextureSize: 64 });
+    expect(packed.lossy).toBe(true);
+    expect(packed.layer.width).toBe(64);
+    const direct = buildDrillholeColorLayer(holesMeta, { mode: 'presence', depthTexels: 64, intervalsByHole });
+    const hasData = (v) => v >= 0;
+    expect(Array.from(packed.layer.intervalData, hasData)).toEqual(Array.from(direct.intervalData, hasData));
+    expectPackedMatchesLayer(packed);
+  });
+
   it('samples every downsampled resolution from the original layer', () => {
     // 1025 texels deep, reduced twice (1025 -> 513 -> 257): texel x of the
-    // result reads original texel floor(x * 1025 / 257).
+    // result spans original texels floor(x * 1025 / 257) onwards.
     const holesMeta = manyHoles(200);
     const intervalsByHole = Object.fromEntries(holesMeta.map((h, i) => [h.id, Array.from({ length: 30 }, (_, k) => ({
       from: k * 3.3 + (i % 5) * 0.01, to: k * 3.3 + 1.7, value: `c${(k + i) % 4}`,
@@ -473,7 +500,7 @@ describe('packIntervalLayer', () => {
     expect(width).toBe(257);
     for (let h = 0; h < 200; h += 37) {
       for (let x = 0; x < width; x += 1) {
-        expect(packed.layer.intervalData[h * width + x]).toBe(layer.intervalData[h * 1025 + Math.floor((x * 1025) / width)]);
+        expect(packed.layer.intervalData[h * width + x]).toBe(downsampledTexel(layer, h, x, width));
       }
     }
     expectPackedMatchesLayer(packed);
