@@ -347,7 +347,10 @@ export function packIntervalLayer(layer, opts = {}) {
   const full = source.width;
   const holes = source.height;
   const rows = source.intervalData;
-  let data = new Float32Array(size.width * size.height);
+  // Every row at full width with no padding: the packed texels are the
+  // layer's own buffer, so share it rather than copy it.
+  const sameAsSource = rows instanceof Float32Array && total === full * holes && size.width * size.height === total;
+  let data = sameAsSource ? rows : new Float32Array(size.width * size.height);
   const layoutSize = packedTextureSize(holes, opts.holeTextureWidth || holeTextureWidth(maxSize));
   const layout = new Float32Array(layoutSize.width * layoutSize.height * 4);
   let offset = 0;
@@ -357,9 +360,11 @@ export function packIntervalLayer(layer, opts = {}) {
     layout[h * 4 + 1] = Math.floor(offset / size.width);
     layout[h * 4 + 2] = count;
     if (count === 0) continue;
-    const base = h * full;
-    const stride = full / count;
-    for (let i = 0; i < count; i += 1) data[offset + i] = rows[base + i * stride];
+    if (!sameAsSource) {
+      const base = h * full;
+      const stride = full / count;
+      for (let i = 0; i < count; i += 1) data[offset + i] = rows[base + i * stride];
+    }
     offset += count;
   }
   const halfFloat = halfFloatIsExact(data.subarray(0, offset), source.rampContinuous);

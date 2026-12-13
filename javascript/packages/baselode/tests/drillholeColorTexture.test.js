@@ -330,6 +330,17 @@ describe('packIntervalLayer', () => {
     expect(rampTexel(packedValue(packed, 4199, 0.99999))).not.toBe(rampTexel(packedValue(packed, 4199, 0.5)));
   });
 
+  it('shares the layer buffer when every row is stored at full width', () => {
+    const holesMeta = manyHoles(4);
+    const intervalsByHole = Object.fromEntries(holesMeta.map((h, i) => [h.id, [{ from: 0.37 * (i + 1), to: 50, value: i + 1 }]]));
+    const layer = buildDrillholeColorLayer(holesMeta, { mode: 'numeric', scaleMode: 'linear', continuous: true, intervalsByHole });
+    const packed = packIntervalLayer(layer, { maxTextureSize: 1024 });
+    expect(Array.from(packed.texels)).toEqual([1024, 1024, 1024, 1024]);
+    expect(packed.halfFloat).toBe(false);
+    expect(packed.data).toBe(layer.intervalData);
+    expect(packIntervalLayer(layer, { maxTextureSize: 1000 }).data).not.toBe(layer.intervalData); // padded
+  });
+
   it('keeps the per-hole layout within the GPU texture limit', () => {
     const holesMeta = manyHoles(3000);
     const intervalsByHole = Object.fromEntries(holesMeta.map((h) => [h.id, [{ from: 0, to: 50, value: 'a' }]]));

@@ -36,6 +36,15 @@ describe('createDrillholeTubeMaterial', () => {
     }
   });
 
+  it('samples the data textures at high precision where the GPU has it', () => {
+    const { shader } = injectedShaders();
+    expect(shader.fragmentShader).toMatch(/#ifdef GL_FRAGMENT_PRECISION_HIGH\s+#define BASELODE_DATA highp\s+#else\s+#define BASELODE_DATA mediump/);
+    for (const name of ['uIntervalTex', 'uIntervalTexPrev', 'uIntervalLayout', 'uIntervalLayoutPrev', 'uHoleTex']) {
+      expect(shader.fragmentShader).toContain(`uniform BASELODE_DATA sampler2D ${name};`);
+    }
+    expect(shader.fragmentShader).toContain('BASELODE_DATA sampler2D holeRows');
+  });
+
   it('defaults to the rectangular interval lookup for callers that supply their own textures', () => {
     const { uniforms, shader } = injectedShaders();
     expect(uniforms.uIntervalPacked.value).toBe(0);

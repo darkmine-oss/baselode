@@ -101,17 +101,25 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
 
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uIntervalTex;
-        uniform sampler2D uIntervalTexPrev;
+        // Data textures hold texel addresses and ramp positions: sample them
+        // at high precision where the GPU has it (three.js before r161 sets
+        // no sampler precision, and a lowp sampler cannot hold 2049).
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+          #define BASELODE_DATA highp
+        #else
+          #define BASELODE_DATA mediump
+        #endif
+        uniform BASELODE_DATA sampler2D uIntervalTex;
+        uniform BASELODE_DATA sampler2D uIntervalTexPrev;
         uniform float uIntervalPacked;
         uniform float uIntervalPackedPrev;
         uniform vec2 uIntervalTexSize;
         uniform vec2 uIntervalTexSizePrev;
-        uniform sampler2D uIntervalLayout;
-        uniform sampler2D uIntervalLayoutPrev;
+        uniform BASELODE_DATA sampler2D uIntervalLayout;
+        uniform BASELODE_DATA sampler2D uIntervalLayoutPrev;
         uniform sampler2D uRampTex;
         uniform sampler2D uRampTexPrev;
-        uniform sampler2D uHoleTex;
+        uniform BASELODE_DATA sampler2D uHoleTex;
         uniform vec2 uHoleTexSize;
         uniform float uHoleCount;
         uniform float uMode;
@@ -135,7 +143,7 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
         // Rectangular: one row of depth texels per hole. Packed: the hole's
         // row starts at (column, row) of the texture and wraps at its width
         // (see packIntervalLayer).
-        vec3 baselodeLayerColor(sampler2D intervals, float isPacked, vec2 size, sampler2D holeRows, sampler2D ramp, float mode, vec3 base, vec2 holeUv, float legacyRow, float md) {
+        vec3 baselodeLayerColor(BASELODE_DATA sampler2D intervals, float isPacked, vec2 size, BASELODE_DATA sampler2D holeRows, sampler2D ramp, float mode, vec3 base, vec2 holeUv, float legacyRow, float md) {
           if (mode < 0.5) return base;
           float t;
           if (isPacked > 0.5) {
