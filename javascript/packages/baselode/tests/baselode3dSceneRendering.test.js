@@ -415,6 +415,28 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(scene.controls.target.distanceTo(scene.controls.cursor)).toBeLessThanOrEqual(5 + 1e-9);
   });
 
+  it('re-orients the camera when a change listener changes its up vector', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
+    addInitChangeListener(scene);
+    idleDraws(scene, 0, 500);
+    const tilt = () => {
+      scene.controls.removeEventListener('change', tilt);
+      scene.camera.up.set(1, 0, 0);
+      scene.requestRender();
+    };
+    scene.controls.addEventListener('change', tilt);
+    scene.controls.maxDistance = 25;
+    scene.requestRender();
+    idleDraws(scene, 500, 1_000);
+    const expected = new THREE.Object3D();
+    expected.up.set(1, 0, 0);
+    expected.position.copy(scene.camera.position);
+    expected.lookAt(scene.controls.target);
+    // A camera looks down its -Z axis; Object3D.lookAt points +Z instead.
+    expected.rotateY(Math.PI);
+    expect(Math.abs(expected.quaternion.dot(scene.camera.quaternion))).toBeGreaterThan(1 - 1e-9);
+  });
+
   it('re-aims the camera when a change listener moves the target', () => {
     const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
     addInitChangeListener(scene);

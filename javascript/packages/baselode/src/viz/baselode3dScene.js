@@ -1357,8 +1357,8 @@ const CONTROLS_LIMITS = [
   'minDistance', 'maxDistance', 'minZoom', 'maxZoom', 'minPolarAngle', 'maxPolarAngle',
   'minAzimuthAngle', 'maxAzimuthAngle', 'minTargetRadius', 'maxTargetRadius',
 ];
-// Pose (10), camera zoom, orbit cursor (3), then the limits.
-const CONTROLS_STATE_LENGTH = 14 + CONTROLS_LIMITS.length;
+// Pose (10), camera zoom, orbit cursor (3), camera up (3), then the limits.
+const CONTROLS_STATE_LENGTH = 17 + CONTROLS_LIMITS.length;
 
 /** The controls' camera pose, orbit target, camera zoom and limits into `out`. */
 function writeControlsState(out, controls) {
@@ -1367,7 +1367,8 @@ function writeControlsState(out, controls) {
   out[10] = camera.zoom;
   const cursor = controls.cursor;
   out[11] = cursor?.x; out[12] = cursor?.y; out[13] = cursor?.z;
-  for (let i = 0; i < CONTROLS_LIMITS.length; i += 1) out[14 + i] = controls[CONTROLS_LIMITS[i]];
+  out[14] = camera.up.x; out[15] = camera.up.y; out[16] = camera.up.z;
+  for (let i = 0; i < CONTROLS_LIMITS.length; i += 1) out[17 + i] = controls[CONTROLS_LIMITS[i]];
 }
 
 function controlsStateChanged(state, controls) {
@@ -1375,8 +1376,10 @@ function controlsStateChanged(state, controls) {
   if (poseChanged(state, camera, controls.target) || changed(state[10], camera.zoom)) return true;
   const cursor = controls.cursor;
   if (changed(state[11], cursor?.x) || changed(state[12], cursor?.y) || changed(state[13], cursor?.z)) return true;
+  const up = camera.up;
+  if (changed(state[14], up.x) || changed(state[15], up.y) || changed(state[16], up.z)) return true;
   for (let i = 0; i < CONTROLS_LIMITS.length; i += 1) {
-    if (changed(state[14 + i], controls[CONTROLS_LIMITS[i]])) return true;
+    if (changed(state[17 + i], controls[CONTROLS_LIMITS[i]])) return true;
   }
   return false;
 }
