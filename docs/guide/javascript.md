@@ -1251,6 +1251,22 @@ scene.setBlockClickHandler((blockRow) => console.log(blockRow));
 scene.dispose();
 ```
 
+#### Rendering on demand
+
+The scene draws a frame only when something visible may have changed: the camera moves, an animation runs (camera tween, colour cross-fade, pivot marker fade, gizmo turn), the viewport is resized, or a `Baselode3DScene` method is called. An idle scene uses next to no GPU time.
+
+Changes made to three.js objects directly, through `scene.scene` or the exported scene-module functions such as `setStructuralDiscs(scene, ...)`, appear within the idle refresh interval (250 ms by default). Call `scene.requestRender()` to draw them on the next frame.
+
+```js
+const scene = new Baselode3DScene({
+  idleRenderIntervalMs: 250,   // 0 disables the idle refresh
+  renderMode: 'on-demand',     // 'continuous' draws every frame
+});
+
+scene.scene.add(myMesh);
+scene.requestRender();
+```
+
 #### Drillholes: one mesh, colour by anything
 
 All drillholes are drawn as **one merged tube mesh**.  Colour is resolved in

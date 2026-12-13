@@ -100,6 +100,16 @@ import { WalkControls, isTypingTarget } from './walkControls.js';
 
 const ACCENT = 0x8c2981;
 const HOVER_THROTTLE_MS = 40;
+const DEFAULT_IDLE_RENDER_INTERVAL_MS = 250;
+// How long the orbit pivot marker stays lit after an interaction ends.
+const PIVOT_LINGER_MS = 450;
+// Camera changes smaller than these are invisible and do not trigger a frame:
+// position within 1/100,000 of the visible view height (about 0.01 px), and
+// rotation within 1e-5 rad. This absorbs the floating-point noise of
+// OrbitControls re-deriving the pose every frame and the long, sub-pixel
+// tail of its damping.
+const CAMERA_POSITION_VIEW_FRACTION = 1e-5;
+const CAMERA_ROTATION_ATOL = 1e-5;
 
 /**
  * Baselode 3D Scene Manager
@@ -110,6 +120,14 @@ const HOVER_THROTTLE_MS = 40;
  *
  * Rendering logic lives in the domain-specific modules; this class is a thin
  * orchestrator that owns the WebGL context and delegates to those modules.
+ *
+ * Frames are drawn on demand: when the camera moves, an animation (camera
+ * tween, colour crossfade, pivot fade, gizmo turn) is running, or the view is
+ * invalidated. Every public method invalidates the view, and so does
+ * `requestRender()`. Code that changes three.js objects directly (for
+ * example through `scene.scene` or the exported scene-module functions) is
+ * picked up by a low-rate idle refresh; call `requestRender()` to show it
+ * immediately. Pass `renderMode: 'continuous'` to draw every frame.
  */
 class Baselode3DScene {
   constructor(options = {}) {
@@ -122,6 +140,10 @@ class Baselode3DScene {
       keyboard: options.keyboard !== false,
       accent: options.accent ?? ACCENT,
       gizmoSize: Number.isFinite(options.gizmoSize) && options.gizmoSize > 0 ? options.gizmoSize : 132,
+      renderMode: options.renderMode === 'continuous' ? 'continuous' : 'on-demand',
+      idleRenderIntervalMs: Number.isFinite(options.idleRenderIntervalMs) && options.idleRenderIntervalMs >= 0
+        ? options.idleRenderIntervalMs
+        : DEFAULT_IDLE_RENDER_INTERVAL_MS,
     };
     this.container = null;
     this.scene = null;
@@ -173,6 +195,21 @@ class Baselode3DScene {
     this._pmrem = null;
     this._environment = null;
     this._listeners = [];
+    this._needsRender = true;
+    this._lastRenderMs = -Infinity;
+    this._renderCount = 0;
+    this._renderedCamera = null;
+    // Camera position (3), quaternion (4) and projection matrix (16) at the
+    // last drawn frame.
+    this._renderedCameraState = new Float64Array(23);
+  }
+
+  /**
+   * Draw the scene on the next animation frame. Needed only after changing
+   * three.js objects directly; public methods of this class already do it.
+   */
+  requestRender() {
+    this._needsRender = true;
   }
 
   init(container) {
@@ -316,31 +353,112 @@ class Baselode3DScene {
     }
 
     // Animation loop
+    this._needsRender = true;
     const animate = () => {
       this.frameId = requestAnimationFrame(animate);
-      const delta = this.clock.getDelta();
-      const now = nowMs();
-      const tweening = updateCameraTween(this, now);
-      if (this.controlMode === 'fly' && this.flyControls?.enabled) {
-        this.flyControls.update(delta);
-      } else if (this.controls && !tweening) {
-        this.controls.update();
-      }
-      updateClipPlanes(this);
-      this._emitViewChangeIfNeeded();
-      const viewportHeight = this.container?.clientHeight || 1;
-      _updateDrillholeFrame(this, { dt: delta, viewportHeight });
-      this._updateAnchorsFrame(delta, viewportHeight, tweening);
-      this.renderer.clear();
-      const useComposer = this._composer && this._outlinePass && this._outlinePass.selectedObjects?.length > 0;
-      if (useComposer) {
-        this._composer.render(delta);
-      } else {
-        this.renderer.render(this.scene, this.camera);
-      }
-      if (this.gizmo) this.gizmo.render();
+      this._tick(nowMs(), this.clock.getDelta());
     };
     animate();
+  }
+
+  /**
+   * One animation-loop step: advance controls and animations, then draw only
+   * if something visible may have changed.
+   * @private
+   * @param {number} now - Current time in milliseconds
+   * @param {number} delta - Seconds since the previous step
+   * @returns {boolean} Whether a frame was drawn
+   */
+  _tick(now, delta) {
+    const tweening = updateCameraTween(this, now);
+    if (this.controlMode === 'fly' && this.flyControls?.enabled) {
+      this.flyControls.update(delta);
+    } else if (this.controls && !tweening) {
+      this.controls.update();
+    }
+    this._emitViewChangeIfNeeded();
+    if (!this._shouldRender(now, tweening)) return false;
+
+    updateClipPlanes(this);
+    const viewportHeight = this.container?.clientHeight || 1;
+    _updateDrillholeFrame(this, { dt: delta, viewportHeight });
+    this._updateAnchorsFrame(delta, viewportHeight, tweening, now);
+    this.renderer.clear();
+    const useComposer = this._composer && this._outlinePass && this._outlinePass.selectedObjects?.length > 0;
+    if (useComposer) {
+      this._composer.render(delta);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+    if (this.gizmo) this.gizmo.render();
+
+    this._needsRender = false;
+    this._lastRenderMs = now;
+    this._renderCount += 1;
+    this._recordRenderedCamera();
+    return true;
+  }
+
+  /** @private */
+  _shouldRender(now, tweening) {
+    if (!this.renderer || !this.scene || !this.camera) return false;
+    if (this.options.renderMode === 'continuous') return true;
+    if (this._needsRender || tweening || this._cameraChangedSinceRender()) return true;
+    if (this.drillholeLayer?.crossfade || this.gizmo?.animating || this._pivotAnimating(now, tweening)) return true;
+    const idle = this.options.idleRenderIntervalMs;
+    return idle > 0 && now - this._lastRenderMs >= idle;
+  }
+
+  /** @private */
+  _cameraChangedSinceRender() {
+    const camera = this.camera;
+    if (camera !== this._renderedCamera) return true;
+    const s = this._renderedCameraState;
+    const { position: p, quaternion: q } = camera;
+    const tol = CAMERA_POSITION_VIEW_FRACTION * this._viewHeightUnits();
+    if (Math.abs(s[0] - p.x) > tol || Math.abs(s[1] - p.y) > tol || Math.abs(s[2] - p.z) > tol) return true;
+    if (Math.abs(s[3] - q.x) > CAMERA_ROTATION_ATOL || Math.abs(s[4] - q.y) > CAMERA_ROTATION_ATOL
+      || Math.abs(s[5] - q.z) > CAMERA_ROTATION_ATOL || Math.abs(s[6] - q.w) > CAMERA_ROTATION_ATOL) return true;
+    const m = camera.projectionMatrix.elements;
+    for (let i = 0; i < 16; i += 1) {
+      if (s[7 + i] !== m[i]) return true;
+    }
+    return false;
+  }
+
+  /** World units spanned by the viewport height at the orbit target. @private */
+  _viewHeightUnits() {
+    const camera = this.camera;
+    if (camera.isOrthographicCamera) return (camera.top - camera.bottom) / (camera.zoom || 1);
+    const target = this.controls?.target;
+    const distance = target ? camera.position.distanceTo(target) : 1;
+    return 2 * Math.max(distance, 1e-6) * Math.tan(THREE.MathUtils.degToRad(camera.fov || 28) / 2);
+  }
+
+  /** @private */
+  _recordRenderedCamera() {
+    const camera = this.camera;
+    this._renderedCamera = camera;
+    const s = this._renderedCameraState;
+    const { position: p, quaternion: q } = camera;
+    s[0] = p.x; s[1] = p.y; s[2] = p.z;
+    s[3] = q.x; s[4] = q.y; s[5] = q.z; s[6] = q.w;
+    const m = camera.projectionMatrix.elements;
+    for (let i = 0; i < 16; i += 1) s[7 + i] = m[i];
+  }
+
+  /** @private */
+  _pivotActive(now, tweening) {
+    return this.controlMode === 'orbit'
+      && (this._interacting || now - this._lastInteractionMs < PIVOT_LINGER_MS || tweening);
+  }
+
+  /** True while the orbit pivot marker is fading towards its target opacity. @private */
+  _pivotAnimating(now, tweening) {
+    const pivot = this.anchors.pivot;
+    if (!pivot || !this.controls) return false;
+    const goal = this._pivotActive(now, tweening) ? 0.95 : 0;
+    return pivot.material.opacity !== goal;
   }
 
   resize() {
@@ -786,6 +904,7 @@ class Baselode3DScene {
       });
       pinGizmoToZUp(this.gizmo);
       this.gizmo.attachControls(this.controls);
+      this.gizmo.addEventListener('change', () => this.requestRender());
     } catch (err) {
       console.warn('Baselode3DScene: cube gizmo unavailable, falling back to sphere', err);
       this.gizmo = new ViewportGizmo(this.camera, this.renderer, {
@@ -793,6 +912,7 @@ class Baselode3DScene {
       });
       pinGizmoToZUp(this.gizmo);
       this.gizmo.attachControls(this.controls);
+      this.gizmo.addEventListener('change', () => this.requestRender());
     } finally {
       THREE.Object3D.DEFAULT_UP.copy(savedUp);
     }
@@ -851,7 +971,11 @@ class Baselode3DScene {
     });
     this._listen(canvas, 'pointerleave', () => this._setHover(null));
     this._listen(this.container, 'pointerenter', () => { this._pointerInside = true; });
-    this._listen(this.container, 'pointerleave', () => { this._pointerInside = false; });
+    this._listen(this.container, 'pointerleave', () => { this._pointerInside = false; this.requestRender(); });
+    // The viewport gizmo highlights faces on hover inside its own element,
+    // and clicks can change the selection glow.
+    this._listen(this.container, 'pointermove', (e) => { if (e.target !== canvas) this.requestRender(); });
+    this._listen(canvas, 'click', () => this.requestRender());
     // Right-click is the rotate button; keep the browser menu out of the way.
     this._listen(canvas, 'contextmenu', (e) => e.preventDefault());
   }
@@ -915,7 +1039,10 @@ class Baselode3DScene {
           default: handled = false;
         }
       }
-      if (handled) e.preventDefault();
+      if (handled) {
+        e.preventDefault();
+        this.requestRender();
+      }
     });
   }
 
@@ -956,14 +1083,13 @@ class Baselode3DScene {
     if (this.anchors.extent) { this.scene?.remove(this.anchors.extent); disposeAnchor(this.anchors.extent); this.anchors.extent = null; }
   }
 
-  _updateAnchorsFrame(dt, viewportHeight, tweening) {
+  _updateAnchorsFrame(dt, viewportHeight, tweening, now = nowMs()) {
     if (this.anchors.pivot && this.controls) {
-      const recent = nowMs() - this._lastInteractionMs < 450;
       updatePivotIndicator(this.anchors.pivot, {
         target: this.controls.target,
         camera: this.camera,
         viewportHeight,
-        active: this.controlMode === 'orbit' && (this._interacting || recent || tweening),
+        active: this._pivotActive(now, tweening),
         dt,
       });
     }
@@ -985,6 +1111,28 @@ class Baselode3DScene {
       return p ? { x: p.x, y: p.y } : null;
     });
   }
+}
+
+// Every public method that may change what is drawn invalidates the view, so
+// on-demand rendering cannot miss a change made through this class. Private
+// methods (leading underscore), read-only accessors and lifecycle methods
+// are left as they are.
+const NON_INVALIDATING_METHODS = new Set(['constructor', 'init', 'dispose', 'requestRender']);
+for (const name of Object.getOwnPropertyNames(Baselode3DScene.prototype)) {
+  if (name.startsWith('_') || NON_INVALIDATING_METHODS.has(name) || /^(get|is|list)[A-Z]/.test(name)) continue;
+  const method = Object.getOwnPropertyDescriptor(Baselode3DScene.prototype, name).value;
+  if (typeof method !== 'function') continue;
+  const invalidating = function invalidatingMethod(...args) {
+    const result = method.apply(this, args);
+    this._needsRender = true;
+    return result;
+  };
+  Object.defineProperty(invalidating, 'name', { value: name });
+  Object.defineProperty(Baselode3DScene.prototype, name, {
+    value: invalidating,
+    writable: true,
+    configurable: true,
+  });
 }
 
 /**
