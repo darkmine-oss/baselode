@@ -42,12 +42,12 @@ export async function runIdwGridInWorker(job, options = {}) {
   }
   return new Promise((resolve, reject) => {
     let settled = false;
-    const finish = (result, error) => {
+    const finish = (result, failed = false, error = undefined) => {
       if (settled) return;
       settled = true;
       clearInterval(poll);
       worker.terminate();
-      if (error) reject(error); else resolve(result);
+      if (failed) reject(error); else resolve(result);
     };
     // A busy worker cannot read a flag: check it here and stop the worker.
     const poll = setInterval(() => {
@@ -55,16 +55,20 @@ export async function runIdwGridInWorker(job, options = {}) {
     }, 50);
     worker.onmessage = (event) => {
       const message = event.data;
+      // A finished grid is used even if cancelled meanwhile, as the main
+      // thread returns one cancelled after its last slab started.
+      if (message?.type === 'done') {
+        finish({ values: message.values, nodataMask: message.nodataMask });
+        return;
+      }
       if (cancellationToken?.cancelled) { finish({ cancelled: true }); return; }
       if (message?.type === 'progress') {
         // A throwing callback fails the build, as it does on the main thread.
         try {
           onProgress?.({ completed: message.completed, total: message.total });
         } catch (error) {
-          finish(null, error);
+          finish(null, true, error);
         }
-      } else if (message?.type === 'done') {
-        finish({ values: message.values, nodataMask: message.nodataMask });
       }
     };
     worker.onerror = (event) => {

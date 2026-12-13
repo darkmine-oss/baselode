@@ -3,8 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import { IDWSampler } from './IDWSampler.js';
-import { buildIdwIndex, fillIdwGrid } from './idwKernel.js';
+import { buildIdwIndex, createIdwScratch, fillIdwGrid } from './idwKernel.js';
 import { runIdwGridInWorker } from './idwWorkerClient.js';
+
+// Voxels an IDWSampler fills between checks of the main-thread time budget.
+const IDW_BATCH = 256;
 
 /**
  * A regular 3D voxel grid storing a scalar field.
@@ -60,7 +63,8 @@ import { runIdwGridInWorker } from './idwWorkerClient.js';
  * @param {() => Promise<Worker>} [options.createWorker] - Worker factory, for
  *   tests (defaults to the bundled inline IDW worker)
  * @param {BuildProgressCallback} [options.onProgress] - Called after each XZ slab
- * @param {{ cancelled: boolean }} [options.cancellationToken] - Set .cancelled=true to abort
+ * @param {{ cancelled: boolean }} [options.cancellationToken] - Set .cancelled=true to abort;
+ *   voxels not computed by then are marked no data
  * @returns {Promise<VoxelGrid>}
  */
 export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
@@ -116,25 +120,31 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
         cancellationToken,
         createWorker,
       });
-      if (built?.cancelled) return gridOf(new Float32Array(total), new Uint8Array(total));
+      // Cancelled: nothing was computed here, so every voxel is no data.
+      if (built?.cancelled) return gridOf(new Float32Array(total), new Uint8Array(total).fill(1));
       if (built) return gridOf(built.values, built.nodataMask);
     }
 
     const values = new Float32Array(total);
     const nodataMask = new Uint8Array(total);
-    const index = buildIdwIndex(samples.xs, samples.ys, samples.zs, samples.vs, samples.cellSize);
+    const index = buildIdwIndex(samples.xs, samples.ys, samples.zs, samples.vs, samples.cellSize, samples.hitVs);
+    const scratch = createIdwScratch();
     const slab = nx * ny;
     for (let iz = 0; iz < nz; iz++) {
       if (cancellationToken?.cancelled) break;
-      // A row at a time between checks of the time budget.
-      for (let iy = 0; iy < ny; iy++) {
-        const from = iz * slab + iy * nx;
-        fillIdwGrid(index, params, grid, values, nodataMask, from, from + nx);
-        cursor += nx;
+      // Up to IDW_BATCH voxels between checks of the time budget, whatever
+      // the row length.
+      const slabEnd = (iz + 1) * slab;
+      while (cursor < slabEnd) {
+        const to = Math.min(slabEnd, cursor + IDW_BATCH);
+        fillIdwGrid(index, params, grid, values, nodataMask, cursor, to, scratch);
+        cursor = to;
         if (!sync && dueToYield()) await yieldNow();
       }
       if (onProgress && cursor > reported) onProgress({ completed: cursor, total });
     }
+    // Voxels a cancelled build never reached are no data.
+    nodataMask.fill(1, cursor);
     return gridOf(values, nodataMask);
   }
 
@@ -177,6 +187,8 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
       onProgress({ completed: cursor, total });
     }
   }
+  // Voxels a cancelled build never reached are no data.
+  nodataMask.fill(1, cursor);
 
   return {
     bounds,

@@ -125,6 +125,26 @@ describe('IDW kernel', () => {
     expect(sampler.getValueAt(5, 5, 5)).toBe(25);
   });
 
+  it('treats a null sample value as no data on an exact hit, in grids too', async () => {
+    const samples = [{ x: 5, y: 5, z: 5, value: null }, { x: 9, y: 9, z: 9, value: 4 }];
+    const sampler = new IDWSampler(samples, { searchRadius: 50 });
+    expect(sampler.getValueAt(5, 5, 5)).toBeNull();
+    const bounds = { min: [0, 0, 0], max: [10, 10, 10], size: [10, 10, 10] };
+    const grid = await buildVoxelGrid(sampler, bounds, [1, 1, 1], { sync: true });
+    expect(grid.nodataMask[0]).toBe(1);
+    // Between samples it weighs as 0, as before.
+    expect(sameBits(sampler.getValueAt(7, 7, 7), referenceValueAt(samples, { searchRadius: 50 }, 7, 7, 7))).toBe(true);
+  });
+
+  it('reads each sample value once', () => {
+    let reads = 0;
+    const sample = { x: 5, y: 5, z: 5, get value() { reads += 1; return reads; } };
+    const sampler = new IDWSampler([sample], { searchRadius: 50 });
+    expect(reads).toBe(1);
+    expect(sampler.getValueAt(5, 5, 5)).toBe(1);
+    expect(sampler.getValueAt(5.5, 5, 5)).toBe(1);
+  });
+
   it('ignores samples with non-finite coordinates, as before', () => {
     const samples = [...makeSamples(50, 8), { x: NaN, y: 1, z: 1, value: 1e6 }, { x: 5, y: Infinity, z: 1, value: 1e6 }];
     const options = { power: 2, searchRadius: 500 };
@@ -234,6 +254,59 @@ describe('IDW voxel grid in a worker', () => {
     });
     expect(createWorker.created[0].terminated).toBe(true);
     expect(grid.dims).toEqual(dims);
+    // Nothing was computed on this thread: all no data, never zeros as data.
+    expect(grid.nodataMask.every((m) => m === 1)).toBe(true);
+  });
+
+  it('uses a finished worker grid cancelled after its last slab', async () => {
+    const reference = await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, { sync: true });
+    const token = { cancelled: false };
+    const grid = await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, {
+      createWorker: fakeWorkerFactory(),
+      cancellationToken: token,
+      onProgress: ({ completed, total }) => { if (completed === total) token.cancelled = true; },
+    });
+    expect(Array.from(grid.values)).toEqual(Array.from(reference.values));
+    expect(Array.from(grid.nodataMask)).toEqual(Array.from(reference.nodataMask));
+  });
+
+  it('marks voxels a cancelled main-thread build never reached as no data', async () => {
+    const reference = await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, { sync: true });
+    const token = { cancelled: false };
+    const grid = await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, {
+      worker: false,
+      cancellationToken: token,
+      onProgress: () => { token.cancelled = true; },
+    });
+    const slab = dims[0] * dims[1];
+    expect(Array.from(grid.values.subarray(0, slab))).toEqual(Array.from(reference.values.subarray(0, slab)));
+    expect(Array.from(grid.nodataMask.subarray(0, slab))).toEqual(Array.from(reference.nodataMask.subarray(0, slab)));
+    expect(grid.nodataMask.subarray(slab).every((m) => m === 1)).toBe(true);
+  });
+
+  it('yields within long rows on the main thread', async () => {
+    let clock = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 20)); // every check is past the budget
+    const timeout = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      await buildVoxelGrid(new IDWSampler(samples, options), bounds, [4000, 1, 1], { worker: false });
+      // One yield per 256-voxel batch, not once for the whole row.
+      expect(timeout.mock.calls.length).toBeGreaterThanOrEqual(15);
+    } finally {
+      now.mockRestore();
+      timeout.mockRestore();
+    }
+  });
+
+  it('rejects when the progress callback throws a falsy value', async () => {
+    let calls = 0;
+    const createWorker = fakeWorkerFactory();
+    await expect(buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, {
+      createWorker,
+      // Throws once: a fallback to the main thread would then succeed.
+      onProgress: () => { calls += 1; if (calls === 1) throw null; },
+    })).rejects.toBeNull();
+    expect(calls).toBe(1);
   });
 
   it('keeps other samplers on the calling thread', async () => {
@@ -261,21 +334,38 @@ describe('IDW volume texture', () => {
     const u = renderer._material.uniforms;
     const tex = u.uVolumeTex.value;
     expect(tex.type).toBe(THREE.HalfFloatType);
-    expect(tex.format).toBe(THREE.RGFormat);
+    expect(tex.format).toBe(THREE.RGBAFormat);
     expect([u.uDataMin.value, u.uDataSpan.value]).toEqual([10, 20]);
     const half = (v) => THREE.DataUtils.fromHalfFloat(v);
-    expect(Array.from(tex.image.data, half)).toEqual([0, 1, 0.5, 1, 1, 1]);
+    // Per voxel: value, remainder x 2048, validity, unused.
+    expect(Array.from(tex.image.data, half)).toEqual([0, 0, 1, 1, 0.5, 0, 1, 1, 1, 0, 1, 1]);
     renderer.setGrid(grid);
     // No data: zero value and zero validity, so it never blends in.
-    expect(Array.from(u.uVolumeTex.value.image.data, half)).toEqual([0, 1, 0, 0]);
+    expect(Array.from(u.uVolumeTex.value.image.data, half)).toEqual([0, 0, 1, 1, 0, 0, 0, 1]);
     expect(tex.image).not.toBe(u.uVolumeTex.value.image);
+  });
+
+  it('keeps narrow differences within a wide data range', async () => {
+    const THREE = await import('three');
+    const { IDWVolumeRenderer } = await import('../src/renderers/IDWVolumeRenderer.js');
+    const renderer = new IDWVolumeRenderer();
+    const values = new Float32Array([-10000, 0, 1, 2, 3]);
+    renderer.setGrid({
+      bounds: { min: [0, 0, 0], max: [5, 1, 1], size: [5, 1, 1] },
+      dims: [5, 1, 1], voxelSize: [1, 1, 1], values, nodataMask: new Uint8Array(5),
+    });
+    const u = renderer._material.uniforms;
+    const data = Array.from(u.uVolumeTex.value.image.data, (v) => THREE.DataUtils.fromHalfFloat(v));
+    // As the shader reconstructs it.
+    const decoded = values.map((_, i) => u.uDataMin.value + (data[4 * i] + data[4 * i + 1] / 2048) / data[4 * i + 2] * u.uDataSpan.value);
+    decoded.forEach((v, i) => expect(Math.abs(v - values[i])).toBeLessThan(0.01));
   });
 
   it('skips blended no-data in the shader and rescales by validity', async () => {
     const { IDWVolumeRenderer } = await import('../src/renderers/IDWVolumeRenderer.js');
     const shader = new IDWVolumeRenderer()._material.fragmentShader;
-    expect(shader).toContain('if (cell.g < 0.99) continue;');
-    expect(shader).toContain('uDataMin + (cell.r / cell.g) * uDataSpan');
+    expect(shader).toContain('if (cell.b < 0.99) continue;');
+    expect(shader).toContain('uDataMin + ((cell.r + cell.g / 2048.0) / cell.b) * uDataSpan');
     expect(shader).not.toContain('1.0e29');
   });
 });

@@ -38,9 +38,10 @@ uniform mat4 uWorldToClip;
 in vec3 vLocalPos;
 out vec4 outColor;
 
-// R: value normalised to [uDataMin, uDataMin + uDataSpan], times validity;
-// G: validity (1 = data, 0 = no data). Filtered R / G averages valid
-// neighbours only.
+// The value normalised to [uDataMin, uDataMin + uDataSpan] is R + G / 2048
+// (a half float and its remainder, for float32-like precision); B is
+// validity (1 = data, 0 = no data). R and G are stored times validity, so
+// filtering averages valid neighbours only.
 uniform sampler3D uVolumeTex;
 uniform float     uDataMin;
 uniform float     uDataSpan;
@@ -119,10 +120,10 @@ void main() {
       uvw = (floor(pos * uVolumeDims) + 0.5) / uVolumeDims;
     }
 
-    vec2 cell = texture(uVolumeTex, uvw).rg;
+    vec3 cell = texture(uVolumeTex, uvw).rgb;
     // Only where every voxel blended here has data, as before.
-    if (cell.g < 0.99) continue;
-    float raw = uDataMin + (cell.r / cell.g) * uDataSpan;
+    if (cell.b < 0.99) continue;
+    float raw = uDataMin + ((cell.r + cell.g / 2048.0) / cell.b) * uDataSpan;
 
     float span  = uDisplayMax - uDisplayMin;
     float norm  = span > 0.0 ? (raw - uDisplayMin) / span : 0.5;
@@ -403,8 +404,11 @@ export class IDWVolumeRenderer {
 
     // Half floats, which WebGL2 always filters linearly (32-bit float
     // textures need OES_texture_float_linear, missing on many devices).
-    // Values are normalised to the data range, where half floats keep
-    // about three significant digits.
+    // A value normalised to the data range is stored as a half float plus
+    // its remainder times 2048 (filtering is linear, so the parts still sum
+    // to the filtered value): about 2^-22 of the range, like float32 in
+    // the range rather than half precision's 2^-11. RGBA, as three.js has no
+    // RGB format.
     let dataMin = Infinity;
     let dataMax = -Infinity;
     for (let i = 0; i < total; i++) {
@@ -414,18 +418,22 @@ export class IDWVolumeRenderer {
     }
     if (!(dataMin <= dataMax)) { dataMin = 0; dataMax = 0; }
     const span = dataMax - dataMin;
-    const toHalf = THREE.DataUtils.toHalfFloat;
+    const { toHalfFloat: toHalf, fromHalfFloat: fromHalf } = THREE.DataUtils;
     const one = toHalf(1);
     const zero = toHalf(0);
-    const data = new Uint16Array(total * 2);
+    const data = new Uint16Array(total * 4);
     for (let i = 0; i < total; i++) {
+      const at = 4 * i;
+      data[at + 3] = one;
       if (nodataMask[i]) {
-        data[2 * i] = zero;
-        data[2 * i + 1] = zero;
-      } else {
-        data[2 * i] = span > 0 ? toHalf((values[i] - dataMin) / span) : zero;
-        data[2 * i + 1] = one;
+        data[at] = zero; data[at + 1] = zero; data[at + 2] = zero;
+        continue;
       }
+      const v = span > 0 ? (values[i] - dataMin) / span : 0;
+      const hi = toHalf(v);
+      data[at] = hi;
+      data[at + 1] = toHalf((v - fromHalf(hi)) * 2048);
+      data[at + 2] = one;
     }
 
     // Dispose old texture before creating a new one.
@@ -435,7 +443,7 @@ export class IDWVolumeRenderer {
     }
 
     const tex = new THREE.Data3DTexture(data, nx, ny, nz);
-    tex.format    = THREE.RGFormat;
+    tex.format    = THREE.RGBAFormat;
     tex.type      = THREE.HalfFloatType;
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;

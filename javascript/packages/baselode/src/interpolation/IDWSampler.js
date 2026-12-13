@@ -105,8 +105,8 @@ export class IDWSampler {
    * @returns {{xs: Float64Array, ys: Float64Array, zs: Float64Array, vs: Float64Array, cellSize: number}}
    */
   get kernelSamples() {
-    const { xs, ys, zs, vs } = this._index;
-    return { xs, ys, zs, vs, cellSize: this._index.cellSize };
+    const { xs, ys, zs, vs, hitVs } = this._index;
+    return { xs, ys, zs, vs, hitVs, cellSize: this._index.cellSize };
   }
 
   // ---------------------------------------------------------------------------
@@ -148,12 +148,18 @@ export class IDWSampler {
   setSamples(samples) {
     const list = Array.isArray(samples) ? samples : [];
     const n = list.length;
-    const xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n), vs = new Float64Array(n);
+    const xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n);
+    const vs = new Float64Array(n), hitVs = new Float64Array(n);
     this._values = new Array(n);
     list.forEach((pt, i) => {
-      xs[i] = pt.x; ys[i] = pt.y; zs[i] = pt.z; vs[i] = pt.value;
-      this._values[i] = pt.value;
+      const value = pt.value;
+      xs[i] = pt.x; ys[i] = pt.y; zs[i] = pt.z;
+      // Weighted, null counts as 0 (as `w * null` did); returned on an exact
+      // hit, it is no data, as buildVoxelGrid treated a null value.
+      vs[i] = value;
+      hitVs[i] = value === null ? NaN : value;
+      this._values[i] = value;
     });
-    this._index = buildIdwIndex(xs, ys, zs, vs, this._cellSize);
+    this._index = buildIdwIndex(xs, ys, zs, vs, this._cellSize, hitVs);
   }
 }

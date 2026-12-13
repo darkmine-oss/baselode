@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { buildIdwIndex, fillIdwGrid } from './idwKernel.js';
+import { buildIdwIndex, createIdwScratch, fillIdwGrid } from './idwKernel.js';
 
 /**
  * Evaluate an IDW voxel grid slab by slab, reporting progress after each
@@ -17,14 +17,15 @@ import { buildIdwIndex, fillIdwGrid } from './idwKernel.js';
  */
 export function runIdwGridJob(job, post) {
   const { samples, params, grid } = job;
-  const index = buildIdwIndex(samples.xs, samples.ys, samples.zs, samples.vs, samples.cellSize);
+  const index = buildIdwIndex(samples.xs, samples.ys, samples.zs, samples.vs, samples.cellSize, samples.hitVs);
   const [nx, ny, nz] = grid.dims;
   const slab = nx * ny;
   const total = slab * nz;
   const values = new Float32Array(total);
   const nodataMask = new Uint8Array(total);
+  const scratch = createIdwScratch();
   for (let iz = 0; iz < nz; iz++) {
-    fillIdwGrid(index, params, grid, values, nodataMask, iz * slab, (iz + 1) * slab);
+    fillIdwGrid(index, params, grid, values, nodataMask, iz * slab, (iz + 1) * slab, scratch);
     post({ type: 'progress', completed: (iz + 1) * slab, total });
   }
   post({ type: 'done', values, nodataMask }, [values.buffer, nodataMask.buffer]);

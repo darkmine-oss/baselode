@@ -32,11 +32,13 @@ const MAX_INSERTION_K = 32;
  * @param {Float64Array} xs
  * @param {Float64Array} ys
  * @param {Float64Array} zs
- * @param {Float64Array} vs - Sample values
+ * @param {Float64Array} vs - Sample values, as weighted between samples
  * @param {number} cellSize - Hash cell size in world units
+ * @param {Float64Array} [hitVs] - Values returned for an exact hit, where
+ *   they differ from `vs` (a null value weighs as 0 but is no data on a hit)
  * @returns {object} Index for {@link idwValueAt} and {@link fillIdwGrid}
  */
-export function buildIdwIndex(xs, ys, zs, vs, cellSize) {
+export function buildIdwIndex(xs, ys, zs, vs, cellSize, hitVs = vs) {
   const cs = Math.abs(Number(cellSize) || 25);
   const n = xs.length;
   const cellX = new Float64Array(n);
@@ -63,7 +65,7 @@ export function buildIdwIndex(xs, ys, zs, vs, cellSize) {
     if (cz > maxCz) maxCz = cz;
   }
   const index = {
-    cellSize: cs, xs, ys, zs, vs,
+    cellSize: cs, xs, ys, zs, vs, hitVs,
     minCx, minCy, minCz, maxCx, maxCy, maxCz, ncx: 0, ncy: 0, ncz: 0,
     order: new Int32Array(kept),
     cellStart: null, // dense: Int32Array(cells + 1), cell -> range in order
@@ -118,6 +120,7 @@ export function createIdwScratch() {
   return {
     ids: new Int32Array(256), d2: new Float64Array(256),
     topIds: new Int32Array(16), topD2: new Float64Array(16),
+    out: { value: NaN, hit: -1 }, // result object for fillIdwGrid
   };
 }
 
@@ -245,7 +248,7 @@ export function idwValueAt(index, params, x, y, z, scratch, out) {
   }
   if (count < params.minNeighbors) { result.value = params.nodataValue; return result; }
 
-  const { xs, ys, zs, vs } = index;
+  const { xs, ys, zs, vs, hitVs } = index;
   const power = params.power;
   let weightSum = 0;
   let valueSum = 0;
@@ -254,7 +257,7 @@ export function idwValueAt(index, params, x, y, z, scratch, out) {
     // Recompute from the coordinates, as the original kernel did.
     const dx = xs[id] - x, dy = ys[id] - y, dz = zs[id] - z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    if (d < params.epsilon) { result.hit = id; result.value = vs[id]; return result; }
+    if (d < params.epsilon) { result.hit = id; result.value = hitVs[id]; return result; }
     // Math.pow(d, 2) is d * d and Math.pow(d, 1) is d, bit for bit, in V8,
     // SpiderMonkey and JavaScriptCore; the general call is much slower.
     const w = 1.0 / (power === 2 ? d * d : power === 1 ? d : Math.pow(d, power));
@@ -277,14 +280,15 @@ export function idwValueAt(index, params, x, y, z, scratch, out) {
  * @param {Uint8Array} nodataMask
  * @param {number} from
  * @param {number} to
+ * @param {object} [scratch] - From {@link createIdwScratch}, to reuse
+ *   across calls
  */
-export function fillIdwGrid(index, params, grid, values, nodataMask, from, to) {
+export function fillIdwGrid(index, params, grid, values, nodataMask, from, to, scratch = createIdwScratch()) {
   const [minX, minY, minZ] = grid.min;
   const [vx, vy, vz] = grid.voxelSize;
   const [nx, ny] = grid.dims;
   const sentinelIsFinite = Number.isFinite(params.nodataValue);
-  const scratch = createIdwScratch();
-  const out = { value: NaN, hit: -1 };
+  const out = scratch.out;
   for (let idx = from; idx < to; idx++) {
     const ix = idx % nx;
     const rest = (idx - ix) / nx;
