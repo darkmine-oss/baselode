@@ -844,8 +844,14 @@ Return SVG path data for a strike/dip symbol.
 #### `dipAzimuthToNormal(dip, azimuth)`
 Convert dip/azimuth to a Three.js-compatible normal vector.
 
-#### `buildStructuralDiscs(structuralPoints, traces)`
-Build disc descriptor objects for the 3D scene.
+#### `buildStructuralDiscs(structures, opts)`
+Build discs for structural measurements that already have 3D positions (`x`/`y`/`z` or `easting`/`northing`/`elevation`) and a dip and azimuth or a normal (`nx`/`ny`/`nz`). Returns a `THREE.Group` holding one `THREE.InstancedMesh`, one instance per valid measurement, coloured by `structure_type`. Options: `radius` (5), `discThickness` (0.2), `opacity` (0.7), `segments` (32), `colorMap`. `Baselode3DScene.setStructuralDiscs` positions measurements along the hole traces and calls this for you.
+
+#### `structuralDiscAt(hit)`
+The measurement record (`hole_id`, `depth`, `structure_type`, `dip`, `azimuth`, `comments`) at a raycast hit on structural discs, from the hit's `instanceId`.
+
+#### `sortStructuralDiscs(mesh, camera)`
+Reorder a disc mesh's instances back to front for `camera` so the transparent discs blend correctly. `Baselode3DScene` calls it before each frame; call it yourself before rendering if you add the discs to your own scene.
 
 ---
 
