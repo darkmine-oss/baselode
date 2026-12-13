@@ -110,9 +110,11 @@ describe('hole labels', () => {
   });
 
   it('leaves labels cut away by section planes out of the limit', () => {
-    // 1024 nearer holes at x < 0 are cut away by a section keeping x >= 0.
+    // 1024 nearer holes at x < 0 are cut away by a section keeping x >= 0;
+    // at 20 units or more from it no part of their labels (about 15 units
+    // wide) survives.
     const holes = [
-      ...Array.from({ length: 1024 }, (_, i) => ({ id: `C${i}`, index: i, collar: new THREE.Vector3(-5 - (i % 32), Math.floor(i / 32) - 16, 0) })),
+      ...Array.from({ length: 1024 }, (_, i) => ({ id: `C${i}`, index: i, collar: new THREE.Vector3(-20 - (i % 32), Math.floor(i / 32) - 16, 0) })),
       { id: 'kept', index: 1024, collar: new THREE.Vector3(60, 0, 0) },
     ];
     const group = buildHoleLabels(holes, [], { lift: 0 });
@@ -183,9 +185,6 @@ describe('hole labels', () => {
     camera.lookAt(0, 0, 0);
     updateLabelSprites(group, camera, 800, { fadeStart: 100, fadeEnd: 200 });
     expect(measured).toBe(0);
-    // Without fading the same labels are measured (they are beside the view).
-    updateLabelSprites(group, camera, 800);
-    expect(measured).toBeGreaterThan(0);
   });
 
   it('keeps the nearest label at the fade boundary', () => {
@@ -210,6 +209,55 @@ describe('hole labels', () => {
     const group = buildHoleLabels([{ id: 'top', index: 0, collar: new THREE.Vector3(0, halfView * 1.03, 0) }], [], { lift: 0 });
     updateLabelSprites(group, camera, 800);
     expect(group.children[0].visible).toBe(true);
+  });
+
+  it('keeps a label only if its on-screen part survives the slice', () => {
+    // Plan-like view along (1, 1, 0) with z up, 200 units across; a slice
+    // keeps 0 <= x <= 50. The label at (1, -144, 0) straddles the right
+    // edge, but all of it on screen has x < 0.
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.up.set(0, 0, 1);
+    camera.position.set(-350, -350, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const slice = [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), 50)];
+    const group = buildHoleLabels([
+      { id: 'cut', index: 0, collar: new THREE.Vector3(1, -144, 0) },
+      { id: 'kept', index: 1, collar: new THREE.Vector3(10, 10, 0) },
+    ], [], { lift: 0 });
+    updateLabelSprites(group, camera, 800, { maxLabels: 1, clippingPlanes: slice });
+    expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['kept']);
+  });
+
+  it('measures no label the sections cut far away', () => {
+    const holes = Array.from({ length: 2000 }, (_, i) => ({ id: `S${i}`, index: i, collar: new THREE.Vector3(-3000 - i, 0, 0) }));
+    const group = buildHoleLabels(holes, [], { lift: 0 });
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(-2900, 0, 500);
+    updateLabelSprites(group, camera, 800, { clippingPlanes: [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0)] });
+    expect(measured).toBe(0);
+    expect(group.children.filter((s) => s.visible)).toHaveLength(0);
+  });
+
+  it('never holds more label textures than the limit, even while switching', () => {
+    const group = buildHoleLabels(gridHoles(400), [], { lift: 5 });
+    const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);
+    let live = 0;
+    let peak = 0;
+    const dispose = THREE.Texture.prototype.dispose;
+    const fillText = context.fillText;
+    THREE.Texture.prototype.dispose = function disposeCounted() { live -= 1; return dispose.call(this); };
+    context.fillText = function fillTextCounted() { live += 1; peak = Math.max(peak, live); return fillText.call(this); };
+    try {
+      for (const x of [0, 1500, 0, 1500]) { // disjoint sets of 10 labels
+        camera.position.set(x, x, 1000);
+        updateLabelSprites(group, camera, 800, { maxLabels: 10 });
+      }
+    } finally {
+      THREE.Texture.prototype.dispose = dispose;
+      context.fillText = fillText;
+    }
+    expect(peak).toBeLessThanOrEqual(10);
   });
 
   it('shows labels nearer than the cutoff before labels tied at it', () => {

@@ -17,6 +17,10 @@ import { applySpritePixelSize, createTextTexture, disposeSprite, measureTextLabe
 /** The most hole labels shown, and label textures kept, at one time. */
 export const MAX_HOLE_LABEL_TEXTURES = 1024;
 
+// A width-to-height bound for labels not yet measured (about 190
+// characters), used only to skip measuring labels that cannot be in view.
+const WIDEST_LABEL_ASPECT = 64;
+
 // Shared by every label sprite that has no texture yet; such sprites are
 // never visible, so this material is never drawn.
 const UNDRAWN_LABEL_MATERIAL = new THREE.SpriteMaterial({ visible: false });
@@ -255,13 +259,38 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     const radius = Math.SQRT1_2 * Math.max(pixelScale * aspectOf(sprite), pixelScale, 1) * groupScale;
     return radius > least && sphereMeets(radius);
   };
-  // Section and slice planes (world space): three.js discards what they cut.
+  // Section and slice planes (world space): three.js discards the
+  // fragments they cut. A label is kept if any of its on-screen part
+  // survives them.
   const planes = opts.clippingPlanes || [];
-  const clippedAway = () => {
-    if (!planes.length) return false;
-    return opts.clipIntersection
-      ? planes.every((plane) => plane.distanceToPoint(world) < 0)
-      : planes.some((plane) => plane.distanceToPoint(world) < 0);
+  const intersection = Boolean(opts.clipIntersection);
+  // Half the label's world height: screen-sized sprites scale with view
+  // depth (w) in perspective.
+  const halfWorldHeight = (w) => 0.5 * pixelScale * (camera.isOrthographicCamera ? 1 : w) * groupScale;
+  // Cheap rejection before any text is measured: the anchor is further
+  // behind a plane than any label could reach.
+  const surelyCutAway = (reach) => (intersection
+    ? planes.every((plane) => plane.distanceToPoint(world) < -reach)
+    : planes.some((plane) => plane.distanceToPoint(world) < -reach));
+  const corner = new THREE.Vector3();
+  const onScreenPartSurvives = (x, y, z, halfWidth) => {
+    const x0 = Math.max(-1, x - halfWidth);
+    const x1 = Math.min(1, x + halfWidth);
+    const y0 = Math.max(-1, y - halfHeight);
+    const y1 = Math.min(1, y + halfHeight);
+    if (x0 > x1 || y0 > y1) return false;
+    let polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+      .map(([cx, cy]) => corner.set(cx, cy, z).unproject(camera).clone());
+    if (intersection) {
+      // Cut only where every plane cuts: kept if a corner is on the kept
+      // side of some plane (the label's part on screen is convex).
+      return polygon.some((point) => planes.some((plane) => plane.distanceToPoint(point) >= 0));
+    }
+    for (const plane of planes) {
+      polygon = clipPolygon(polygon, plane);
+      if (!polygon.length) return false;
+    }
+    return true;
   };
   const sprites = labelGroup.children;
   const n = sprites.length;
@@ -280,16 +309,24 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     const y = (m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]) / w;
     const z = (m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]) / w;
     const faded = !fades ? 1 : d <= fadeStart ? 1 : d >= fadeEnd ? 0 : 1 - (d - fadeStart) / (fadeEnd - fadeStart);
-    // In view: part of the label's box is on screen (an anchor off screen
-    // needs its measured text width), the renderer would draw it, and no
-    // section cuts its anchor away. Faded-out labels are never measured.
+    // In view: part of the label's box is on screen, the renderer would
+    // draw it, and sections leave some of that part. Text is measured only
+    // for labels that pass every test that needs no width: faded-out labels,
+    // labels far off screen and labels far behind a section never are.
     const sprite = sprites[i];
-    let inView = faded > 0.02 && w > 0 && z >= -1 && z <= 1 && Math.abs(y) <= 1 + halfHeight;
-    if (inView && Math.abs(x) > 1) inView = Math.abs(x) <= 1 + halfWidthPerAspect * aspectOf(sprite);
+    const known = sprite.userData.aspect;
+    let inView = faded > 0.02 && w > 0 && z >= -1 && z <= 1 && Math.abs(y) <= 1 + halfHeight
+      && Math.abs(x) <= 1 + halfWidthPerAspect * (known ?? WIDEST_LABEL_ASPECT);
     if (inView) {
       world.copy(p).applyMatrix4(labelGroup.matrixWorld);
-      inView = drawnByRenderer(sprite) && !clippedAway();
+      if (planes.length) {
+        const reach = halfWorldHeight(w) * Math.hypot(1, known ?? WIDEST_LABEL_ASPECT);
+        inView = !surelyCutAway(reach);
+      }
     }
+    if (inView && Math.abs(x) > 1) inView = Math.abs(x) <= 1 + halfWidthPerAspect * aspectOf(sprite);
+    if (inView) inView = drawnByRenderer(sprite);
+    if (inView && planes.length) inView = onScreenPartSurvives(x, y, z, halfWidthPerAspect * aspectOf(sprite));
     const o = inView ? faded : 0;
     distance[i] = d;
     opacity[i] = o;
@@ -309,33 +346,55 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     while (below < limit && near[below] < cutoff) below += 1;
     tieSlots = limit - below;
   }
-  const drawn = labelGroup.userData.labelTextures || new Set();
-  labelGroup.userData.labelTextures = drawn;
-  let shown = 0;
+  // Choose the labels first, then release textures no longer needed, then
+  // draw the new ones, so no more than the limit are ever held.
+  const chosen = new Set();
+  let undrawn = 0;
   for (let i = 0; i < n; i += 1) {
-    const sprite = sprites[i];
     let show = opacity[i] > 0.02 && distance[i] <= cutoff;
     if (show && distance[i] === cutoff && cutoff !== Infinity) {
       show = tieSlots > 0;
       if (show) tieSlots -= 1;
     }
-    show = show && drawLabel(labelGroup, sprite);
+    if (!show) continue;
+    chosen.add(sprites[i]);
+    if (sprites[i].material === UNDRAWN_LABEL_MATERIAL) undrawn += 1;
+  }
+  const drawn = labelGroup.userData.labelTextures || new Set();
+  labelGroup.userData.labelTextures = drawn;
+  // Keep textures for labels just hidden, up to the limit, so orbiting back
+  // does not redraw them; release the least recently shown beyond it.
+  for (const sprite of drawn) {
+    if (drawn.size + undrawn <= Math.max(limit, chosen.size)) break;
+    if (chosen.has(sprite)) continue;
+    drawn.delete(sprite);
+    releaseLabel(sprite);
+  }
+  for (let i = 0; i < n; i += 1) {
+    const sprite = sprites[i];
+    const show = chosen.has(sprite) && drawLabel(labelGroup, sprite);
     sprite.visible = show;
     if (!show) continue;
-    shown += 1;
     drawn.delete(sprite); // most recently shown last
     drawn.add(sprite);
     applySpritePixelSize(sprite, camera, viewportHeight, px);
     sprite.material.opacity = fades ? opacity[i] : 1;
   }
-  // Keep textures for labels just hidden, up to the limit, so orbiting back
-  // does not redraw them; release the least recently shown beyond it.
-  for (const sprite of drawn) {
-    if (drawn.size <= Math.max(limit, shown)) break;
-    if (sprite.visible) continue;
-    drawn.delete(sprite);
-    releaseLabel(sprite);
+}
+
+// The part of a convex polygon on the kept side of a plane
+// (Sutherland-Hodgman); three.js keeps points with distance >= 0.
+function clipPolygon(points, plane) {
+  const out = [];
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    const da = plane.distanceToPoint(a);
+    const db = plane.distanceToPoint(b);
+    if (da >= 0) out.push(a);
+    if ((da >= 0) !== (db >= 0)) out.push(a.clone().lerp(b, da / (da - db)));
   }
+  return out;
 }
 
 /**
