@@ -3,12 +3,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { buildDrillholeTubeGeometry } from '../src/viz/drillholeTubeGeometry.js';
 import {
   buildDrillholeColorLayer,
   buildHoleTextureData,
   hexToRgbBytes,
   intervalRunsForHole,
+  packIntervalLayer,
+  packedTextureSize,
+  RAMP_WIDTH,
   resolveColorMode,
   sampleLayerColorBytes,
   NO_DATA_COLOR,
@@ -138,5 +142,120 @@ describe('buildHoleTextureData', () => {
     expect(data[3]).toBe(1);
     expect(data[7]).toBe(0);
     expect(data[0]).toBeGreaterThan(0);
+  });
+});
+
+// The shader's lookup (drillholeMaterial.js) on the packed textures.
+function packedValue(packed, hole, md) {
+  const [column, row, count] = packed.layout.subarray(hole * 4, hole * 4 + 3);
+  if (count < 0.5) return -1;
+  const at = column + Math.min(count - 1, Math.max(0, Math.floor(md * count)));
+  const raw = packed.data[(row + Math.floor(at / packed.width)) * packed.width + (at % packed.width)];
+  return packed.halfFloat ? THREE.DataUtils.fromHalfFloat(raw) : raw;
+}
+const rampTexel = (t) => Math.min(RAMP_WIDTH - 1, Math.max(0, Math.floor(t * RAMP_WIDTH)));
+
+// Hole metadata as buildDrillholeTubeGeometry reports it, without geometry.
+function manyHoles(count, length = 100) {
+  return Array.from({ length: count }, (_, index) => ({ id: `H${index}`, index, mdMin: 0, length }));
+}
+
+describe('packIntervalLayer', () => {
+  const mixed = () => {
+    const holesMeta = manyHoles(6);
+    const intervalsByHole = {
+      H0: [{ from: 0, to: 100, value: 'a' }], // one value: one texel
+      H1: [], // no data: no texels
+      H2: [{ from: 0, to: 50, value: 'a' }, { from: 50, to: 100, value: 'b' }], // halves
+      H3: [{ from: 12.3, to: 47.9, value: 'c' }], // arbitrary edges: full width
+      H4: [{ from: 25, to: 75, value: 'b' }], // quarters
+      H5: [{ from: 0, to: 0.05, value: 'a' }], // under one texel
+    };
+    return buildDrillholeColorLayer(holesMeta, { mode: 'categorical', intervalsByHole });
+  };
+
+  it('stores each row at the coarsest exact stride, and no texels for holes without data', () => {
+    const packed = packIntervalLayer(mixed());
+    expect(Array.from(packed.texels)).toEqual([1, 0, 2, 1024, 4, 1024]);
+    expect(packed.lossy).toBe(false);
+  });
+
+  it('gives the same value as the full row at every depth', () => {
+    const layer = mixed();
+    const packed = packIntervalLayer(layer, { maxTextureSize: 1000 }); // rows wrap
+    expect(packed.width).toBe(1000);
+    for (let hole = 0; hole < 6; hole += 1) {
+      for (let k = 0; k <= 4096; k += 1) {
+        const md = k / 4096;
+        const full = layer.intervalData[hole * layer.width + Math.min(layer.width - 1, Math.floor(md * layer.width))];
+        const value = packedValue(packed, hole, md);
+        expect(value < 0).toBe(full < 0);
+        if (full >= 0) expect(rampTexel(value)).toBe(rampTexel(full));
+      }
+    }
+  });
+
+  it('uses half floats only when every value keeps its ramp colour', () => {
+    expect(packIntervalLayer(mixed()).halfFloat).toBe(true);
+    const holesMeta = manyHoles(2);
+    const intervalsByHole = { H0: [{ from: 0, to: 50, value: 1 }, { from: 50, to: 100, value: 2 }], H1: [{ from: 0, to: 100, value: 1.0000001 }] };
+    // Stepped linear bins: values at bin edges, where rounding could cross one.
+    const stepped = buildDrillholeColorLayer(holesMeta, { mode: 'numeric', scaleMode: 'linear', intervalsByHole: {
+      H0: Array.from({ length: 100 }, (_, i) => ({ from: i, to: i + 1, value: i * 0.7919 })),
+      H1: [{ from: 0, to: 100, value: 3 }],
+    } });
+    const packedStepped = packIntervalLayer(stepped);
+    const values = new Set(stepped.intervalData);
+    const crosses = [...values].some((v) => v >= 0 && rampTexel(v) !== rampTexel(THREE.DataUtils.fromHalfFloat(THREE.DataUtils.toHalfFloat(v))));
+    expect(packedStepped.halfFloat).toBe(!crosses);
+    const continuous = buildDrillholeColorLayer(holesMeta, { mode: 'numeric', scaleMode: 'linear', continuous: true, intervalsByHole });
+    expect(packIntervalLayer(continuous).halfFloat).toBe(true);
+  });
+
+  it('packs more holes than a GPU texture is tall', () => {
+    const count = 20000;
+    const holesMeta = manyHoles(count);
+    const intervalsByHole = {};
+    for (let i = 0; i < count; i += 1) {
+      intervalsByHole[`H${i}`] = [{ from: (i % 97) + 0.37, to: (i % 97) + 2.91, value: (i % 3) ? 'x' : 'y' }];
+    }
+    const layer = buildDrillholeColorLayer(holesMeta, { mode: 'categorical', intervalsByHole });
+    const packed = packIntervalLayer(layer, { maxTextureSize: 16384 });
+    expect(packed.height).toBeLessThanOrEqual(16384);
+    expect(packed.layoutWidth * packed.layoutHeight).toBeGreaterThanOrEqual(count);
+    expect(packed.layoutHeight).toBeLessThanOrEqual(16384);
+    for (const hole of [0, 1, 4095, 4096, 12345, count - 1]) {
+      for (const md of [0, 0.004, 0.0137, 0.02, 0.5, 0.999]) {
+        const full = layer.intervalData[hole * layer.width + Math.min(layer.width - 1, Math.floor(md * layer.width))];
+        const value = packedValue(packed, hole, md);
+        expect(value < 0).toBe(full < 0);
+        if (full >= 0) expect(rampTexel(value)).toBe(rampTexel(full));
+      }
+    }
+  });
+
+  it('downsamples, and says so, only when the rows cannot fit', () => {
+    const layer = mixed();
+    const packed = packIntervalLayer(layer, { maxTextureSize: 32 });
+    expect(packed.lossy).toBe(true);
+    expect(packed.height).toBeLessThanOrEqual(32);
+    expect(packed.width).toBeLessThanOrEqual(32);
+  });
+
+  it('returns nothing for a layer without interval data', () => {
+    expect(packIntervalLayer(buildDrillholeColorLayer(manyHoles(3), { mode: 'none' }))).toBeNull();
+  });
+});
+
+describe('packedTextureSize', () => {
+  it('wraps rows at the packed width', () => {
+    expect(packedTextureSize(3)).toEqual({ width: 3, height: 1 });
+    expect(packedTextureSize(0)).toEqual({ width: 1, height: 1 });
+    expect(packedTextureSize(20000)).toEqual({ width: 4096, height: 5 });
+  });
+
+  it('lays hole data out as texels of that packing', () => {
+    const data = buildHoleTextureData(manyHoles(5000), {});
+    expect(data).toHaveLength(4096 * 2 * 4);
   });
 });

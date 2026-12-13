@@ -13,9 +13,11 @@ export function createDrillholeUniforms() {
   return {
     uIntervalTex: { value: null },
     uIntervalTexPrev: { value: null },
+    uIntervalLayout: { value: null },     // per hole: start column, start row, texels
+    uIntervalLayoutPrev: { value: null },
     uRampTex: { value: null },
     uRampTexPrev: { value: null },
-    uHoleTex: { value: null },
+    uHoleTex: { value: null },          // hole i at texel (i % width, i / width)
     uHoleCount: { value: 1 },
     uMode: { value: 0 },          // 0 = per-hole base colour, 1 = interval lookup
     uModePrev: { value: 0 },
@@ -54,7 +56,7 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
   });
   material.envMapIntensity = opts.envMapIntensity ?? 0.7;
   material.userData.uniforms = uniforms;
-  material.customProgramCacheKey = () => 'baselode-drillhole-tube-v1';
+  material.customProgramCacheKey = () => 'baselode-drillhole-tube-v2';
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -89,6 +91,8 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
       .replace('#include <common>', `#include <common>
         uniform sampler2D uIntervalTex;
         uniform sampler2D uIntervalTexPrev;
+        uniform sampler2D uIntervalLayout;
+        uniform sampler2D uIntervalLayoutPrev;
         uniform sampler2D uRampTex;
         uniform sampler2D uRampTexPrev;
         uniform sampler2D uHoleTex;
@@ -103,19 +107,27 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
         varying float vHole;
         varying float vMdNorm;
 
-        vec3 baselodeLayerColor(sampler2D intervals, sampler2D ramp, float mode, vec3 base, vec2 uv) {
+        // The interval row of a hole: texels values from (column, row) of the
+        // packed texture, wrapping at its width (see packIntervalLayer).
+        vec3 baselodeLayerColor(sampler2D intervals, sampler2D holeRows, sampler2D ramp, float mode, vec3 base, ivec2 hole, float md) {
           if (mode < 0.5) return base;
-          float t = texture2D(intervals, uv).r;
+          vec3 row = texelFetch(holeRows, hole, 0).xyz;
+          if (row.z < 0.5) return uNoDataColor;
+          int width = textureSize(intervals, 0).x;
+          int column = int(row.x) + int(clamp(floor(md * row.z), 0.0, row.z - 1.0));
+          float t = texelFetch(intervals, ivec2(column % width, int(row.y) + column / width), 0).r;
           if (t < 0.0) return uNoDataColor;
           return texture2D(ramp, vec2(t, 0.5)).rgb;
         }`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
-        float baselodeRow = (vHole + 0.5) / uHoleCount;
-        vec4 baselodeHole = texture2D(uHoleTex, vec2(baselodeRow, 0.5));
-        vec2 baselodeUv = vec2(clamp(vMdNorm, 0.0, 1.0), baselodeRow);
-        vec3 baselodeColor = baselodeLayerColor(uIntervalTex, uRampTex, uMode, baselodeHole.rgb, baselodeUv);
+        int baselodeIndex = int(vHole + 0.5);
+        int baselodeHoleWidth = textureSize(uHoleTex, 0).x;
+        ivec2 baselodeHoleTexel = ivec2(baselodeIndex % baselodeHoleWidth, baselodeIndex / baselodeHoleWidth);
+        vec4 baselodeHole = texelFetch(uHoleTex, baselodeHoleTexel, 0);
+        float baselodeMd = clamp(vMdNorm, 0.0, 1.0);
+        vec3 baselodeColor = baselodeLayerColor(uIntervalTex, uIntervalLayout, uRampTex, uMode, baselodeHole.rgb, baselodeHoleTexel, baselodeMd);
         if (uMix < 0.999) {
-          vec3 prev = baselodeLayerColor(uIntervalTexPrev, uRampTexPrev, uModePrev, baselodeHole.rgb, baselodeUv);
+          vec3 prev = baselodeLayerColor(uIntervalTexPrev, uIntervalLayoutPrev, uRampTexPrev, uModePrev, baselodeHole.rgb, baselodeHoleTexel, baselodeMd);
           baselodeColor = mix(prev, baselodeColor, uMix);
         }
         if (baselodeHole.a < 0.5) baselodeColor = mix(uGhostColor, baselodeColor, uGhostMix);

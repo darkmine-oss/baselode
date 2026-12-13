@@ -12,7 +12,8 @@ import {
   buildDrillholeColorLayer,
   buildHoleTextureData,
   createHoleTexture,
-  createIntervalTexture,
+  createIntervalTextures,
+  packIntervalLayer,
   createRampTexture,
   getCategoryHexColor,
   normalizeHoleKey,
@@ -300,7 +301,11 @@ export function setDrillholes(sceneCtx, holes, options = {}) {
     group,
     colorLayer: null,
     colorOptions: null,
-    textures: { interval: null, ramp: null, prevInterval: null, prevRamp: null, hole: holeTexture },
+    textures: {
+      interval: null, layout: null, ramp: null,
+      prevInterval: null, prevLayout: null, prevRamp: null,
+      hole: holeTexture,
+    },
     holeTexData,
     visibleIds: null,
     selectedIndex: -1,
@@ -753,21 +758,30 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
   if (crossfade && (t.interval || u.uMode.value !== 0)) {
     disposePrevTextures(layer);
     t.prevInterval = t.interval;
+    t.prevLayout = t.layout;
     t.prevRamp = t.ramp;
     u.uIntervalTexPrev.value = t.prevInterval;
+    u.uIntervalLayoutPrev.value = t.prevLayout;
     u.uRampTexPrev.value = t.prevRamp;
     u.uModePrev.value = u.uMode.value;
     u.uMix.value = 0;
     layer.crossfade = { start: nowMs(), duration: COLOR_CROSSFADE_MS };
   } else {
     t.interval?.dispose?.();
+    t.layout?.dispose?.();
     t.ramp?.dispose?.();
     u.uMix.value = 1;
     layer.crossfade = null;
   }
-  t.interval = createIntervalTexture(colorLayer);
+  const packed = packIntervalLayer(colorLayer, {
+    maxTextureSize: sceneCtx.renderer?.capabilities?.maxTextureSize,
+  });
+  const textures = createIntervalTextures(packed);
+  t.interval = textures?.intervals ?? null;
+  t.layout = textures?.layout ?? null;
   t.ramp = createRampTexture(colorLayer);
   u.uIntervalTex.value = t.interval;
+  u.uIntervalLayout.value = t.layout;
   u.uRampTex.value = t.ramp;
   u.uMode.value = mode === 'none' ? 0 : 1;
   layer.colorLayer = colorLayer;
@@ -779,10 +793,13 @@ function disposePrevTextures(layer) {
   const t = layer.textures;
   const u = layer.uniforms;
   t.prevInterval?.dispose?.();
+  t.prevLayout?.dispose?.();
   t.prevRamp?.dispose?.();
   t.prevInterval = null;
+  t.prevLayout = null;
   t.prevRamp = null;
   u.uIntervalTexPrev.value = null;
+  u.uIntervalLayoutPrev.value = null;
   u.uRampTexPrev.value = null;
   u.uMix.value = 1;
 }
