@@ -10,6 +10,7 @@ import {
   buildHoleTextureData,
   hexToRgbBytes,
   intervalRunsForHole,
+  MAX_DEPTH_TEXELS,
   holeTextureWidth,
   packIntervalLayer,
   packedTextureSize,
@@ -427,6 +428,35 @@ describe('packIntervalLayer', () => {
     }
     expect(mismatches.slice(0, 5)).toEqual([]);
     expect(rampTexel(packedValue(packed, 0, f(0.84)))).toBe(rampTexel(layer.intervalData[Math.floor(f(f(0.84) * 1200))]));
+  });
+
+  it('caps the depth resolution where the GPU lookup stays exact', () => {
+    const f = Math.fround;
+    let warnings = 0;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => { warnings += 1; });
+    let layer;
+    try {
+      // A one-texel presence interval near the end of a 2^24-texel request.
+      layer = buildDrillholeColorLayer(manyHoles(1), {
+        mode: 'presence',
+        depthTexels: 16777216,
+        intervalsByHole: { H0: [{ from: (12582911 / 16777216) * 100, to: (12582912 / 16777216) * 100, value: 1 }] },
+      });
+    } finally {
+      warn.mockRestore();
+    }
+    expect(layer.width).toBe(MAX_DEPTH_TEXELS);
+    expect(warnings).toBe(1);
+    const packed = packIntervalLayer(layer, { maxTextureSize: 16384 });
+    expect(packed.lossy).toBe(false);
+    // Every texel of the interval reads back in 32-bit float addressing.
+    const covered = [];
+    layer.intervalData.forEach((v, x) => { if (v >= 0) covered.push(x); });
+    expect(covered.length).toBeGreaterThan(0);
+    for (const x of covered) {
+      const md = f((x + 0.5) / layer.width);
+      expect(packedValue(packed, 0, md)).toBe(layer.intervalData[Math.floor(f(md * layer.width))]);
+    }
   });
 
   it('samples every downsampled resolution from the original layer', () => {

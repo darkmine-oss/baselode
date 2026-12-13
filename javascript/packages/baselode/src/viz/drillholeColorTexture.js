@@ -11,6 +11,9 @@ export const NO_DATA_COLOR = '#9ca3af';
 export const PRESENCE_COLOR = '#ff8c42';
 /** Default number of texels per hole row in the interval texture */
 export const DEFAULT_DEPTH_TEXELS = 1024;
+// The finest depth resolution: below 2^23 the shader's 32-bit float texel
+// arithmetic (including its half-texel margins) is exact.
+export const MAX_DEPTH_TEXELS = 4194304;
 /** Width of the colour ramp texture */
 export const RAMP_WIDTH = 256;
 /**
@@ -159,13 +162,18 @@ export function hexToRgbBytes(hex) {
  * @param {number} [options.bins] - bin count for binned numeric modes (default palette length)
  * @param {object|null} [options.categoryColorMap] - { category: hex }
  * @param {string[]} [options.categoryOrder] - explicit category ordering
- * @param {number} [options.depthTexels=1024]
+ * @param {number} [options.depthTexels=1024] - texels per hole, 16 to
+ *   MAX_DEPTH_TEXELS (4,194,304; a finer request is reduced to it, with a warning)
  * @param {string} [options.variable] - label for the legend
  * @returns {object} colour layer descriptor
  */
 export function buildDrillholeColorLayer(holesMeta, options = {}) {
   const mode = options.mode || 'none';
-  const width = Math.max(16, Math.floor(options.depthTexels || DEFAULT_DEPTH_TEXELS));
+  const requested = Math.max(16, Math.floor(options.depthTexels || DEFAULT_DEPTH_TEXELS));
+  const width = Math.min(requested, MAX_DEPTH_TEXELS);
+  if (width < requested) {
+    console.warn(`Baselode drillholes: colour depth resolution reduced from ${requested} to ${width} texels per hole, the finest the GPU lookup addresses exactly`);
+  }
   const height = Math.max(1, holesMeta.length);
   const palette = Array.isArray(options.palette) && options.palette.length ? options.palette : ASSAY_COLOR_PALETTE_10;
 
