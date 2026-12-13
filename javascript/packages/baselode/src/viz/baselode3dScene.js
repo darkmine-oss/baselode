@@ -105,6 +105,9 @@ const DEFAULT_IDLE_RENDER_INTERVAL_MS = 0;
 // How long the orbit pivot marker stays lit after an interaction ends.
 const PIVOT_LINGER_MS = 450;
 
+// Perspective camera clipping range before content sets one.
+const DEFAULT_NEAR = 0.05;
+const DEFAULT_FAR = 1_000_000;
 
 /**
  * Baselode 3D Scene Manager
@@ -237,6 +240,7 @@ class Baselode3DScene {
   init(container) {
     if (!container) return;
     this.container = container;
+    this._disposed = false;
 
     const width = container.clientWidth;
     const height = container.clientHeight;
@@ -248,7 +252,7 @@ class Baselode3DScene {
 
     // Camera. Near / far are retuned every frame from the scene bounds
     // (see updateClipPlanes) so depth precision is spent on the geometry.
-    this.camera = new THREE.PerspectiveCamera(28, width / height, 0.05, 1_000_000);
+    this.camera = new THREE.PerspectiveCamera(28, width / height, DEFAULT_NEAR, DEFAULT_FAR);
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(50, 50, 50);
     this.camera.lookAt(0, 0, 0);
@@ -796,6 +800,20 @@ class Baselode3DScene {
 
   pan(dx = 0, dy = 0) { pan(this, dx, dy); }
   dolly(scale = 1.1) { dolly(this, scale); }
+  /**
+   * Forget the content bounds and restore the perspective camera's default
+   * clipping range, for content that sets no bounds (such as rasters alone)
+   * replacing content that did.
+   */
+  resetBounds() {
+    this.lastBounds = null;
+    if (this.camera?.isPerspectiveCamera) {
+      this.camera.near = DEFAULT_NEAR;
+      this.camera.far = DEFAULT_FAR;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   focusOnLastBounds(padding = 1.2, opts = {}) { focusOnLastBounds(this, padding, { animate: true, ...opts }); }
 
   /** Frame everything (animated). */

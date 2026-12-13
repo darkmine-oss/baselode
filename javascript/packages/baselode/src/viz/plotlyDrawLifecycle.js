@@ -35,38 +35,45 @@ export function createPlotlyDrawLifecycle() {
       const pendingDraws = lastDraw;
       return pendingDraws.then(() => {
         if (epoch !== ownerEpoch) return;
-        const glCanvases = plotlyWebglCanvases(target);
+        const glContexts = plotlyWebglContexts(target);
         try {
           plotly.purge(target);
         } catch (error) {
           console.warn('Plot purge error', error);
         }
-        releaseWebglContexts(glCanvases);
+        releaseWebglContexts(glContexts);
       });
     },
   };
 }
 
-/** The canvases Plotly draws WebGL traces (such as scattergl) on. */
-function plotlyWebglCanvases(target) {
-  if (typeof target?.querySelectorAll !== 'function') return [];
-  return Array.from(target.querySelectorAll('canvas.gl-canvas'));
+/**
+ * The WebGL contexts Plotly created for this plot's WebGL traces (such as
+ * scattergl): one per regl instance on its GL canvases. Canvases Plotly
+ * never initialised have none, and are not probed (that would create one).
+ */
+function plotlyWebglContexts(target) {
+  const layers = target?._fullLayout?._glcanvas?.data?.() || [];
+  const contexts = new Set();
+  for (const layer of layers) {
+    const gl = layer?.regl?._gl;
+    if (gl) contexts.add(gl);
+  }
+  return [...contexts];
 }
 
 /**
- * Release the WebGL contexts of purged Plotly canvases. Plotly destroys its
- * renderer on purge but leaves the context alive until garbage collection,
- * and browsers keep only about 16, so pages that mount and unmount WebGL
- * charts would otherwise run out.
+ * Release the WebGL contexts of a purged Plotly plot. Plotly destroys its
+ * regl instances on purge but leaves the contexts alive until garbage
+ * collection, and browsers keep only about 16, so pages that mount and
+ * unmount WebGL charts would otherwise run out.
  */
-function releaseWebglContexts(canvases) {
-  for (const canvas of canvases) {
+function releaseWebglContexts(contexts) {
+  for (const gl of contexts) {
     try {
-      // Returns the canvas's existing context (Plotly asks for 'webgl').
-      const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-      if (gl && !gl.isContextLost?.()) gl.getExtension('WEBGL_lose_context')?.loseContext();
+      if (!gl.isContextLost?.()) gl.getExtension?.('WEBGL_lose_context')?.loseContext();
     } catch {
-      // Canvas holds another kind of context: nothing to release.
+      // Already released or not a WebGL context: nothing to do.
     }
   }
 }

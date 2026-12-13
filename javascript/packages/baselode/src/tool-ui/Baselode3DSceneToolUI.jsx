@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Baselode3DScene from '../viz/baselode3dScene.js';
 import { createRasterOverlay } from '../viz/rasterOverlayScene.js';
 import { getToolUiThemeName, getToolUiThemeStyle } from './theme.js';
@@ -27,7 +27,14 @@ export function Baselode3DSceneToolUI({
 }) {
   const containerRef = useRef(null);
   const [scene, setScene] = useState(null);
-  const [renderError, setRenderError] = useState('');
+  // Errors per effect, so one recovering clears only its own message.
+  const [errors, setErrors] = useState({});
+  const report = useCallback((source, err) => {
+    if (err) console.error('Baselode 3D Tool UI render error', err);
+    const message = err ? err.message || '3D scene render error' : null;
+    setErrors((current) => (current[source] === message ? current : { ...current, [source]: message }));
+  }, []);
+  const renderError = Object.values(errors).find(Boolean) || '';
 
   // One scene, and one WebGL context, per mount. Props are applied to it
   // through its setters below rather than by rebuilding it.
@@ -38,10 +45,11 @@ export function Baselode3DSceneToolUI({
     try {
       created.init(target);
     } catch (err) {
-      reportError(setRenderError, err);
+      report('init', err);
       created.dispose();
       return undefined;
     }
+    report('init', null);
     const resizeObserver = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver(() => created.resize())
       : null;
@@ -52,62 +60,69 @@ export function Baselode3DSceneToolUI({
       setScene(null);
       created.dispose();
     };
-  }, []);
+  }, [report]);
 
   useEffect(() => {
-    if (scene) applySafely(setRenderError, () => scene.setBackground(background));
-  }, [scene, background]);
+    if (scene) report('background', attempt(() => scene.setBackground(background)));
+  }, [scene, background, report]);
 
   useEffect(() => {
-    if (scene) applySafely(setRenderError, () => scene.setControlMode(controlMode));
-  }, [scene, controlMode]);
+    if (scene) report('controlMode', attempt(() => scene.setControlMode(controlMode)));
+  }, [scene, controlMode, report]);
 
   // Scene content, in the order the camera framing expects: the last of
-  // drillholes or blocks sets the bounds that fitting uses.
+  // drillholes or blocks sets the bounds that fitting uses. Each layer is
+  // applied on its own, so one failing still clears or replaces the rest.
   useEffect(() => {
     if (!scene) return;
-    applySafely(setRenderError, () => {
-      scene.lastBounds = null;
-      const holes = drillholes?.holes || [];
-      if (holes.length) {
-        scene.setDrillholes(holes, drillholes?.options || {});
-      } else {
-        scene.clearDrillholes();
-      }
-      if (holes.length && stripLogs.length) {
-        scene.setStripLogs(holes, stripLogs);
-      } else {
-        scene.clearStripLogs();
-      }
-      scene.setStructuralDiscs(structuralDiscs?.structures || [], holes, structuralDiscs?.options || {});
-      if (structuralDiscs?.visible !== undefined) {
-        scene.setStructuralDiscsVisible(structuralDiscs.visible);
-      }
-      if (blocks?.data?.length) {
-        scene.setBlocks(blocks.data, blocks.selectedProperty, blocks.stats || {}, blocks.options || {});
-      } else {
-        scene.setBlocks(null);
-      }
-    });
-  }, [scene, drillholes, stripLogs, structuralDiscs, blocks]);
+    const holes = drillholes?.holes || [];
+    const failures = [
+      // The selected mesh may be about to be replaced.
+      attempt(() => scene.selectObject(null)),
+      attempt(() => scene.resetBounds()),
+      attempt(() => {
+        if (holes.length) scene.setDrillholes(holes, drillholes?.options || {});
+        else scene.clearDrillholes();
+      }),
+      attempt(() => {
+        if (holes.length && stripLogs.length) scene.setStripLogs(holes, stripLogs);
+        else scene.clearStripLogs();
+      }),
+      attempt(() => {
+        scene.setStructuralDiscs(structuralDiscs?.structures || [], holes, structuralDiscs?.options || {});
+        if (structuralDiscs?.visible !== undefined) scene.setStructuralDiscsVisible(structuralDiscs.visible);
+      }),
+      attempt(() => {
+        if (blocks?.data?.length) {
+          scene.setBlocks(blocks.data, blocks.selectedProperty, blocks.stats || {}, blocks.options || {});
+        } else {
+          scene.setBlocks(null);
+        }
+      }),
+    ];
+    report('content', failures.find(Boolean) || null);
+  }, [scene, drillholes, stripLogs, structuralDiscs, blocks, report]);
 
-  // Camera: applied when its values change (a new object with equal values
-  // does nothing) and re-applied when the content, and so its bounds, change.
-  const cameraKey = JSON.stringify(camera ?? null);
+  // Camera: applied when its values change (a new object with equal values,
+  // in any key order, does nothing) and re-applied when the content, and so
+  // its bounds, change.
+  const cameraKey = stableKey(camera ?? null);
   useEffect(() => {
     if (!scene) return;
     const view = JSON.parse(cameraKey);
-    applySafely(setRenderError, () => {
+    report('camera', attempt(() => {
       if (view?.viewState) {
         scene.setViewState(view.viewState);
       } else if (view?.fitToBounds !== false) {
         scene.focusOnLastBounds(view?.focusPadding || 1.2);
       }
-    });
-  }, [scene, cameraKey, drillholes, stripLogs, structuralDiscs, blocks]);
+    }));
+  }, [scene, cameraKey, drillholes, stripLogs, structuralDiscs, blocks, report]);
 
   useEffect(() => {
-    if (!scene || !rasterOverlays.length) return undefined;
+    if (!scene) return undefined;
+    report('rasters', null);
+    if (!rasterOverlays.length) return undefined;
     let cancelled = false;
     const added = [];
     (async () => {
@@ -124,14 +139,14 @@ export function Baselode3DSceneToolUI({
           added.push(layer.id);
         }
       } catch (err) {
-        if (!cancelled) reportError(setRenderError, err);
+        if (!cancelled) report('rasters', err);
       }
     })();
     return () => {
       cancelled = true;
       for (const layerId of added) scene.removeRasterOverlay(layerId);
     };
-  }, [scene, rasterOverlays]);
+  }, [scene, rasterOverlays, report]);
 
   return (
     <article
@@ -158,15 +173,21 @@ export function Baselode3DSceneToolUI({
   );
 }
 
-function reportError(setRenderError, err) {
-  console.error('Baselode 3D Tool UI render error', err);
-  setRenderError(err?.message || '3D scene render error');
-}
-
-function applySafely(setRenderError, apply) {
+/** Run `apply`; the error it throws, or null. */
+function attempt(apply) {
   try {
     apply();
+    return null;
   } catch (err) {
-    reportError(setRenderError, err);
+    return err;
   }
+}
+
+/** JSON with object keys sorted, so equal values give equal keys. */
+function stableKey(value) {
+  return JSON.stringify(value, (key, inner) => (
+    inner && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(Object.keys(inner).sort().map((k) => [k, inner[k]]))
+      : inner
+  ));
 }

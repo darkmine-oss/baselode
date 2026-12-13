@@ -31,7 +31,10 @@ vi.mock('../src/viz/baselode3dScene.js', () => ({
 
 vi.mock('../src/viz/rasterOverlayScene.js', async (importOriginal) => ({
   ...(await importOriginal()),
-  createRasterOverlay: async (overlay) => ({ id: overlay.id, mesh: {} }),
+  createRasterOverlay: async (overlay) => {
+    if (overlay.fail) throw new Error('raster failed');
+    return { id: overlay.id, mesh: {} };
+  },
 }));
 
 import Baselode3DScene from '../src/viz/baselode3dScene.js';
@@ -98,8 +101,10 @@ describe('Baselode3DSceneToolUI scene lifecycle', () => {
     scene.calls.length = 0;
     await update(renderer, { drillholes: { holes: [] }, blocks: { data: [{ x: 0 }], selectedProperty: 'grade' } });
     expect(names(scene)).toEqual([
-      'clearDrillholes', 'clearStripLogs', 'setStructuralDiscs', 'setBlocks', 'focusOnLastBounds',
+      'selectObject', 'resetBounds', 'clearDrillholes', 'clearStripLogs', 'setStructuralDiscs', 'setBlocks',
+      'focusOnLastBounds',
     ]);
+    expect(scene.calls[0]).toEqual(['selectObject', null]);
     expect(instances).toHaveLength(1);
   });
 
@@ -124,6 +129,34 @@ describe('Baselode3DSceneToolUI scene lifecycle', () => {
     expect(scene.calls).toEqual([]);
   });
 
+  it('treats camera values with reordered keys as equal', async () => {
+    const drillholes = { holes };
+    const renderer = await render({ drillholes, camera: { fitToBounds: true, focusPadding: 1.5 } });
+    const [scene] = instances;
+    scene.calls.length = 0;
+    await update(renderer, { drillholes, camera: { focusPadding: 1.5, fitToBounds: true } });
+    expect(scene.calls).toEqual([]);
+  });
+
+  it('still clears later layers when one fails, and shows then clears the error', async () => {
+    const renderer = await render({ blocks: { data: [{ x: 0 }], selectedProperty: 'grade' } });
+    const [scene] = instances;
+    scene.setStripLogs = () => { throw new Error('bad strip log options'); };
+    scene.calls.length = 0;
+    await update(renderer, { drillholes: { holes }, stripLogs: [{ column: 'cu' }] });
+    expect(scene.calls.filter(([name]) => name === 'setBlocks')).toEqual([['setBlocks', null]]);
+    expect(JSON.stringify(renderer.toJSON())).toContain('bad strip log options');
+    await update(renderer, { drillholes: { holes } });
+    expect(JSON.stringify(renderer.toJSON())).not.toContain('Scene error');
+  });
+
+  it('clears a raster error once the overlays change', async () => {
+    const renderer = await render({ rasterOverlays: [{ id: 'bad', fail: true }] });
+    expect(JSON.stringify(renderer.toJSON())).toContain('raster failed');
+    await update(renderer, { rasterOverlays: [{ id: 'good' }] });
+    expect(JSON.stringify(renderer.toJSON())).not.toContain('Scene error');
+  });
+
   it('keeps one live scene through many prop changes', async () => {
     const renderer = await render({ drillholes: { holes } });
     for (let i = 0; i < 40; i += 1) {
@@ -136,6 +169,27 @@ describe('Baselode3DSceneToolUI scene lifecycle', () => {
 
 describe('Baselode3DScene.dispose', async () => {
   const { default: RealScene } = await vi.importActual('../src/viz/baselode3dScene.js');
+
+  it('can be initialised again after disposal, and disposes again', () => {
+    const scene = new RealScene({ gizmo: false, environment: false, pivotIndicator: false, keyboard: false });
+    scene.renderer = { dispose: vi.fn(), forceContextLoss: vi.fn(), domElement: {} };
+    scene.dispose();
+    // As init() does on a fresh start.
+    scene._disposed = false;
+    const second = { dispose: vi.fn(), forceContextLoss: vi.fn(), domElement: {} };
+    scene.renderer = second;
+    scene.dispose();
+    expect(second.forceContextLoss).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores the default clipping range when the bounds are reset', () => {
+    const scene = new RealScene({ gizmo: false, environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 3, 15);
+    scene.lastBounds = { minX: 0, maxX: 1, minY: 0, maxY: 1, minZ: 0, maxZ: 1 };
+    scene.resetBounds();
+    expect(scene.lastBounds).toBe(null);
+    expect([scene.camera.near, scene.camera.far]).toEqual([0.05, 1_000_000]);
+  });
 
   it('releases the WebGL context once, however often it is called', () => {
     const scene = new RealScene({ gizmo: false, environment: false, pivotIndicator: false, keyboard: false });
