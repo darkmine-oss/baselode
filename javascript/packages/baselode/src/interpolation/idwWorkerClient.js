@@ -30,6 +30,7 @@ export async function createIdwWorker() {
  * @param {() => Promise<Worker>} [options.createWorker] - Worker factory
  *   (defaults to {@link createIdwWorker}; replaceable for tests)
  * @returns {Promise<{values: Float32Array, nodataMask: Uint8Array}|{cancelled: true}|null>}
+ *   Rejects with the error if `onProgress` throws.
  */
 export async function runIdwGridInWorker(job, options = {}) {
   const { onProgress, cancellationToken, createWorker = createIdwWorker } = options;
@@ -39,14 +40,14 @@ export async function runIdwGridInWorker(job, options = {}) {
   } catch {
     return null;
   }
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let settled = false;
-    const finish = (result) => {
+    const finish = (result, error) => {
       if (settled) return;
       settled = true;
       clearInterval(poll);
       worker.terminate();
-      resolve(result);
+      if (error) reject(error); else resolve(result);
     };
     // A busy worker cannot read a flag: check it here and stop the worker.
     const poll = setInterval(() => {
@@ -55,8 +56,16 @@ export async function runIdwGridInWorker(job, options = {}) {
     worker.onmessage = (event) => {
       const message = event.data;
       if (cancellationToken?.cancelled) { finish({ cancelled: true }); return; }
-      if (message?.type === 'progress') onProgress?.({ completed: message.completed, total: message.total });
-      else if (message?.type === 'done') finish({ values: message.values, nodataMask: message.nodataMask });
+      if (message?.type === 'progress') {
+        // A throwing callback fails the build, as it does on the main thread.
+        try {
+          onProgress?.({ completed: message.completed, total: message.total });
+        } catch (error) {
+          finish(null, error);
+        }
+      } else if (message?.type === 'done') {
+        finish({ values: message.values, nodataMask: message.nodataMask });
+      }
     };
     worker.onerror = (event) => {
       event?.preventDefault?.();

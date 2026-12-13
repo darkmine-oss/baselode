@@ -75,6 +75,7 @@ describe('IDW kernel', () => {
     ['power 3, small cells', makeSamples(200, 4), { power: 3, searchRadius: 70, cellSize: 15, maxNeighbors: 12 }],
     ['minNeighbors 4, finite nodata', makeSamples(80, 5), { power: 2, searchRadius: 40, minNeighbors: 4, nodataValue: -9999 }],
     ['power 0', makeSamples(100, 6), { power: 0, searchRadius: 50 }],
+    ['lattice ties, nearest 100 (sorted selection)', makeSamples(400, 9, { grid: true }), { power: 2, searchRadius: 120, maxNeighbors: 100 }],
   ];
 
   it.each(cases)('matches the original evaluation bit for bit: %s', (_name, samples, options) => {
@@ -103,6 +104,27 @@ describe('IDW kernel', () => {
     }
   });
 
+  it('answers queries far from a sample at an extreme coordinate', () => {
+    const samples = [{ x: -1e16, y: 0, z: 0, value: 1 }, { x: 0, y: 0, z: 0, value: 2 }];
+    const options = { searchRadius: 1 };
+    const sampler = new IDWSampler(samples, options);
+    expect(sampler.getValueAt(0, 0, 0)).toBe(2);
+    expect(sameBits(sampler.getValueAt(0.5, 0, 0), referenceValueAt(samples, options, 0.5, 0, 0))).toBe(true);
+  });
+
+  it('reads sample values once, for probes and grids alike', async () => {
+    const samples = [{ x: 5, y: 5, z: 5, value: 5 }];
+    const sampler = new IDWSampler(samples, { searchRadius: 50 });
+    samples[0].value = 25; // changed without setSamples()
+    expect(sampler.getValueAt(5, 5, 5)).toBe(5);
+    expect(sampler.getValueAt(6, 5, 5)).toBe(5);
+    const bounds = { min: [0, 0, 0], max: [10, 10, 10], size: [10, 10, 10] };
+    const grid = await buildVoxelGrid(sampler, bounds, [1, 1, 1], { sync: true });
+    expect(grid.values[0]).toBe(5);
+    sampler.setSamples(samples);
+    expect(sampler.getValueAt(5, 5, 5)).toBe(25);
+  });
+
   it('ignores samples with non-finite coordinates, as before', () => {
     const samples = [...makeSamples(50, 8), { x: NaN, y: 1, z: 1, value: 1e6 }, { x: 5, y: Infinity, z: 1, value: 1e6 }];
     const options = { power: 2, searchRadius: 500 };
@@ -124,7 +146,7 @@ describe('IDW voxel grid in a worker', () => {
   const dims = [12, 10, 6];
 
   // Runs the worker's job in-process, a message at a time.
-  function fakeWorkerFactory({ fail = false } = {}) {
+  function fakeWorkerFactory({ fail = false, failAfter = Infinity } = {}) {
     const created = [];
     const factory = async () => {
       const worker = {
@@ -134,8 +156,11 @@ describe('IDW voxel grid in a worker', () => {
           if (fail) { setTimeout(() => worker.onerror?.({ preventDefault() {} })); return; }
           const messages = [];
           runIdwGridJob(job, (message) => messages.push(message));
+          let delivered = 0;
           const deliver = () => {
             if (worker.terminated || messages.length === 0) return;
+            if (delivered === failAfter) { worker.onerror?.({ preventDefault() {} }); return; }
+            delivered++;
             worker.onmessage?.({ data: messages.shift() });
             setTimeout(deliver);
           };
@@ -169,6 +194,34 @@ describe('IDW voxel grid in a worker', () => {
       const grid = await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, { createWorker });
       expect(Array.from(grid.values)).toEqual(Array.from(reference.values));
     }
+  });
+
+  it('keeps progress moving forward when a worker fails part way', async () => {
+    const completed = [];
+    await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, {
+      createWorker: fakeWorkerFactory({ failAfter: 2 }),
+      onProgress: ({ completed: c }) => completed.push(c),
+    });
+    expect(completed).toEqual([120, 240, 360, 480, 600, 720]);
+  });
+
+  it('rejects with the error when the progress callback throws', async () => {
+    const createWorker = fakeWorkerFactory();
+    const failure = new Error('progress UI gone');
+    await expect(buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, {
+      createWorker,
+      onProgress: () => { throw failure; },
+    })).rejects.toBe(failure);
+    expect(createWorker.created[0].terminated).toBe(true);
+  });
+
+  it('finishes a sync build before returning', () => {
+    const onProgress = vi.fn();
+    const token = { cancelled: false };
+    const pending = buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, { sync: true, onProgress, cancellationToken: token });
+    token.cancelled = true; // too late: the build has already run
+    expect(onProgress).toHaveBeenCalledTimes(dims[2]);
+    return pending;
   });
 
   it('stops the worker when the build is cancelled', async () => {

@@ -76,8 +76,6 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
   const vz = nz > 0 ? sizeZ / nz : 0;
 
   const total = nx * ny * nz;
-  const values    = new Float32Array(total);
-  const nodataMask = new Uint8Array(total);
 
   // Recognise the sampler's own no-data sentinel (default NaN, but
   // callers can configure a finite sentinel like `-9999`).  Without
@@ -92,8 +90,9 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
   // fixed voxel count: each setTimeout(0) costs a few ms of idle time.
   const YIELD_AFTER_MS = 12;
   let lastYield = _now();
-  const maybeYield = async () => {
-    if (sync || _now() - lastYield < YIELD_AFTER_MS) return;
+  // Callers await this only when !sync, so a sync build never suspends.
+  const dueToYield = () => _now() - lastYield >= YIELD_AFTER_MS;
+  const yieldNow = async () => {
     await _yield();
     lastYield = _now();
   };
@@ -105,33 +104,42 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
     const samples = sampler.kernelSamples;
     const params = sampler.kernelParams;
     const grid = { min: [minX, minY, minZ], voxelSize: [vx, vy, vz], dims: [nx, ny, nz] };
-    const result = { bounds, dims: [nx, ny, nz], voxelSize: [vx, vy, vz], values, nodataMask };
+    const gridOf = (values, nodataMask) => ({ bounds, dims: [nx, ny, nz], voxelSize: [vx, vy, vz], values, nodataMask });
 
     // Off the main thread where workers are available; on the main thread,
-    // with the same values, if the worker cannot start or fails.
+    // with the same values, if the worker cannot start or fails. The worker
+    // allocates the grid; one is only allocated here if needed.
+    let reported = 0; // progress already reported, which a fallback does not repeat
     if (!sync && worker && (createWorker || typeof Worker !== 'undefined')) {
-      const built = await runIdwGridInWorker({ samples, params, grid }, { onProgress, cancellationToken, createWorker });
-      if (built?.cancelled) return result;
-      if (built) return { ...result, values: built.values, nodataMask: built.nodataMask };
+      const built = await runIdwGridInWorker({ samples, params, grid }, {
+        onProgress: onProgress && ((progress) => { reported = progress.completed; onProgress(progress); }),
+        cancellationToken,
+        createWorker,
+      });
+      if (built?.cancelled) return gridOf(new Float32Array(total), new Uint8Array(total));
+      if (built) return gridOf(built.values, built.nodataMask);
     }
 
+    const values = new Float32Array(total);
+    const nodataMask = new Uint8Array(total);
     const index = buildIdwIndex(samples.xs, samples.ys, samples.zs, samples.vs, samples.cellSize);
     const slab = nx * ny;
-    // Rows of one slab per call, so long slabs still yield.
-    const rowsPerChunk = Math.max(1, Math.floor(16384 / nx));
     for (let iz = 0; iz < nz; iz++) {
       if (cancellationToken?.cancelled) break;
-      for (let iy = 0; iy < ny; iy += rowsPerChunk) {
+      // A row at a time between checks of the time budget.
+      for (let iy = 0; iy < ny; iy++) {
         const from = iz * slab + iy * nx;
-        const to = iz * slab + Math.min(ny, iy + rowsPerChunk) * nx;
-        fillIdwGrid(index, params, grid, values, nodataMask, from, to);
-        cursor += to - from;
-        await maybeYield();
+        fillIdwGrid(index, params, grid, values, nodataMask, from, from + nx);
+        cursor += nx;
+        if (!sync && dueToYield()) await yieldNow();
       }
-      if (onProgress) onProgress({ completed: cursor, total });
+      if (onProgress && cursor > reported) onProgress({ completed: cursor, total });
     }
-    return result;
+    return gridOf(values, nodataMask);
   }
+
+  const values = new Float32Array(total);
+  const nodataMask = new Uint8Array(total);
 
   for (let iz = 0; iz < nz; iz++) {
     if (cancellationToken?.cancelled) break;
@@ -161,7 +169,7 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
         cursor++;
 
         // Yield to the event loop periodically to avoid main-thread freezes
-        if (!sync && (cursor & 1023) === 0) await maybeYield();
+        if (!sync && (cursor & 1023) === 0 && dueToYield()) await yieldNow();
       }
     }
 

@@ -74,9 +74,11 @@ export class IDWSampler {
    * @returns {number|null}
    */
   getValueAt(x, y, z) {
-    const result = idwValueAt(this._index, this.kernelParams, x, y, z, this._scratch, this._result);
-    // An exact or near-exact hit returns the sample's own value.
-    return result.hit >= 0 ? this._samples[result.hit].value : result.value;
+    const params = this._params || (this._params = this.kernelParams);
+    const result = idwValueAt(this._index, params, x, y, z, this._scratch, this._result);
+    // An exact or near-exact hit returns the sample's own value (as read by
+    // setSamples, like the values interpolated between).
+    return result.hit >= 0 ? this._values[result.hit] : result.value;
   }
 
   /**
@@ -112,11 +114,12 @@ export class IDWSampler {
   // ---------------------------------------------------------------------------
 
   /** @param {number} power */
-  setPower(power) { this._power = Math.max(0, Number(power)); }
+  setPower(power) { this._power = Math.max(0, Number(power)); this._params = null; }
 
   /** @param {number} radius */
   setSearchRadius(radius) {
     this._searchRadius = Math.max(0, Number(radius));
+    this._params = null;
   }
 
   /**
@@ -134,18 +137,22 @@ export class IDWSampler {
   /** @param {number|null} max */
   setMaxNeighbors(max) {
     this._maxNeighbors = (max != null && max > 0) ? Math.round(max) : null;
+    this._params = null;
   }
 
   /**
-   * Replace all samples and rebuild the spatial index.
+   * Replace all samples and rebuild the spatial index. Coordinates and
+   * values are read now: call this again after changing a sample.
    * @param {import('./InterpSamplePoint.js').InterpSamplePoint[]} samples
    */
   setSamples(samples) {
-    this._samples = Array.isArray(samples) ? samples.slice() : [];
-    const n = this._samples.length;
+    const list = Array.isArray(samples) ? samples : [];
+    const n = list.length;
     const xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n), vs = new Float64Array(n);
-    this._samples.forEach((pt, i) => {
+    this._values = new Array(n);
+    list.forEach((pt, i) => {
       xs[i] = pt.x; ys[i] = pt.y; zs[i] = pt.z; vs[i] = pt.value;
+      this._values[i] = pt.value;
     });
     this._index = buildIdwIndex(xs, ys, zs, vs, this._cellSize);
   }

@@ -21,6 +21,9 @@
 // Dense cell tables up to this many cells; beyond, occupied cells are looked
 // up in a Map (samples sparse over a large extent).
 const MAX_DENSE_CELLS = 1 << 22;
+// Nearest-neighbour caps up to this keep a sorted insertion list; larger
+// ones sort, as insertion would cost up to k steps per candidate.
+const MAX_INSERTION_K = 32;
 
 /**
  * Build the spatial index: sample ids grouped by hash cell (a stable
@@ -61,11 +64,11 @@ export function buildIdwIndex(xs, ys, zs, vs, cellSize) {
   }
   const index = {
     cellSize: cs, xs, ys, zs, vs,
-    minCx, minCy, minCz, ncx: 0, ncy: 0, ncz: 0,
+    minCx, minCy, minCz, maxCx, maxCy, maxCz, ncx: 0, ncy: 0, ncz: 0,
     order: new Int32Array(kept),
     cellStart: null, // dense: Int32Array(cells + 1), cell -> range in order
     cellRanges: null, // sparse: Map<key, [start, end]>
-    stringKeys: false, // sparse keys as 'ix,iy,iz' when numbers would be inexact
+    stringKeys: false, // sparse keys 'cx,cy,cz' (absolute) when numbers would be inexact
   };
   if (kept === 0) return index;
   const ncx = maxCx - minCx + 1;
@@ -73,13 +76,15 @@ export function buildIdwIndex(xs, ys, zs, vs, cellSize) {
   const ncz = maxCz - minCz + 1;
   index.ncx = ncx; index.ncy = ncy; index.ncz = ncz;
   const cells = ncx * ncy * ncz;
-  // Past 2^53 cells a numeric key is no longer exact: use strings.
+  // Past 2^53 cells a numeric key is no longer exact: use the original
+  // string keys of absolute cell coordinates.
   const stringKeys = cells > Number.MAX_SAFE_INTEGER;
   index.stringKeys = stringKeys;
   const keys = stringKeys ? new Array(kept) : new Float64Array(kept);
   for (let k = 0; k < kept; k++) {
-    const ix = cellX[k] - minCx, iy = cellY[k] - minCy, iz = cellZ[k] - minCz;
-    keys[k] = stringKeys ? `${ix},${iy},${iz}` : (ix * ncy + iy) * ncz + iz;
+    keys[k] = stringKeys
+      ? `${cellX[k]},${cellY[k]},${cellZ[k]}`
+      : ((cellX[k] - minCx) * ncy + (cellY[k] - minCy)) * ncz + (cellZ[k] - minCz);
   }
   if (cells <= MAX_DENSE_CELLS) {
     const start = new Int32Array(cells + 1);
@@ -130,29 +135,36 @@ function growScratch(scratch, needed) {
  * @returns {number} How many
  */
 function gatherCandidates(index, radius, x, y, z, scratch) {
-  const { cellSize: cs, xs, ys, zs, order, minCx, minCy, minCz, ncx, ncy, ncz, cellStart, cellRanges, stringKeys } = index;
+  const {
+    cellSize: cs, xs, ys, zs, order, minCx, minCy, minCz, maxCx, maxCy, maxCz,
+    ncy, ncz, cellStart, cellRanges, stringKeys,
+  } = index;
   const r2 = radius * radius;
   const cellRadius = Math.ceil(radius / cs);
   const cx0 = Math.floor(x / cs);
   const cy0 = Math.floor(y / cs);
   const cz0 = Math.floor(z / cs);
-  // The original window of cells, clipped to the occupied ones.
-  const ixLo = Math.max(cx0 - cellRadius - minCx, 0), ixHi = Math.min(cx0 + cellRadius - minCx, ncx - 1);
-  const iyLo = Math.max(cy0 - cellRadius - minCy, 0), iyHi = Math.min(cy0 + cellRadius - minCy, ncy - 1);
-  const izLo = Math.max(cz0 - cellRadius - minCz, 0), izHi = Math.min(cz0 + cellRadius - minCz, ncz - 1);
+  // The original window of cells, in absolute cell coordinates as the
+  // original loops counted them (relative ones can be far larger), clipped
+  // to the occupied cells.
+  const cxHi = Math.min(cx0 + cellRadius, maxCx);
+  const cyLo = Math.max(cy0 - cellRadius, minCy), cyHi = Math.min(cy0 + cellRadius, maxCy);
+  const czLo = Math.max(cz0 - cellRadius, minCz), czHi = Math.min(cz0 + cellRadius, maxCz);
   let ids = scratch.ids;
   let d2s = scratch.d2;
   let count = 0;
-  for (let ix = ixLo; ix <= ixHi; ix++) {
-    for (let iy = iyLo; iy <= iyHi; iy++) {
-      const row = (ix * ncy + iy) * ncz;
-      for (let iz = izLo; iz <= izHi; iz++) {
+  for (let cx = Math.max(cx0 - cellRadius, minCx); cx <= cxHi; cx++) {
+    for (let cy = cyLo; cy <= cyHi; cy++) {
+      // Keys as buildIdwIndex computed them.
+      const row = ((cx - minCx) * ncy + (cy - minCy)) * ncz;
+      for (let cz = czLo; cz <= czHi; cz++) {
+        const key = row + (cz - minCz);
         let start, end;
         if (cellStart) {
-          start = cellStart[row + iz]; end = cellStart[row + iz + 1];
+          start = cellStart[key]; end = cellStart[key + 1];
           if (start === end) continue;
         } else {
-          const range = cellRanges.get(stringKeys ? `${ix},${iy},${iz}` : row + iz);
+          const range = cellRanges.get(stringKeys ? `${cx},${cy},${cz}` : key);
           if (!range) continue;
           start = range[0]; end = range[1];
         }
@@ -199,7 +211,18 @@ export function idwValueAt(index, params, x, y, z, scratch, out) {
 
   let ids = scratch.ids;
   const k = params.maxNeighbors;
-  if (k !== null && count > k) {
+  if (k !== null && count > k && k > MAX_INSERTION_K) {
+    // Many neighbours kept: a stable sort by distance, as the original did.
+    const d2s = scratch.d2;
+    const byDistance = Array.from({ length: count }, (_, c) => c)
+      .sort((a, b) => d2s[a] - d2s[b] || a - b);
+    if (scratch.topIds.length < k) {
+      scratch.topIds = new Int32Array(k);
+      scratch.topD2 = new Float64Array(k);
+    }
+    for (let c = 0; c < k; c++) scratch.topIds[c] = ids[byDistance[c]];
+    ids = scratch.topIds; count = k;
+  } else if (k !== null && count > k) {
     // The k nearest, as a stable sort by distance would order them: a tie
     // goes after the candidates already kept.
     if (scratch.topIds.length < k) {
