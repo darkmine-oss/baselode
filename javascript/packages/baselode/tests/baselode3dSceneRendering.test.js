@@ -211,7 +211,12 @@ function makeOrbitScene(position, target) {
 // The change listener init() registers first on the controls.
 function addInitChangeListener(scene) {
   scene.controls.addEventListener('change', () => {
-    if (scene._updatingControls) scene._targetAtChange = scene.controls.target.clone();
+    if (!scene._updatingControls) return;
+    scene._poseAtChange.set([
+      ...scene.camera.position.toArray(), ...scene.camera.quaternion.toArray(),
+      ...scene.controls.target.toArray(),
+    ]);
+    scene._changedDuringUpdate = true;
   });
 }
 
@@ -384,6 +389,39 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(forward.dot(toTarget)).toBeGreaterThan(1 - 1e-9);
   });
 
+  it('re-applies the controls when a change listener moves the camera', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
+    addInitChangeListener(scene);
+    idleDraws(scene, 0, 500);
+    const moveCamera = () => {
+      scene.controls.removeEventListener('change', moveCamera);
+      scene.camera.position.x += 10;
+    };
+    scene.controls.addEventListener('change', moveCamera);
+    scene.controls.maxDistance = 25;
+    scene.requestRender();
+    idleDraws(scene, 500, 1_000);
+    expect(scene.controls.getDistance()).toBeLessThanOrEqual(25 + 1e-9);
+    const forward = new THREE.Vector3();
+    scene.camera.getWorldDirection(forward);
+    const toTarget = scene.controls.target.clone().sub(scene.camera.position).normalize();
+    expect(forward.dot(toTarget)).toBeGreaterThan(1 - 1e-9);
+  });
+
+  it('applies motion held by damping when damping is turned off', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
+    scene.controls.enableDamping = true;
+    idleDraws(scene, 0, 100);
+    scene.controls.rotateLeft(0.5);
+    scene._tick(100, 0.016);
+    scene.controls.enableDamping = false;
+    scene._tick(116, 0.016);
+    const settled = scene.camera.position.clone();
+    scene.setBackground?.('#000000');
+    idleDraws(scene, 132, 1_000);
+    expect(scene.camera.position.distanceTo(settled)).toBeLessThan(1e-9); // no held motion jumps in
+  });
+
   it('keeps the camera world matrix at the drawn pose', () => {
     const scene = makeOrbitScene(new THREE.Vector3(0, -1e-3, 5_000), new THREE.Vector3(412_345, 7_012_345, 0));
     idleDraws(scene, 0, 500);
@@ -461,6 +499,17 @@ describe('raster overlay textures', () => {
     scene._tick(0, 0.016);
     expect(scene._tick(16, 0.016)).toBe(false);
     image.complete = true;
+    expect(scene._tick(32, 0.016)).toBe(true);
+  });
+
+  it('draws when an image is assigned to a texture already marked for upload', async () => {
+    const { scene, add } = await overlayScene();
+    const texture = new THREE.Texture();
+    texture.needsUpdate = true;
+    add('r', texture);
+    scene._tick(0, 0.016);
+    expect(scene._tick(16, 0.016)).toBe(false);
+    texture.image = { complete: true, width: 1, height: 1 };
     expect(scene._tick(32, 0.016)).toBe(true);
   });
 

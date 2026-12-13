@@ -189,6 +189,10 @@ class Baselode3DScene {
     // Camera pose and orbit target after the last OrbitControls update, and
     // whether a requested frame should re-apply the controls.
     this._orbitPose = new Float64Array(10);
+    // Pose as the controls' update aimed it, before other change listeners.
+    this._poseAtChange = new Float64Array(10);
+    this._changedDuringUpdate = false;
+    this._dampingWasOn = false;
     this._controlsDirty = true;
     // Raster overlay texture versions at the last frame: a texture still
     // loading when added is drawn when it arrives.
@@ -301,7 +305,10 @@ class Baselode3DScene {
     // Registered first, so it records the target before other change
     // listeners run (see _updateOrbitControls).
     this.controls.addEventListener('change', () => {
-      if (this._updatingControls) this._targetAtChange = this.controls.target.clone();
+      if (this._updatingControls) {
+        writePose(this._poseAtChange, this.camera, this.controls.target);
+        this._changedDuringUpdate = true;
+      }
     });
     this.controls.addEventListener('start', () => {
       cancelCameraTween(this);
@@ -433,10 +440,14 @@ class Baselode3DScene {
     const dirty = this._controlsDirty;
     // Consumed first: a listener of the update may request another one.
     this._controlsDirty = false;
-    if (dirty || this.options.renderMode === 'continuous'
+    // One more update after damping is turned off applies any motion it
+    // still held, rather than on some later frame.
+    const dampingWasOn = this._dampingWasOn;
+    this._dampingWasOn = controls.enableDamping;
+    if (dirty || dampingWasOn || this.options.renderMode === 'continuous'
       || controls.autoRotate || controls.enableDamping || poseChanged(pose, this.camera, controls.target)) {
       this._updatingControls = true;
-      this._targetAtChange = null;
+      this._changedDuringUpdate = false;
       try {
         controls.update();
       } finally {
@@ -444,8 +455,10 @@ class Baselode3DScene {
       }
       // A change listener moved the target after the camera was aimed:
       // update once more on the next frame so they agree.
-      if (this._targetAtChange && !this._targetAtChange.equals(controls.target)) this._controlsDirty = true;
-      this._targetAtChange = null;
+      if (this._changedDuringUpdate && poseChanged(this._poseAtChange, this.camera, controls.target)) {
+        this._controlsDirty = true;
+      }
+      this._changedDuringUpdate = false;
     }
     writePose(pose, this.camera, controls.target);
   }
@@ -1258,12 +1271,13 @@ function changed(previous, current) {
 }
 
 /**
- * Whether a texture's image can be uploaded: three.js skips an image
- * element that is still loading, and uploads it once complete.
+ * Whether a texture's image can be uploaded: three.js skips a texture with
+ * no image or with an image element still loading, and uploads it once the
+ * image is there.
  */
 function imageReady(texture) {
   const image = texture?.image;
-  return !image || image.complete !== false;
+  return image != null && image.complete !== false;
 }
 
 /** Whether the camera pose or orbit target differs from `pose`. */
