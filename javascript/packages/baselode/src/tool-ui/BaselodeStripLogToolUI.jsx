@@ -324,7 +324,12 @@ function StripLogTrack({
     const handleRelayout = (update) => {
       const nextRange = extractDepthRange(update);
       const handleDepthRangeChange = onDepthRangeChangeRef.current;
-      if (!nextRange) return;
+      if (!nextRange) {
+        // Autoscale (double-click): re-check the axis against the range the
+        // track is given.
+        if (update?.['yaxis.autorange'] === true) setZoomEpoch((epoch) => epoch + 1);
+        return;
+      }
       // Events from this track's own relayouts (the shared zoom reaching it,
       // possibly arriving late) are not new changes.
       const pending = programmaticRangesRef.current;
@@ -346,7 +351,6 @@ function StripLogTrack({
     target.removeAllListeners?.('plotly_click');
     target.removeAllListeners?.('plotly_relayout');
     const plotEpoch = plotLifecycleRef.current.begin();
-    programmaticRangesRef.current = [];
 
     try {
       plotLifecycleRef.current.track(Plotly.react(

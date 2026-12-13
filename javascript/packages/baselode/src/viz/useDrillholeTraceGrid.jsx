@@ -23,9 +23,7 @@ import { buildIntervalPoints, holeHasData } from './drillholeViz.js';
  */
 export function mergeHoleSets(primary, extra) {
   if (!extra?.length) return primary;
-  // Holes that gain no rows keep their identity, so per-track memoisation
-  // downstream can tell they did not change.
-  const byId = new Map(primary.map((h) => [h.id || h.holeId, h]));
+  const byId = new Map(primary.map((h) => [h.id || h.holeId, { ...h }]));
   for (const eh of extra) {
     const id = eh.id || eh.holeId;
     if (!id) continue;
@@ -35,9 +33,12 @@ export function mergeHoleSets(primary, extra) {
       // caller's array identity changes (e.g. another async source lands),
       // re-presenting rows already merged — concatenating those again would
       // double every marker on point-based tracks.
-      const seenPoints = new Set(existing.points || []);
-      const added = (eh.points || []).filter((point) => !seenPoints.has(point));
-      if (added.length) byId.set(id, { ...existing, points: [...(existing.points || []), ...added] });
+      const mergedPoints = [...(existing.points || [])];
+      const seenPoints = new Set(mergedPoints);
+      for (const point of eh.points || []) {
+        if (!seenPoints.has(point)) mergedPoints.push(point);
+      }
+      byId.set(id, { ...existing, points: mergedPoints });
     } else {
       byId.set(id, eh);
     }
@@ -282,7 +283,8 @@ export default function useDrillholeTraceGrid({
 
   // Per-track cache: a track whose inputs are unchanged keeps its graph
   // object (and its points arrays), so its TracePlot does not redraw when
-  // another track changes or another hole finishes loading.
+  // only another track's settings change. Holes are copied whenever the hole
+  // set changes (mergeHoleSets), so edited data is always rebuilt.
   const graphCacheRef = useRef([]);
   const traceGraphs = useMemo(() => {
     const allProps = [...numericProps, ...categoricalProps, ...commentProps];
@@ -329,8 +331,10 @@ export default function useDrillholeTraceGrid({
         : cfg.chartType || (isComment ? 'comment' : (isCategorical ? 'categorical' : 'markers+line'));
       const holeId = cfg.holeId || hole?.id || hole?.holeId || '';
 
+      // A copy, so a rebuilt structural graph always redraws (rows can be
+      // appended to the hole's array in place).
       const points = isTadpole
-        ? (hole?.points || [])
+        ? [...(hole?.points || [])]
         : isComment
           ? buildCommentPoints(hole, property)
           : buildIntervalPoints(hole, property, isCategorical);

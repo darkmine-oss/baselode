@@ -135,6 +135,29 @@ describe('strip-log Tool UI depth sync edge cases', () => {
     renderer.unmount();
   });
 
+  it('restores the given range after a double-click autoscale', async () => {
+    const onDepthRangeChange = vi.fn();
+    const renderer = await mount(<BaselodeStripLogToolUI hole={hole} tracks={tracks} depthRange={[1, 5]} onDepthRangeChange={onDepthRangeChange} />);
+    const [track] = Plotly.react.mock.calls.map(([target]) => target);
+    track.layout.yaxis = { ...track.layout.yaxis, autorange: true, range: [6.25, -0.25] };
+    await act(async () => { relayoutHandler(track)({ 'yaxis.autorange': true }); });
+    expect(Plotly.relayout).toHaveBeenCalledWith(track, { 'yaxis.autorange': false, 'yaxis.range': [5, 1] });
+    expect(onDepthRangeChange).not.toHaveBeenCalled();
+    renderer.unmount();
+  });
+
+  it('remembers its pending relayouts across a redraw', async () => {
+    const onDepthRangeChange = vi.fn();
+    const ui = (range, height) => <BaselodeStripLogToolUI hole={hole} tracks={tracks} depthRange={range} height={height} onDepthRangeChange={onDepthRangeChange} />;
+    const renderer = await mount(ui([1, 5], 400));
+    const [first] = Plotly.react.mock.calls.map(([target]) => target);
+    await act(async () => { renderer.update(ui([2, 4], 400)); });
+    await act(async () => { renderer.update(ui([2, 3], 420)); });
+    await act(async () => { relayoutHandler(first)({ 'yaxis.range': [4, 2] }); });
+    expect(onDepthRangeChange).not.toHaveBeenCalled();
+    renderer.unmount();
+  });
+
   it('does not relayout a track that has no data', async () => {
     vi.stubGlobal('document', { createTextNode: (text) => ({ text }) });
     const empty = { id: 'DH2', points: [] };
@@ -211,6 +234,25 @@ describe('trace grid per-track memoisation', () => {
     expect(grid.traceGraphs[1].config.property).toBe('lith');
     expect(grid.traceGraphs[0]).toBe(before[0]);
     expect(grid.traceGraphs[1]).not.toBe(before[1]);
+  });
+
+  it('rebuilds a track whose values were edited in place', async () => {
+    const holeA = { id: 'A', points: [{ from: 0, to: 1, au: 5 }] };
+    let grid;
+    let setExtra;
+    function Harness() {
+      const [extra, set] = useState([holeA]);
+      setExtra = set;
+      grid = useDrillholeTraceGrid({ extraHoles: extra, plotCount: 1 });
+      return null;
+    }
+    await act(async () => { create(<Harness />); });
+    const value = (g) => JSON.stringify(g.points);
+    const before = value(grid.traceGraphs[0]);
+    holeA.points[0].au = 15;
+    await act(async () => { setExtra([holeA]); });
+    expect(value(grid.traceGraphs[0])).not.toBe(before);
+    expect(value(grid.traceGraphs[0])).toContain('15');
   });
 
   it('rebuilds a track whose hole gained rows in place', async () => {
