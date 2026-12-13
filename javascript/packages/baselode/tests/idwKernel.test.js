@@ -422,6 +422,49 @@ describe('IDW voxel grid in a worker', () => {
     expect(silent.terminated).toBe(true);
   });
 
+  it('stops waiting for a worker that never loads, on timeout or cancellation', async () => {
+    const { runIdwGridInWorker } = await import('../src/interpolation/idwWorkerClient.js');
+    const sampler = new IDWSampler(samples, options);
+    const job = { samples: sampler.kernelSamples, params: sampler.kernelParams, grid: { min: [0, 0, 0], voxelSize: [1, 1, 1], dims: [1, 1, 1] } };
+    let late;
+    const loading = () => new Promise((resolve) => { late = resolve; });
+    expect(await runIdwGridInWorker(job, { createWorker: loading, startTimeoutMs: 20 })).toBeNull();
+    const token = { cancelled: false };
+    const pending = runIdwGridInWorker(job, { createWorker: loading, cancellationToken: token });
+    token.cancelled = true;
+    expect(await pending).toEqual({ cancelled: true });
+    // A worker arriving afterwards is stopped, never sent the job.
+    const worker = { terminated: false, terminate() { this.terminated = true; }, postMessage: vi.fn() };
+    late(worker);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(worker.terminated).toBe(true);
+    expect(worker.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('posts only the final progress message when no callback is given', () => {
+    const sampler = new IDWSampler(samples, options);
+    const job = { samples: sampler.kernelSamples, params: sampler.kernelParams, grid: { min: [0, 0, 0], voxelSize: [1, 1, 1], dims: [2, 2, 5] } };
+    const quiet = [];
+    runIdwGridJob(job, (m) => quiet.push(m.type));
+    expect(quiet).toEqual(['started', 'progress', 'done']);
+    const verbose = [];
+    runIdwGridJob({ ...job, progress: true }, (m) => verbose.push(m.type));
+    expect(verbose.filter((t) => t === 'progress')).toHaveLength(5);
+  });
+
+  it('skips the holes of a sparse sample array', () => {
+    const sparse = new Array(3);
+    sparse[1] = { x: 1, y: 1, z: 1, value: 10 };
+    const sampler = new IDWSampler(sparse, { searchRadius: 50 });
+    expect(sampler.getValueAt(5, 5, 5)).toBe(10);
+  });
+
+  it('can be queried when frozen', () => {
+    const sampler = Object.freeze(new IDWSampler(samples, options));
+    expect(Number.isFinite(sampler.getValueAt(50, 50, 20)) || Number.isNaN(sampler.getValueAt(50, 50, 20))).toBe(true);
+    expect(() => sampler.getValueAt(10, 10, 10)).not.toThrow();
+  });
+
   it('does not call a subclass setSamples from the constructor', () => {
     class TrackingSampler extends IDWSampler {
       #count = 0;

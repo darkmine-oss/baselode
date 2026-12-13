@@ -31,7 +31,9 @@ export function runIdwGridJob(job, post) {
   const scratch = createIdwScratch();
   for (let iz = 0; iz < nz; iz++) {
     fillIdwGrid(index, params, grid, values, nodataMask, iz * slab, (iz + 1) * slab, scratch);
-    post({ type: 'progress', completed: (iz + 1) * slab, total });
+    // Every slab only if asked for; the last always (the caller stops
+    // polling for cancellation once everything is computed).
+    if (job.progress || iz === nz - 1) post({ type: 'progress', completed: (iz + 1) * slab, total });
   }
   post({ type: 'done', values, nodataMask }, [values.buffer, nodataMask.buffer]);
 }

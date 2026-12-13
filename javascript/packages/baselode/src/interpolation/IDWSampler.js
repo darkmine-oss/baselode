@@ -57,6 +57,8 @@ export class IDWSampler {
     this._cellSize = cellSize ?? this._searchRadius;
     this._scratch = createIdwScratch();
     this._result = { value: NaN, hit: -1 };
+    // Set here, not on first query, so a frozen sampler can still be queried.
+    this._params = this.kernelParams;
     // Not this.setSamples(): a subclass override would run before its own
     // fields exist, as the original constructor never called it.
     indexSamples(this, samples);
@@ -76,8 +78,7 @@ export class IDWSampler {
    * @returns {number|null}
    */
   getValueAt(x, y, z) {
-    const params = this._params || (this._params = this.kernelParams);
-    const result = idwValueAt(this._index, params, x, y, z, this._scratch, this._result);
+    const result = idwValueAt(this._index, this._params, x, y, z, this._scratch, this._result);
     // An exact or near-exact hit returns the sample's own value (as read by
     // setSamples, like the values interpolated between).
     return result.hit >= 0 ? this._values[result.hit] : result.value;
@@ -124,12 +125,12 @@ export class IDWSampler {
   // ---------------------------------------------------------------------------
 
   /** @param {number} power */
-  setPower(power) { this._power = Math.max(0, Number(power)); this._params = null; }
+  setPower(power) { this._power = Math.max(0, Number(power)); this._params = this.kernelParams; }
 
   /** @param {number} radius */
   setSearchRadius(radius) {
     this._searchRadius = Math.max(0, Number(radius));
-    this._params = null;
+    this._params = this.kernelParams;
   }
 
   /**
@@ -147,7 +148,7 @@ export class IDWSampler {
   /** @param {number|null} max */
   setMaxNeighbors(max) {
     this._maxNeighbors = (max != null && max > 0) ? Math.round(max) : null;
-    this._params = null;
+    this._params = this.kernelParams;
   }
 
   /**
@@ -166,7 +167,9 @@ export class IDWSampler {
  * @param {object[]} samples
  */
 function indexSamples(sampler, samples) {
-  const list = Array.isArray(samples) ? samples : [];
+  // filter() drops the holes of a sparse array, which would otherwise be
+  // zero-filled samples at the origin.
+  const list = Array.isArray(samples) ? samples.filter(() => true) : [];
   const n = list.length;
   const xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n);
   const vs = new Float64Array(n), hitVs = new Float64Array(n);
