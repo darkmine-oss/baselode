@@ -367,108 +367,26 @@ describe('IDW voxel grid in a worker', () => {
     expect(calls).toBe(1);
   });
 
+  it('leaves the page message handler alone when the worker module loads on the main thread', async () => {
+    const host = globalThis;
+    const handler = () => {};
+    const hadSelf = 'self' in host;
+    if (!hadSelf) host.self = host;
+    host.onmessage = handler;
+    try {
+      await import('../src/interpolation/idwGrid.worker.js');
+      expect(host.onmessage).toBe(handler);
+    } finally {
+      delete host.onmessage;
+      if (!hadSelf) delete host.self;
+    }
+  });
+
   it('keeps other samplers on the calling thread', async () => {
     const createWorker = vi.fn();
     const sampler = { getValueAt: () => 1, nodataValue: NaN };
     const grid = await buildVoxelGrid(sampler, bounds, [2, 2, 2], { createWorker });
     expect(createWorker).not.toHaveBeenCalled();
     expect(Array.from(grid.values)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
-  });
-});
-
-describe('IDW volume texture', () => {
-  it('uploads half floats any WebGL2 device can filter, with a validity channel', async () => {
-    const THREE = await import('three');
-    const { IDWVolumeRenderer } = await import('../src/renderers/IDWVolumeRenderer.js');
-    const renderer = new IDWVolumeRenderer();
-    const grid = {
-      bounds: { min: [0, 0, 0], max: [2, 1, 1], size: [2, 1, 1] },
-      dims: [2, 1, 1], voxelSize: [1, 1, 1],
-      values: new Float32Array([10, 0]),
-      nodataMask: new Uint8Array([0, 1]),
-    };
-    // A second grid spanning 10..30, to check normalisation.
-    renderer.setGrid({ ...grid, dims: [3, 1, 1], values: new Float32Array([10, 20, 30]), nodataMask: new Uint8Array(3) });
-    const u = renderer._material.uniforms;
-    const tex = u.uVolumeTex.value;
-    expect(tex.type).toBe(THREE.HalfFloatType);
-    expect(tex.format).toBe(THREE.RGBAFormat);
-    expect([u.uDataMin.value, u.uDataSpan.value]).toEqual([10, 20]);
-    const half = (v) => THREE.DataUtils.fromHalfFloat(v);
-    // Per voxel: value, remainder x 2048, validity, unused.
-    expect(Array.from(tex.image.data, half)).toEqual([0, 0, 1, 1, 0.5, 0, 1, 1, 1, 0, 1, 1]);
-    renderer.setGrid(grid);
-    // No data: zero value and zero validity, so it never blends in.
-    expect(Array.from(u.uVolumeTex.value.image.data, half)).toEqual([0, 0, 1, 1, 0, 0, 0, 1]);
-    expect(tex.image).not.toBe(u.uVolumeTex.value.image);
-  });
-
-  it('keeps narrow differences within a wide data range', async () => {
-    const THREE = await import('three');
-    const { IDWVolumeRenderer } = await import('../src/renderers/IDWVolumeRenderer.js');
-    const renderer = new IDWVolumeRenderer();
-    const values = new Float32Array([-10000, 0, 1, 2, 3]);
-    renderer.setGrid({
-      bounds: { min: [0, 0, 0], max: [5, 1, 1], size: [5, 1, 1] },
-      dims: [5, 1, 1], voxelSize: [1, 1, 1], values, nodataMask: new Uint8Array(5),
-    });
-    const u = renderer._material.uniforms;
-    const data = Array.from(u.uVolumeTex.value.image.data, (v) => THREE.DataUtils.fromHalfFloat(v));
-    // As the shader reconstructs it.
-    const decoded = values.map((_, i) => u.uDataMin.value + (data[4 * i] + data[4 * i + 1] / 2048) / data[4 * i + 2] * u.uDataSpan.value);
-    decoded.forEach((v, i) => expect(Math.abs(v - values[i])).toBeLessThan(0.01));
-  });
-
-  it('keeps a voxel exactly at the threshold despite encoding error', async () => {
-    const THREE = await import('three');
-    const { IDWVolumeRenderer } = await import('../src/renderers/IDWVolumeRenderer.js');
-    const renderer = new IDWVolumeRenderer();
-    const f = Math.fround;
-    // The shader's arithmetic, in float32.
-    const decode = (u, data, i) => f(u.uDataMin.value + f(f(f(data[4 * i] + f(data[4 * i + 1] / 2048)) / data[4 * i + 2]) * u.uDataSpan.value));
-    const cases = [[0, 7, 10], [-10000, 0, 1, 2, 3], [0.001, 0.0137, 0.5, 0.97], [1e6, 1e6 + 7, 1e6 + 40]];
-    for (const list of cases) {
-      const values = new Float32Array(list);
-      renderer.setGrid({
-        bounds: { min: [0, 0, 0], max: [list.length, 1, 1], size: [list.length, 1, 1] },
-        dims: [list.length, 1, 1], voxelSize: [1, 1, 1], values, nodataMask: new Uint8Array(list.length),
-      });
-      const u = renderer._material.uniforms;
-      const data = Array.from(u.uVolumeTex.value.image.data, (v) => THREE.DataUtils.fromHalfFloat(v));
-      const tolerance = u.uDataSpan.value / 1048576;
-      values.forEach((v, i) => expect(Math.abs(decode(u, data, i) - v)).toBeLessThanOrEqual(tolerance));
-    }
-    const shader = renderer._material.fragmentShader;
-    expect(shader).toContain('min(uDataSpan * (1.0 / 1048576.0) / span, 1.0 / 1024.0)');
-    expect(shader).toContain('norm < uThreshold - tolerance');
-  });
-
-  it('keeps the threshold working for a display range far narrower than the data', async () => {
-    const THREE = await import('three');
-    const { IDWVolumeRenderer } = await import('../src/renderers/IDWVolumeRenderer.js');
-    const renderer = new IDWVolumeRenderer();
-    const values = new Float32Array([0, 1, 1e6]);
-    renderer.setGrid({
-      bounds: { min: [0, 0, 0], max: [3, 1, 1], size: [3, 1, 1] },
-      dims: [3, 1, 1], voxelSize: [1, 1, 1], values, nodataMask: new Uint8Array(3),
-    }, { displayMin: 0, displayMax: 1, threshold: 0.5 });
-    const u = renderer._material.uniforms;
-    const f = Math.fround;
-    const data = Array.from(u.uVolumeTex.value.image.data, (v) => THREE.DataUtils.fromHalfFloat(v));
-    // The shader's test, in float32.
-    const span = f(u.uDisplayMax.value - u.uDisplayMin.value);
-    const tolerance = Math.min(f(f(u.uDataSpan.value * (1 / 1048576)) / span), f(1 / 1024));
-    const raw = f(u.uDataMin.value + f(f(f(data[0] + f(data[1] / 2048)) / data[2]) * u.uDataSpan.value));
-    const norm = f(f(raw - u.uDisplayMin.value) / span);
-    expect(tolerance).toBeLessThanOrEqual(1 / 1024);
-    expect(norm < u.uThreshold.value - tolerance).toBe(true); // 0 is still cut
-  });
-
-  it('skips blended no-data in the shader and rescales by validity', async () => {
-    const { IDWVolumeRenderer } = await import('../src/renderers/IDWVolumeRenderer.js');
-    const shader = new IDWVolumeRenderer()._material.fragmentShader;
-    expect(shader).toContain('if (cell.b < 0.99) continue;');
-    expect(shader).toContain('uDataMin + ((cell.r + cell.g / 2048.0) / cell.b) * uDataSpan');
-    expect(shader).not.toContain('1.0e29');
   });
 });

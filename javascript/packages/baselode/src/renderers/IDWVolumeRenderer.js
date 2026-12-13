@@ -38,13 +38,7 @@ uniform mat4 uWorldToClip;
 in vec3 vLocalPos;
 out vec4 outColor;
 
-// The value normalised to [uDataMin, uDataMin + uDataSpan] is R + G / 2048
-// (a half float and its remainder, for float32-like precision); B is
-// validity (1 = data, 0 = no data). R and G are stored times validity, so
-// filtering averages valid neighbours only.
 uniform sampler3D uVolumeTex;
-uniform float     uDataMin;
-uniform float     uDataSpan;
 uniform vec3      uVolumeDims;
 uniform vec3      uWorldMin;
 uniform vec3      uWorldSize;
@@ -120,20 +114,13 @@ void main() {
       uvw = (floor(pos * uVolumeDims) + 0.5) / uVolumeDims;
     }
 
-    vec3 cell = texture(uVolumeTex, uvw).rgb;
-    // Only where every voxel blended here has data, as before.
-    if (cell.b < 0.99) continue;
-    float raw = uDataMin + ((cell.r + cell.g / 2048.0) / cell.b) * uDataSpan;
+    float raw = texture(uVolumeTex, uvw).r;
+    if (raw < -1.0e29) continue;
 
     float span  = uDisplayMax - uDisplayMin;
     float norm  = span > 0.0 ? (raw - uDisplayMin) / span : 0.5;
 
-    // Within the encoding's error (under 2^-22 of the data span) of the
-    // threshold counts as at it, so a voxel exactly at it is kept; at most
-    // 1/1024 of the display range (under one colour step), so a display
-    // range far narrower than the data keeps a working threshold.
-    float tolerance = span > 0.0 ? min(uDataSpan * (1.0 / 1048576.0) / span, 1.0 / 1024.0) : 0.0;
-    if (uThreshold >= 0.0 && norm < uThreshold - tolerance) continue;
+    if (uThreshold >= 0.0 && norm < uThreshold) continue;
 
     if (!haveFirstHit) {
       firstHitPos = pos;
@@ -163,6 +150,9 @@ void main() {
   outColor = accum;
 }
 `;
+
+/** Sentinel value written to the texture for no-data voxels. */
+const NODATA_SENTINEL = -1e30;
 
 /**
  * Three.js volume renderer for an IDW scalar field.
@@ -351,8 +341,6 @@ export class IDWVolumeRenderer {
       depthWrite: true,
       uniforms: {
         uVolumeTex:  { value: null },
-        uDataMin:    { value: 0 },
-        uDataSpan:   { value: 0 },
         uVolumeDims: { value: new THREE.Vector3(1, 1, 1) },
         uWorldMin:   { value: new THREE.Vector3(0, 0, 0) },
         uWorldSize:  { value: new THREE.Vector3(1, 1, 1) },
@@ -407,38 +395,11 @@ export class IDWVolumeRenderer {
     const [nx, ny, nz] = dims;
     const total = nx * ny * nz;
 
-    // Half floats, which WebGL2 always filters linearly (32-bit float
-    // textures need OES_texture_float_linear, missing on many devices).
-    // A value normalised to the data range is stored as a half float plus
-    // its remainder times 2048 (filtering is linear, so the parts still sum
-    // to the filtered value): about 2^-22 of the range, like float32 in
-    // the range rather than half precision's 2^-11. RGBA, as three.js has no
-    // RGB format.
-    let dataMin = Infinity;
-    let dataMax = -Infinity;
+    // Build a Float32Array for the texture data.
+    // Three.js Data3DTexture with RedFormat + FloatType uses one float per voxel.
+    const data = new Float32Array(total);
     for (let i = 0; i < total; i++) {
-      if (nodataMask[i]) continue;
-      if (values[i] < dataMin) dataMin = values[i];
-      if (values[i] > dataMax) dataMax = values[i];
-    }
-    if (!(dataMin <= dataMax)) { dataMin = 0; dataMax = 0; }
-    const span = dataMax - dataMin;
-    const { toHalfFloat: toHalf, fromHalfFloat: fromHalf } = THREE.DataUtils;
-    const one = toHalf(1);
-    const zero = toHalf(0);
-    const data = new Uint16Array(total * 4);
-    for (let i = 0; i < total; i++) {
-      const at = 4 * i;
-      data[at + 3] = one;
-      if (nodataMask[i]) {
-        data[at] = zero; data[at + 1] = zero; data[at + 2] = zero;
-        continue;
-      }
-      const v = span > 0 ? (values[i] - dataMin) / span : 0;
-      const hi = toHalf(v);
-      data[at] = hi;
-      data[at + 1] = toHalf((v - fromHalf(hi)) * 2048);
-      data[at + 2] = one;
+      data[i] = nodataMask[i] ? NODATA_SENTINEL : values[i];
     }
 
     // Dispose old texture before creating a new one.
@@ -448,8 +409,8 @@ export class IDWVolumeRenderer {
     }
 
     const tex = new THREE.Data3DTexture(data, nx, ny, nz);
-    tex.format    = THREE.RGBAFormat;
-    tex.type      = THREE.HalfFloatType;
+    tex.format    = THREE.RedFormat;
+    tex.type      = THREE.FloatType;
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.unpackAlignment = 1;
@@ -458,8 +419,6 @@ export class IDWVolumeRenderer {
     this._texture = tex;
     if (this._material) {
       this._material.uniforms.uVolumeTex.value = tex;
-      this._material.uniforms.uDataMin.value = dataMin;
-      this._material.uniforms.uDataSpan.value = span;
       this._material.uniforms.uVolumeDims.value.set(nx, ny, nz);
     }
   }
