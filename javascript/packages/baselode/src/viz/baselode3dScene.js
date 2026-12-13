@@ -104,14 +104,18 @@ const HOVER_THROTTLE_MS = 40;
 const DEFAULT_IDLE_RENDER_INTERVAL_MS = 0;
 // How long the orbit pivot marker stays lit after an interaction ends.
 const PIVOT_LINGER_MS = 450;
-// An OrbitControls step that moves the view by less than this many pixels is
-// not applied: the camera keeps its exact pose. This ends a damped coast
-// once it is invisible (stopping short rather than jumping) and absorbs the
-// controls' round-off when re-deriving a settled pose.
-const ORBIT_SETTLE_PX = 0.02;
-// Coordinate round-off (in units of the largest coordinate's precision)
-// that does not count as movement.
+// OrbitControls re-derives the camera pose on every update. A change within
+// this many units of floating-point precision (of the largest coordinate or
+// the orbit distance) is round-off and is undone, so a settled camera keeps
+// its exact pose and never redraws.
 const ORBIT_ROUNDOFF_ULPS = 8;
+// A damped coast ends once its step has decayed to this fraction of the step
+// that started it (about 1.2 s at 60 Hz with the default damping, whatever
+// the speed); the rest of the coast, about 0.1% of the motion, is dropped.
+const ORBIT_COAST_CUTOFF = 1e-3;
+// A step this much larger than the last is new input (key, programmatic or
+// automatic rotation) rather than part of a decaying coast.
+const ORBIT_NEW_INPUT_RATIO = 1.5;
 
 /**
  * Baselode 3D Scene Manager
@@ -194,9 +198,10 @@ class Baselode3DScene {
     this._interacting = false;
     this._lastInteractionMs = 0;
     this._orbitPose = new Float64Array(10);
-    // Bounding box of the scene contents (orthographic settle check), reset
-    // whenever a frame is requested.
-    this._contentBox = null;
+    // Relative size of the last OrbitControls step, and of the step that
+    // started the current motion.
+    this._orbitLastStep = 0;
+    this._orbitPeakStep = 0;
     this._pointerInside = false;
     this._pmrem = null;
     this._environment = null;
@@ -216,7 +221,6 @@ class Baselode3DScene {
    */
   requestRender() {
     this._needsRender = true;
-    this._contentBox = null;
   }
 
   init(container) {
@@ -412,9 +416,8 @@ class Baselode3DScene {
   }
 
   /**
-   * Update OrbitControls, keeping the camera's exact pose when the step is
-   * too small to see: a settled view never changes, and a damped coast ends
-   * once it is invisible.
+   * Update OrbitControls, undoing round-off and the invisible end of a
+   * damped coast so the camera keeps its exact pose once settled.
    * @private
    */
   _updateOrbitControls() {
@@ -424,54 +427,54 @@ class Baselode3DScene {
     writePose(pose, camera, controls.target);
     const zoom = camera.zoom;
     controls.update();
-    if (this._interacting || camera.zoom !== zoom || this._orbitStepVisible(pose)) return;
-    camera.position.set(pose[0], pose[1], pose[2]);
-    camera.quaternion.set(pose[3], pose[4], pose[5], pose[6]);
-    controls.target.set(pose[7], pose[8], pose[9]);
+    if (camera.zoom !== zoom) return;
+    const step = this._orbitStep(pose);
+    const last = this._orbitLastStep;
+    this._orbitLastStep = step;
+    if (step === 0) {
+      this._restoreOrbitPose(pose);
+      return;
+    }
+    if (this._interacting || step > last * ORBIT_NEW_INPUT_RATIO) this._orbitPeakStep = step;
+    if (this._interacting || step >= this._orbitPeakStep * ORBIT_COAST_CUTOFF) return;
+    this._restoreOrbitPose(pose);
   }
 
-  /** Whether the view moved by at least ORBIT_SETTLE_PX since `pose`. @private */
-  _orbitStepVisible(pose) {
+  /**
+   * Size of the camera's move since `pose`, relative to the orbit distance;
+   * 0 when it is only floating-point round-off.
+   * @private
+   */
+  _orbitStep(pose) {
     const camera = this.camera;
-    const target = this.controls.target;
-    const height = this.container?.clientHeight || 1;
-    const pixel = unitsPerPixel(this, height);
-    if (!(pixel > 0)) return false;
-    const limit = ORBIT_SETTLE_PX * pixel;
     const p = camera.position;
     const q = camera.quaternion;
-    let scale = 1;
+    const t = this.controls.target;
+    const distance = Math.max(p.distanceTo(t), Number.EPSILON);
+    let scale = Math.max(1, distance, Math.abs(p.x), Math.abs(p.y), Math.abs(p.z),
+      Math.abs(t.x), Math.abs(t.y), Math.abs(t.z));
     for (let i = 0; i < 10; i += 1) if (i < 3 || i > 6) scale = Math.max(scale, Math.abs(pose[i]));
     const roundoff = ORBIT_ROUNDOFF_ULPS * Number.EPSILON * scale;
-    // A pan moves everything by the target's step.
-    const targetStep = Math.hypot(target.x - pose[7], target.y - pose[8], target.z - pose[9]) - roundoff;
-    if (targetStep >= limit) return true;
+    const targetStep = Math.hypot(t.x - pose[7], t.y - pose[8], t.z - pose[9]);
+    const positionStep = Math.hypot(p.x - pose[0], p.y - pose[1], p.z - pose[2]);
     // Turn angle from the sign-independent quaternion difference, which
-    // stays accurate for tiny angles.
-    const angle = 2 * Math.min(
+    // stays accurate for tiny angles; as a distance at the orbit radius.
+    const turnStep = 2 * distance * Math.min(
       Math.hypot(q.x - pose[3], q.y - pose[4], q.z - pose[5], q.w - pose[6]),
       Math.hypot(q.x + pose[3], q.y + pose[4], q.z + pose[5], q.w + pose[6]),
     );
-    if (camera.isOrthographicCamera) {
-      // A turn moves a point by angle x its distance from the target, at
-      // any depth: bound it by the scene contents.
-      return angle * Math.max(height * pixel, this._contentRadius(target)) >= limit;
-    }
-    // Perspective: the camera moves around the target (turn), towards it
-    // (dolly) or with it (pan); measured at the target's depth.
-    const positionStep = Math.hypot(p.x - pose[0], p.y - pose[1], p.z - pose[2]) - roundoff;
-    return positionStep >= limit;
+    const largest = Math.max(targetStep, positionStep, turnStep);
+    return largest <= roundoff ? 0 : largest / distance;
   }
 
-  /** Distance from `point` to the farthest corner of the scene contents. @private */
-  _contentRadius(point) {
-    if (!this._contentBox) this._contentBox = new THREE.Box3().setFromObject(this.scene);
-    const box = this._contentBox;
-    if (box.isEmpty()) return 0;
-    const dx = Math.max(Math.abs(box.min.x - point.x), Math.abs(box.max.x - point.x));
-    const dy = Math.max(Math.abs(box.min.y - point.y), Math.abs(box.max.y - point.y));
-    const dz = Math.max(Math.abs(box.min.z - point.z), Math.abs(box.max.z - point.z));
-    return Math.hypot(dx, dy, dz);
+  /** @private */
+  _restoreOrbitPose(pose) {
+    const camera = this.camera;
+    camera.position.set(pose[0], pose[1], pose[2]);
+    camera.quaternion.set(pose[3], pose[4], pose[5], pose[6]);
+    this.controls.target.set(pose[7], pose[8], pose[9]);
+    // Picking reads the world matrix, which update() moved.
+    camera.updateMatrixWorld();
   }
 
   /** @private */
@@ -1217,7 +1220,6 @@ for (const name of Object.getOwnPropertyNames(Baselode3DScene.prototype)) {
   const invalidating = function invalidatingMethod(...args) {
     const result = method.apply(this, args);
     this._needsRender = true;
-    this._contentBox = null;
     return result;
   };
   Object.defineProperty(invalidating, 'name', { value: name });

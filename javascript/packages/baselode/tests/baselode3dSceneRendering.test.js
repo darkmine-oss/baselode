@@ -233,10 +233,8 @@ describe('Baselode3DScene with OrbitControls', () => {
     for (; t < 5_000; t += 16) if (scene._tick(t, 0.016)) lastDraw = t;
     expect(lastDraw).toBeGreaterThan(0);
     expect(lastDraw).toBeLessThan(1_500);
-    // The coast stops once invisible: the turn falls short by under half a
-    // pixel (400 px viewport, 28 degree field of view).
-    const halfPixel = (0.5 * (28 * Math.PI) / 180) / 400;
-    expect(Math.abs(Math.abs(azimuth() - before) - 0.05)).toBeLessThan(halfPixel);
+    // The coast ends once decayed: about 0.1% of the turn is dropped.
+    expect(Math.abs(Math.abs(azimuth() - before) - 0.05)).toBeLessThan(0.05 * 0.002);
   });
 
   it('applies a tiny keyboard pan at high zoom in full', () => {
@@ -272,7 +270,7 @@ describe('Baselode3DScene with OrbitControls (programmatic and orthographic)', (
     expect(panned).toBeGreaterThan(full * 0.95);
   });
 
-  it('applies a small programmatic turn that raises no change event, to within half a pixel', () => {
+  it('applies a small programmatic turn that raises no change event', () => {
     const target = new THREE.Vector3(0, 0, 0);
     const scene = makeOrbitScene(new THREE.Vector3(0, -10, 0.5), target);
     for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
@@ -280,8 +278,7 @@ describe('Baselode3DScene with OrbitControls (programmatic and orthographic)', (
     const before = azimuth();
     scene.controls._rotateLeft(0.0005);
     for (let t = 500; t < 3_000; t += 16) scene._tick(t, 0.016);
-    const halfPixel = (0.5 * (28 * Math.PI) / 180) / 400;
-    expect(Math.abs(azimuth() - before)).toBeGreaterThan(0.0005 - halfPixel);
+    expect(Math.abs(azimuth() - before)).toBeGreaterThan(0.0005 * 0.998);
     const draws = drawCount(scene);
     for (let t = 3_000; t < 6_000; t += 16) scene._tick(t, 0.016);
     expect(drawCount(scene)).toBe(draws);
@@ -295,6 +292,71 @@ describe('Baselode3DScene with OrbitControls (programmatic and orthographic)', (
     const draws = drawCount(scene);
     for (let t = 500; t < 30_000; t += 16) scene._tick(t, 0.016);
     expect(drawCount(scene)).toBe(draws);
+  });
+
+  it('applies a turn near the top-down pole in full', () => {
+    const target = new THREE.Vector3(412_345, 7_012_345, 0);
+    const scene = makeOrbitScene(new THREE.Vector3(412_345, 7_012_345 - 1e-3, 3_000), target);
+    scene.container = { clientHeight: 800 };
+    for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
+    const heading = () => {
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(scene.camera.quaternion);
+      return Math.atan2(up.y, up.x);
+    };
+    const before = heading();
+    const turn = (0.405 * Math.PI) / 180;
+    scene.controls._rotateLeft(turn);
+    for (let t = 500; t < 4_000; t += 16) scene._tick(t, 0.016);
+    expect(Math.abs(heading() - before)).toBeGreaterThan(turn * 0.99);
+  });
+
+  it('applies a pan in full however near the foreground is', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -1_000, 1), new THREE.Vector3(0, 0, 0));
+    scene.container = { clientHeight: 800 };
+    scene.controls.domElement = { clientHeight: 800 };
+    for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
+    const start = scene.controls.target.clone();
+    scene.pan(2, 0);
+    for (let t = 500; t < 4_000; t += 16) scene._tick(t, 0.016);
+    const full = (2 * 1_000 * Math.tan((28 * Math.PI) / 360) * 2) / 800;
+    expect(scene.controls.target.distanceTo(start)).toBeGreaterThan(full * 0.99);
+  });
+
+  it('keeps automatic rotation going', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -10, 2), new THREE.Vector3(0, 0, 0));
+    scene.controls.autoRotate = true;
+    scene.controls.autoRotateSpeed = 0.01;
+    const azimuth = () => Math.atan2(scene.camera.position.y, scene.camera.position.x);
+    const before = azimuth();
+    for (let t = 0; t < 600 * 16; t += 16) scene._tick(t, 0.016);
+    expect(Math.abs(azimuth() - before)).toBeGreaterThan(0.005);
+  });
+
+  it('stays idle on an orthographic view near the pole with large contents', () => {
+    const target = new THREE.Vector3(412_345, 7_012_345, 0);
+    const scene = makeOrbitScene(new THREE.Vector3(412_345.0003, 7_012_345 - 0.0007, 100), target);
+    const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1e5);
+    ortho.up.set(0, 0, 1);
+    ortho.position.copy(scene.camera.position);
+    scene.camera = ortho;
+    scene.controls.object = ortho;
+    scene.controls.update();
+    scene.container = { clientHeight: 1000 };
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(2_000, 2_000));
+    plane.position.copy(target);
+    scene.scene.add(plane);
+    for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
+    const draws = drawCount(scene);
+    for (let t = 500; t < 50_000; t += 16) scene._tick(t, 0.016);
+    expect(drawCount(scene)).toBe(draws);
+  });
+
+  it('keeps the camera world matrix at the drawn pose', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -1e-3, 5_000), new THREE.Vector3(412_345, 7_012_345, 0));
+    for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
+    const drawn = scene.camera.matrixWorld.clone();
+    for (let t = 500; t < 1_000; t += 16) scene._tick(t, 0.016);
+    expect(scene.camera.matrixWorld.equals(drawn)).toBe(true);
   });
 
   it('ends an orthographic coast without jumping far geometry', () => {
