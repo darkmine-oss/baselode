@@ -13,6 +13,59 @@ export function normalizeFieldName(name) {
   return (name || '').toString().trim().toLowerCase().replace(/\s+/g, '_');
 }
 
+function lookupColumn(overrides, key) {
+  if (overrides?.has(key)) return overrides.get(key);
+  return Object.hasOwn(_COLUMN_LOOKUP, key) ? _COLUMN_LOOKUP[key] : undefined;
+}
+
+function columnOverrides(sourceColumnMap) {
+  if (!sourceColumnMap) return null;
+  const overrides = new Map();
+  for (const [rawName, expectedName] of Object.entries(sourceColumnMap)) {
+    if (rawName != null && expectedName != null) {
+      overrides.set(normalizeFieldName(rawName), normalizeFieldName(expectedName));
+    }
+  }
+  return overrides;
+}
+
+function renameRow(row, mapColumn) {
+  const renamed = {};
+  for (const col of Object.keys(row)) {
+    renamed[mapColumn(col)] = row[col];
+  }
+  return renamed;
+}
+
+// Bound on remembered header renames, so a standardizer fed rows with
+// unbounded distinct keys cannot grow without limit.
+const MAX_REMEMBERED_COLUMNS = 4096;
+
+/**
+ * Create a row standardizer that resolves each distinct column name once.
+ *
+ * Use it when standardizing many rows that share headers, such as the rows of
+ * one CSV file: the result is the same as calling `standardizeColumns` on
+ * each row, without re-normalizing every header for every row.
+ *
+ * @param {Object} [sourceColumnMap] - Optional additional column mappings from user
+ * @returns {function(Object): Object} Function mapping a row to a row with standardized column names
+ */
+export function createColumnStandardizer(sourceColumnMap = null) {
+  const overrides = columnOverrides(sourceColumnMap);
+  const renames = new Map();
+  const mapColumn = (col) => {
+    let mapped = renames.get(col);
+    if (mapped === undefined) {
+      const key = normalizeFieldName(col);
+      mapped = lookupColumn(overrides, key) || key;
+      if (renames.size < MAX_REMEMBERED_COLUMNS) renames.set(col, mapped);
+    }
+    return mapped;
+  };
+  return (row) => renameRow(row, mapColumn);
+}
+
 /**
  * Standardize column names in a row object using the baselode data model
  * @param {Object} row - The row object with arbitrary column names
@@ -21,27 +74,11 @@ export function normalizeFieldName(name) {
  * @returns {Object} - The row object with standardized column names
  */
 export function standardizeColumns(row, columnMap = null, sourceColumnMap = null) {
-  const lookup = { ..._COLUMN_LOOKUP };
-  
-  // Add user-provided column mappings
-  if (sourceColumnMap) {
-    for (const [rawName, expectedName] of Object.entries(sourceColumnMap)) {
-      if (rawName != null && expectedName != null) {
-        const normalizedKey = normalizeFieldName(rawName);
-        const normalizedValue = normalizeFieldName(expectedName);
-        lookup[normalizedKey] = normalizedValue;
-      }
-    }
-  }
-
-  const renamed = {};
-  for (const [col, value] of Object.entries(row)) {
+  const overrides = columnOverrides(sourceColumnMap);
+  return renameRow(row, (col) => {
     const key = normalizeFieldName(col);
-    const mapped = lookup[key] || key;
-    renamed[mapped] = value;
-  }
-
-  return renamed;
+    return lookupColumn(overrides, key) || key;
+  });
 }
 
 /**
@@ -52,5 +89,5 @@ export function standardizeColumns(row, columnMap = null, sourceColumnMap = null
  * @returns {Array<Object>} - Array of rows with standardized column names
  */
 export function standardizeRowArray(rows, columnMap = null, sourceColumnMap = null) {
-  return rows.map(row => standardizeColumns(row, columnMap, sourceColumnMap));
+  return rows.map(createColumnStandardizer(sourceColumnMap));
 }

@@ -4,15 +4,9 @@
  */
 import Papa from 'papaparse';
 import { ASSAY_NON_VALUE_FIELDS } from './assayFieldSets.js';
-import { standardizeColumns } from './keying.js';
+import { createColumnStandardizer } from './keying.js';
 import { withDataErrorContext } from './dataErrorUtils.js';
 import { HOLE_ID, FROM, TO, PROJECT_ID } from './datamodel.js';
-
-/**
- * Normalize a raw CSV row to use standardized column names
- * @private
- */
-const normalizeRow = (rawRow, sourceColumnMap = null) => standardizeColumns(rawRow, null, sourceColumnMap);
 
 /**
  * Extract hole ID from a normalized row
@@ -29,10 +23,9 @@ function extractIdFields(row) {
  * Extract and validate assay interval data from a row
  * @private
  * @param {Object} row - Normalized row object
- * @param {Object|null} sourceColumnMap - Optional column mappings
  * @returns {Object|null} Interval object or null if invalid
  */
-function extractInterval(row, sourceColumnMap = null) {
+function extractInterval(row) {
   const holeIdRaw = row[HOLE_ID];
   const holeId = holeIdRaw !== undefined ? `${holeIdRaw}`.trim() : '';
   if (!holeId) return null;
@@ -59,7 +52,7 @@ function extractInterval(row, sourceColumnMap = null) {
  * @returns {{id: string, project: string, points: Array<Object>}} Hole object
  */
 function intervalsToHole(holeId, intervals) {
-  const sorted = intervals.sort((a, b) => a.from - b.from);
+  const sorted = [...intervals].sort((a, b) => a.from - b.from);
   const points = [];
   sorted.forEach((iv) => {
     const { from, to, project, ...rest } = iv;
@@ -77,16 +70,14 @@ function intervalsToHole(holeId, intervals) {
   return { id: holeId, project: sorted[0]?.project, points };
 }
 
-function addHoleId(holeIds, rawRow, sourceColumnMap) {
-  const row = normalizeRow(rawRow, sourceColumnMap);
+function addHoleId(holeIds, row) {
   const holeId = row[HOLE_ID];
   if (holeId !== undefined && `${holeId}`.trim() !== '') {
     holeIds.add(`${holeId}`.trim());
   }
 }
 
-function addHoleWithAssays(byHole, rawRow, sourceColumnMap) {
-  const row = normalizeRow(rawRow, sourceColumnMap);
+function addHoleWithAssays(byHole, row) {
   if (!hasAssayValue(row)) return;
   const { holeId } = extractIdFields(row);
   if (holeId === undefined || `${holeId}`.trim() === '') return;
@@ -94,10 +85,9 @@ function addHoleWithAssays(byHole, rawRow, sourceColumnMap) {
   if (!byHole.has(key)) byHole.set(key, { holeId: key });
 }
 
-function addInterval(byHole, rawRow, sourceColumnMap, wantedHoleId = null) {
-  const row = normalizeRow(rawRow, sourceColumnMap);
-  const interval = extractInterval(row, sourceColumnMap);
-  if (!interval || (wantedHoleId !== null && interval.holeId !== wantedHoleId)) return;
+function addInterval(byHole, row, wantedHoleIds = null) {
+  const interval = extractInterval(row);
+  if (!interval || (wantedHoleIds !== null && !wantedHoleIds.has(interval.holeId))) return;
   if (!byHole.has(interval.holeId)) byHole.set(interval.holeId, []);
   byHole.get(interval.holeId).push(interval);
 }
@@ -117,7 +107,8 @@ function holesFromIntervals(byHole) {
  */
 export function parseAssayHoleIdsFromRows(rows, sourceColumnMap = null) {
   const holeIds = new Set();
-  for (const row of rows || []) addHoleId(holeIds, row, sourceColumnMap);
+  const standardize = createColumnStandardizer(sourceColumnMap);
+  for (const row of rows || []) addHoleId(holeIds, standardize(row));
   return Array.from(holeIds);
 }
 
@@ -130,7 +121,8 @@ export function parseAssayHoleIdsFromRows(rows, sourceColumnMap = null) {
  */
 export function parseAssayHoleIdsWithAssaysFromRows(rows, sourceColumnMap = null) {
   const byHole = new Map();
-  for (const row of rows || []) addHoleWithAssays(byHole, row, sourceColumnMap);
+  const standardize = createColumnStandardizer(sourceColumnMap);
+  for (const row of rows || []) addHoleWithAssays(byHole, standardize(row));
   return Array.from(byHole.values());
 }
 
@@ -152,7 +144,9 @@ export function parseAssayHoleFromRows(
   const wanted = `${holeId}`.trim();
   if (!wanted) throw withDataErrorContext('parseAssayHoleFromRows', new Error('Missing hole id'));
   const byHole = new Map();
-  for (const row of rows || []) addInterval(byHole, row, sourceColumnMap, wanted);
+  const standardize = createColumnStandardizer(sourceColumnMap);
+  const wantedHoleIds = new Set([wanted]);
+  for (const row of rows || []) addInterval(byHole, standardize(row), wantedHoleIds);
   const intervals = byHole.get(wanted);
   return intervals?.length ? intervalsToHole(wanted, intervals) : null;
 }
@@ -167,28 +161,9 @@ export function parseAssayHoleFromRows(
  */
 export function parseAssaysFromRows(rows, config = null, sourceColumnMap = null) {
   const byHole = new Map();
-  for (const row of rows || []) addInterval(byHole, row, sourceColumnMap);
+  const standardize = createColumnStandardizer(sourceColumnMap);
+  for (const row of rows || []) addInterval(byHole, standardize(row));
   return { holes: holesFromIntervals(byHole) };
-}
-
-/**
- * Parse assay CSV to extract unique hole IDs (quick pass, no interval data)
- * @param {File|Blob} file - Assay CSV file
- * @param {Object|null} sourceColumnMap - Optional column name mappings
- * @returns {Promise<Array<string>>} Array of unique hole IDs
- */
-export function parseAssayHoleIds(file, sourceColumnMap = null) {
-  return new Promise((resolve, reject) => {
-    const holeIds = new Set();
-    Papa.parse(file, {
-      header: true,
-      dynamicTyping: true,
-      skipEmptyLines: true,
-      step: (results) => addHoleId(holeIds, results.data, sourceColumnMap),
-      complete: () => resolve(Array.from(holeIds)),
-      error: (error) => reject(withDataErrorContext('parseAssayHoleIds', error))
-    });
-  });
 }
 
 /**
@@ -206,28 +181,155 @@ function hasAssayValue(row) {
   });
 }
 
+const PAPA_ASSAY_OPTIONS = {
+  header: true,
+  dynamicTyping: true,
+  skipEmptyLines: true,
+};
+
 /**
- * Parse assay CSV to extract hole IDs that have at least one assay value (quick pass)
+ * Reads one assay file for the File-based parsers.
+ *
+ * A parse of a large assay file takes seconds, and keeping its rows would
+ * cost many times the file size in memory, so rows are not cached. Instead:
+ * - Requests made before a parse starts share it: the hole IDs and the
+ *   intervals of every requested hole come from one pass over the file. A
+ *   strip-log grid asking for four holes at once reads the file once.
+ *   Requests made while a parse is running share the next one.
+ * - The hole ID lists, which are small, are kept after the first parse, so
+ *   later metadata requests do not read the file.
+ * @private
+ */
+class AssayFileScanner {
+  constructor(file, sourceColumnMap) {
+    this.file = file;
+    this.sourceColumnMap = sourceColumnMap;
+    this.metadata = null;
+    this.next = null;
+    this.running = Promise.resolve();
+  }
+
+  /** @returns {Promise<{holeIds: string[], holeIdsWithAssays: string[]}>} */
+  readMetadata() {
+    if (this.metadata) return Promise.resolve(this.metadata);
+    return this._enqueue(null).then((result) => result.metadata);
+  }
+
+  /** @returns {Promise<Array<Object>|undefined>} Intervals of the hole, in file order */
+  readHoleIntervals(holeId) {
+    return this._enqueue(holeId).then((result) => result.intervalsByHole.get(holeId));
+  }
+
+  _enqueue(holeId) {
+    let batch = this.next;
+    if (!batch) {
+      batch = { wanted: new Set() };
+      this.next = batch;
+      batch.promise = this.running.then(() => {
+        if (this.next === batch) this.next = null;
+        return this._scan(batch.wanted);
+      });
+      this.running = batch.promise.catch(() => {});
+    }
+    if (holeId !== null) batch.wanted.add(holeId);
+    return batch.promise;
+  }
+
+  _scan(wanted) {
+    const needMetadata = !this.metadata;
+    const holeIds = new Set();
+    const withAssays = new Map();
+    const intervalsByHole = new Map();
+    const standardize = createColumnStandardizer(this.sourceColumnMap);
+    return new Promise((resolve, reject) => {
+      Papa.parse(this.file, {
+        ...PAPA_ASSAY_OPTIONS,
+        step: (results) => {
+          const row = standardize(results.data);
+          if (needMetadata) {
+            addHoleId(holeIds, row);
+            addHoleWithAssays(withAssays, row);
+          }
+          if (wanted.size) addInterval(intervalsByHole, row, wanted);
+        },
+        complete: () => {
+          if (needMetadata) {
+            this.metadata = {
+              holeIds: Array.from(holeIds),
+              holeIdsWithAssays: Array.from(withAssays.keys()),
+            };
+          }
+          resolve({ metadata: this.metadata, intervalsByHole });
+        },
+        error: reject,
+      });
+    });
+  }
+}
+
+const scannersBySource = new WeakMap();
+
+function assayFileScanner(file, sourceColumnMap) {
+  // Only objects (File, Blob) can be remembered; other inputs Papa accepts
+  // get a scanner of their own.
+  if (file === null || (typeof file !== 'object' && typeof file !== 'function')) {
+    return new AssayFileScanner(file, sourceColumnMap);
+  }
+  let byColumnMap = scannersBySource.get(file);
+  if (!byColumnMap) {
+    byColumnMap = new Map();
+    scannersBySource.set(file, byColumnMap);
+  }
+  let scanner = byColumnMap.get(sourceColumnMap);
+  if (!scanner) {
+    scanner = new AssayFileScanner(file, sourceColumnMap);
+    byColumnMap.set(sourceColumnMap, scanner);
+  }
+  return scanner;
+}
+
+function withContext(context) {
+  return (error) => {
+    throw withDataErrorContext(context, error);
+  };
+}
+
+/**
+ * Parse assay CSV to extract unique hole IDs (quick pass, no interval data).
+ *
+ * Shares a pass over the file with other requests for the same file made at
+ * the same time, and remembers the result for the file.
+ *
+ * @param {File|Blob} file - Assay CSV file
+ * @param {Object|null} sourceColumnMap - Optional column name mappings
+ * @returns {Promise<Array<string>>} Array of unique hole IDs
+ */
+export function parseAssayHoleIds(file, sourceColumnMap = null) {
+  return assayFileScanner(file, sourceColumnMap).readMetadata()
+    .then((metadata) => [...metadata.holeIds], withContext('parseAssayHoleIds'));
+}
+
+/**
+ * Parse assay CSV to extract hole IDs that have at least one assay value (quick pass).
+ *
+ * Shares a pass over the file with other requests for the same file made at
+ * the same time, and remembers the result for the file.
+ *
  * @param {File|Blob} file - Assay CSV file
  * @param {Object|null} sourceColumnMap - Optional column name mappings
  * @returns {Promise<Array<{holeId: string}>>} Array of objects with hole IDs that have assay data
  */
 export function parseAssayHoleIdsWithAssays(file, sourceColumnMap = null) {
-  return new Promise((resolve, reject) => {
-    const byHole = new Map();
-    Papa.parse(file, {
-      header: true,
-      dynamicTyping: true,
-      skipEmptyLines: true,
-      step: (results) => addHoleWithAssays(byHole, results.data, sourceColumnMap),
-      complete: () => resolve(Array.from(byHole.values())),
-      error: (error) => reject(withDataErrorContext('parseAssayHoleIdsWithAssays', error))
-    });
-  });
+  return assayFileScanner(file, sourceColumnMap).readMetadata()
+    .then((metadata) => metadata.holeIdsWithAssays.map((holeId) => ({ holeId })), withContext('parseAssayHoleIdsWithAssays'));
 }
 
 /**
- * Parse assay CSV for a single hole's intervals
+ * Parse assay CSV for a single hole's intervals.
+ *
+ * Requests for several holes of the same file made at the same time (for
+ * example one per strip-log track) share one pass over the file.
+ *
  * @param {File|Blob} file - Assay CSV file
  * @param {string} holeId - Hole identifier to extract
  * @param {Object|null} config - Optional configuration (unused, for backwards compatibility)
@@ -235,30 +337,14 @@ export function parseAssayHoleIdsWithAssays(file, sourceColumnMap = null) {
  * @returns {Promise<Object|null>} Hole object with intervals or null if not found
  */
 export function parseAssayHole(file, holeId, config = null, sourceColumnMap = null) {
-  return new Promise((resolve, reject) => {
-    const wanted = `${holeId}`.trim();
-    if (!wanted) {
-      reject(withDataErrorContext('parseAssayHole', new Error('Missing hole id')));
-      return;
-    }
-    const byHole = new Map();
-    Papa.parse(file, {
-      header: true,
-      dynamicTyping: true,
-      skipEmptyLines: true,
-      step: (results) => addInterval(byHole, results.data, sourceColumnMap, wanted),
-      complete: () => {
-        const intervals = byHole.get(wanted);
-        if (!intervals?.length) {
-          resolve(null);
-          return;
-        }
-        const hole = intervalsToHole(wanted, intervals);
-        resolve(hole);
-      },
-      error: (error) => reject(withDataErrorContext('parseAssayHole', error))
-    });
-  });
+  const wanted = `${holeId}`.trim();
+  if (!wanted) {
+    return Promise.reject(withDataErrorContext('parseAssayHole', new Error('Missing hole id')));
+  }
+  return assayFileScanner(file, sourceColumnMap).readHoleIntervals(wanted).then(
+    (intervals) => (intervals?.length ? intervalsToHole(wanted, intervals) : null),
+    withContext('parseAssayHole'),
+  );
 }
 
 /**
@@ -271,11 +357,10 @@ export function parseAssayHole(file, holeId, config = null, sourceColumnMap = nu
 export function parseAssaysCSV(file, config = null, sourceColumnMap = null) {
   return new Promise((resolve, reject) => {
     const byHole = new Map();
+    const standardize = createColumnStandardizer(sourceColumnMap);
     Papa.parse(file, {
-      header: true,
-      dynamicTyping: true,
-      skipEmptyLines: true,
-      step: (results) => addInterval(byHole, results.data, sourceColumnMap),
+      ...PAPA_ASSAY_OPTIONS,
+      step: (results) => addInterval(byHole, standardize(results.data)),
       complete: () => resolve({ holes: holesFromIntervals(byHole) }),
       error: (error) => reject(withDataErrorContext('parseAssaysCSV', error))
     });
