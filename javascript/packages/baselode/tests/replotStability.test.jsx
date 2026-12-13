@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, create } from 'react-test-renderer';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Plotly from 'plotly.js-dist-min';
 import { BaselodeStripLogToolUI } from '../src/tool-ui/BaselodeStripLogToolUI.jsx';
 import { useControllable } from '../src/panels/useControllable.js';
@@ -99,6 +99,52 @@ describe('strip-log Tool UI redraws', () => {
   });
 });
 
+describe('strip-log Tool UI depth sync edge cases', () => {
+  const relayoutHandler = (target) => target.on.mock.calls.filter(([name]) => name === 'plotly_relayout').at(-1)[1];
+
+  async function mount(element) {
+    let renderer;
+    await act(async () => { renderer = create(element, { createNodeMock: nodeMock }); });
+    return renderer;
+  }
+
+  it('puts a track back when a controlled parent rejects its zoom', async () => {
+    const onDepthRangeChange = vi.fn();
+    const ui = (range) => <BaselodeStripLogToolUI hole={hole} tracks={tracks} depthRange={range} onDepthRangeChange={onDepthRangeChange} />;
+    const renderer = await mount(ui([1, 5]));
+    const [zoomed] = Plotly.react.mock.calls.map(([target]) => target);
+    zoomed.layout.yaxis = { ...zoomed.layout.yaxis, range: [4, 2] };
+    await act(async () => { relayoutHandler(zoomed)({ 'yaxis.range': [4, 2] }); });
+    expect(onDepthRangeChange).toHaveBeenCalledTimes(1);
+    // The parent keeps [1, 5]: the zoomed track is restored.
+    await act(async () => { renderer.update(ui([1, 5])); });
+    expect(Plotly.relayout).toHaveBeenCalledWith(zoomed, { 'yaxis.autorange': false, 'yaxis.range': [5, 1] });
+    renderer.unmount();
+  });
+
+  it('ignores late events from its own earlier relayouts', async () => {
+    const onDepthRangeChange = vi.fn();
+    const ui = (range) => <BaselodeStripLogToolUI hole={hole} tracks={tracks} depthRange={range} onDepthRangeChange={onDepthRangeChange} />;
+    const renderer = await mount(ui([1, 5]));
+    const [first] = Plotly.react.mock.calls.map(([target]) => target);
+    await act(async () => { renderer.update(ui([2, 4])); });
+    await act(async () => { renderer.update(ui([3, 4])); });
+    // The event for the [2, 4] relayout arrives after [3, 4] was applied.
+    await act(async () => { relayoutHandler(first)({ 'yaxis.range': [4, 2] }); });
+    expect(onDepthRangeChange).not.toHaveBeenCalled();
+    renderer.unmount();
+  });
+
+  it('does not relayout a track that has no data', async () => {
+    vi.stubGlobal('document', { createTextNode: (text) => ({ text }) });
+    const empty = { id: 'DH2', points: [] };
+    const renderer = await mount(<BaselodeStripLogToolUI hole={hole} tracks={tracks} depthRange={[1, 5]} />);
+    await act(async () => { renderer.update(<BaselodeStripLogToolUI hole={empty} tracks={tracks} depthRange={[2, 4]} />); });
+    expect(Plotly.relayout).not.toHaveBeenCalled();
+    renderer.unmount();
+  });
+});
+
 describe('panel state', () => {
   function Probe({ value, onChange, patch, seen }) {
     const [state, setState] = useControllable({ value, onChange, defaultValue: { prop: 'au' } });
@@ -165,5 +211,23 @@ describe('trace grid per-track memoisation', () => {
     expect(grid.traceGraphs[1].config.property).toBe('lith');
     expect(grid.traceGraphs[0]).toBe(before[0]);
     expect(grid.traceGraphs[1]).not.toBe(before[1]);
+  });
+
+  it('rebuilds a track whose hole gained rows in place', async () => {
+    const holeA = { id: 'A', points: [{ from: 0, to: 1, au: 1 }] };
+    let grid;
+    let setExtra;
+    function Harness() {
+      const [extra, set] = useState([holeA]);
+      setExtra = set;
+      grid = useDrillholeTraceGrid({ extraHoles: extra, plotCount: 1 });
+      return null;
+    }
+    await act(async () => { create(<Harness />); });
+    expect(grid.traceGraphs[0].points.length).toBeGreaterThan(0);
+    const before = grid.traceGraphs[0].points.length;
+    holeA.points.push({ from: 1, to: 2, au: 3 });
+    await act(async () => { setExtra([holeA]); });
+    expect(grid.traceGraphs[0].points.length).toBeGreaterThan(before);
   });
 });

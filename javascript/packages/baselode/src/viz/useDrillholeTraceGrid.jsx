@@ -294,7 +294,8 @@ export default function useDrillholeTraceGrid({
       const inputs = [
         cfg.holeId, cfg.property, cfg.chartType, cfg.colorBy,
         Array.isArray(cfg.multiProps) ? cfg.multiProps.join('\u0000') : null,
-        hole, defaultProp, propsKey, loadingHoles.includes(cfg.holeId),
+        // The points array and its length catch rows appended in place.
+        hole, hole?.points, hole?.points?.length, defaultProp, propsKey, loadingHoles.includes(cfg.holeId),
       ];
       const cached = cache[idx];
       if (cached && cached.inputs.every((value, i) => Object.is(value, inputs[i]))) return cached.graph;

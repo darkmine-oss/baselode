@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Plotly from 'plotly.js-dist-min';
 import {
   DISPLAY_CATEGORICAL,
@@ -137,10 +137,16 @@ function sameDepthRange(a, b) {
   return Boolean(a && b && a[0] === b[0] && a[1] === b[1]);
 }
 
-/** A value that always holds the latest prop, for event handlers. */
+/**
+ * A ref holding the latest committed value, for event handlers. Updated in
+ * a layout effect, so a render React abandons or suspends never redirects
+ * events from the visible chart.
+ */
 function useLatest(value) {
   const ref = useRef(value);
-  ref.current = value;
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
   return ref;
 }
 
@@ -180,7 +186,12 @@ function StripLogTrack({
   const onIntervalClickRef = useLatest(onIntervalClick);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
   const depthRangeRef = useLatest(depthRange);
-  const appliedDepthRangeRef = useRef(depthRange);
+  // Ranges this track applied itself by relayout whose plotly_relayout
+  // events may still arrive; they are not user zooms.
+  const programmaticRangesRef = useRef([]);
+  // Bumped on each user zoom, so the track re-checks its axis against the
+  // range it is given (a controlled parent may reject the zoom).
+  const [zoomEpoch, setZoomEpoch] = useState(0);
   const hasIntervalClick = Boolean(onIntervalClick);
   const hasDepthRangeChange = Boolean(onDepthRangeChange);
   const chartType = track.chartType || (track.displayType === DISPLAY_CATEGORICAL ? 'categorical' : 'markers+line');
@@ -313,10 +324,18 @@ function StripLogTrack({
     const handleRelayout = (update) => {
       const nextRange = extractDepthRange(update);
       const handleDepthRangeChange = onDepthRangeChangeRef.current;
-      // A relayout to the range this track was given (the shared zoom
-      // reaching it) is not a new change.
+      if (!nextRange) return;
+      // Events from this track's own relayouts (the shared zoom reaching it,
+      // possibly arriving late) are not new changes.
+      const pending = programmaticRangesRef.current;
+      const own = pending.findIndex((range) => sameDepthRange(range, nextRange));
+      if (own >= 0) {
+        pending.splice(own, 1);
+        return;
+      }
       if (sameDepthRange(nextRange, depthRangeRef.current)) return;
-      if (nextRange && handleDepthRangeChange) {
+      setZoomEpoch((epoch) => epoch + 1);
+      if (handleDepthRangeChange) {
         handleDepthRangeChange({
           trackId: track.id || track.property,
           depthRange: nextRange,
@@ -327,7 +346,7 @@ function StripLogTrack({
     target.removeAllListeners?.('plotly_click');
     target.removeAllListeners?.('plotly_relayout');
     const plotEpoch = plotLifecycleRef.current.begin();
-    appliedDepthRangeRef.current = depthRangeRef.current;
+    programmaticRangesRef.current = [];
 
     try {
       plotLifecycleRef.current.track(Plotly.react(
@@ -377,22 +396,29 @@ function StripLogTrack({
 
   // Follow depth-range changes (shared zoom across tracks) with a relayout
   // instead of redrawing the traces.
+  // The axis is compared with the range the track is given, so a zoom the
+  // parent rejected is undone as well.
+  const hasData = plotConfig.data.length > 0;
   useEffect(() => {
     const target = ref.current;
-    if (!target?.layout || sameDepthRange(appliedDepthRangeRef.current, depthRange)) return;
-    appliedDepthRangeRef.current = depthRange;
+    if (!hasData || !target?.layout) return;
     const current = target.layout.yaxis?.range;
     const wanted = depthRange ? toPlotlyDepthRange(depthRange) : plotConfig.layout.yaxis?.range;
     if (wanted && current && current[0] === wanted[0] && current[1] === wanted[1]) return;
-    const update = depthRange || wanted
+    if (!wanted && target.layout.yaxis?.autorange === true) return;
+    const update = wanted
       ? { 'yaxis.autorange': false, 'yaxis.range': wanted }
       : { 'yaxis.autorange': true };
+    if (wanted) {
+      // Bounded: a relayout whose event never arrives must not pile up.
+      programmaticRangesRef.current = [...programmaticRangesRef.current.slice(-7), normalizeDepthRange(wanted)];
+    }
     try {
       plotLifecycleRef.current.track(Plotly.relayout(target, update));
     } catch (error) {
       console.warn('Plot relayout error', error);
     }
-  }, [depthRange, plotConfig.layout]);
+  }, [depthRange, hasData, plotConfig.layout, zoomEpoch]);
 
   useEffect(() => {
     const target = ref.current;
