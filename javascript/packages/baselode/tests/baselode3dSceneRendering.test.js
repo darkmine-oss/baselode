@@ -398,6 +398,23 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(scene.camera.zoom).toBe(2);
   });
 
+  it('applies the target radius when a change listener moves the cursor', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
+    addInitChangeListener(scene);
+    idleDraws(scene, 0, 500);
+    scene.controls.maxTargetRadius = 5;
+    const moveCursor = () => {
+      scene.controls.removeEventListener('change', moveCursor);
+      scene.controls.cursor.set(100, 0, 0);
+      scene.requestRender();
+    };
+    scene.controls.addEventListener('change', moveCursor);
+    scene.controls.target.x += 1;
+    scene.requestRender();
+    idleDraws(scene, 500, 1_000);
+    expect(scene.controls.target.distanceTo(scene.controls.cursor)).toBeLessThanOrEqual(5 + 1e-9);
+  });
+
   it('re-aims the camera when a change listener moves the target', () => {
     const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
     addInitChangeListener(scene);
@@ -582,10 +599,23 @@ describe('raster overlay textures', () => {
     expect(scene._tick(32, 0.016)).toBe(true);
     expect(scene._tick(48, 0.016)).toBe(true);
     video.paused = true;
-    texture.version += 1; // as three.js may do on every draw of a video texture
+    // Without requestVideoFrameCallback three.js marks a ready video texture
+    // for upload whenever it draws it.
+    scene.renderer.render.mockImplementation(() => { texture.needsUpdate = true; });
     scene._tick(64, 0.016);
-    texture.version += 1;
     expect(scene._tick(80, 0.016)).toBe(false);
+    texture.needsUpdate = true; // a new frame after a seek
+    expect(scene._tick(96, 0.016)).toBe(true);
+  });
+
+  it('draws a frame set on a VideoFrameTexture', async () => {
+    const { scene, add } = await overlayScene();
+    const texture = new THREE.VideoFrameTexture();
+    add('f', texture);
+    scene._tick(0, 0.016);
+    expect(scene._tick(16, 0.016)).toBe(false);
+    texture.setFrame({ codedWidth: 1, codedHeight: 1, close() {} });
+    expect(scene._tick(32, 0.016)).toBe(true);
   });
 
   it('ignores texture updates of a hidden overlay', async () => {

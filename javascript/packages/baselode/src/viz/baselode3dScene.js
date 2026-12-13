@@ -418,7 +418,6 @@ class Baselode3DScene {
     // Recorded before drawing: a camera changed by a render callback is then
     // drawn on the next frame.
     this._recordRenderedCamera();
-    this._recordOverlayTextures();
     this.renderer.clear();
     const useComposer = this._composer && this._outlinePass && this._outlinePass.selectedObjects?.length > 0;
     if (useComposer) {
@@ -427,6 +426,9 @@ class Baselode3DScene {
       this.renderer.render(this.scene, this.camera);
     }
     if (this.gizmo) this.gizmo.render();
+    // Recorded after drawing: three.js may bump a video texture's version
+    // while drawing it, which is not a new frame.
+    this._recordOverlayTextures();
 
     this._lastRenderMs = now;
     this._renderCount += 1;
@@ -491,12 +493,11 @@ class Baselode3DScene {
       if (!layer?.mesh?.visible) continue;
       const entry = seen.get(id);
       const map = layer.mesh.material?.map;
-      // A playing video shows new frames; three.js may bump a video
-      // texture's version on every draw, so only readiness is compared.
+      // A playing video shows new frames (without requestVideoFrameCallback
+      // three.js only picks them up while drawing).
       if (map?.isVideoTexture && videoPlaying(map.image)) return true;
-      if (!entry || entry.id !== map?.id || entry.ready !== imageReady(map)) return true;
-      if (!map?.isVideoTexture && (entry.version !== map?.version
-        || entry.sourceVersion !== map?.source?.version)) return true;
+      if (!entry || entry.id !== map?.id || entry.ready !== imageReady(map)
+        || entry.version !== map?.version || entry.sourceVersion !== map?.source?.version) return true;
     }
     return false;
   }
@@ -1317,7 +1318,7 @@ function changed(previous, current) {
 function imageReady(texture) {
   const image = texture?.image;
   if (image == null) return false;
-  if (texture.isVideoTexture) return image.readyState >= 2; // HAVE_CURRENT_DATA
+  if (texture.isVideoTexture && image.readyState !== undefined) return image.readyState >= 2; // HAVE_CURRENT_DATA
   return image.complete !== false;
 }
 
@@ -1337,21 +1338,26 @@ const CONTROLS_LIMITS = [
   'minDistance', 'maxDistance', 'minZoom', 'maxZoom', 'minPolarAngle', 'maxPolarAngle',
   'minAzimuthAngle', 'maxAzimuthAngle', 'minTargetRadius', 'maxTargetRadius',
 ];
-const CONTROLS_STATE_LENGTH = 11 + CONTROLS_LIMITS.length;
+// Pose (10), camera zoom, orbit cursor (3), then the limits.
+const CONTROLS_STATE_LENGTH = 14 + CONTROLS_LIMITS.length;
 
 /** The controls' camera pose, orbit target, camera zoom and limits into `out`. */
 function writeControlsState(out, controls) {
   const camera = controls.object;
   writePose(out, camera, controls.target);
   out[10] = camera.zoom;
-  for (let i = 0; i < CONTROLS_LIMITS.length; i += 1) out[11 + i] = controls[CONTROLS_LIMITS[i]];
+  const cursor = controls.cursor;
+  out[11] = cursor?.x; out[12] = cursor?.y; out[13] = cursor?.z;
+  for (let i = 0; i < CONTROLS_LIMITS.length; i += 1) out[14 + i] = controls[CONTROLS_LIMITS[i]];
 }
 
 function controlsStateChanged(state, controls) {
   const camera = controls.object;
   if (poseChanged(state, camera, controls.target) || changed(state[10], camera.zoom)) return true;
+  const cursor = controls.cursor;
+  if (changed(state[11], cursor?.x) || changed(state[12], cursor?.y) || changed(state[13], cursor?.z)) return true;
   for (let i = 0; i < CONTROLS_LIMITS.length; i += 1) {
-    if (changed(state[11 + i], controls[CONTROLS_LIMITS[i]])) return true;
+    if (changed(state[14 + i], controls[CONTROLS_LIMITS[i]])) return true;
   }
   return false;
 }
