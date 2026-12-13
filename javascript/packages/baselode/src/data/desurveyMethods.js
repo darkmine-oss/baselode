@@ -382,11 +382,14 @@ export function interpolateTrajectory(
     if (!tracesByHole.has(hole)) tracesByHole.set(hole, []);
     tracesByHole.get(hole).push(row);
   }
+  // Measured depths per hole, ascending, built once rather than per request.
+  const mdsByHole = new Map();
   for (const [hole, rows] of tracesByHole) {
     const sorted = rows
       .filter((row) => Number.isFinite(Number(row[mdCol])))
       .sort((left, right) => Number(left[mdCol]) - Number(right[mdCol]));
     tracesByHole.set(hole, sorted);
+    mdsByHole.set(hole, Float64Array.from(sorted, (row) => Number(row[mdCol])));
   }
 
   const requests = _normalizeDepthRequests(depths, traces, holeCol);
@@ -408,18 +411,15 @@ export function interpolateTrajectory(
       out.push(nullPosition(hole, depth));
       continue;
     }
-    const mds = traceForHole.map((row) => Number(row[mdCol]));
+    const mds = mdsByHole.get(hole);
     const minMd = mds[0];
     const maxMd = mds[mds.length - 1];
-    if (depth < minMd || depth > maxMd) {
+    // Outside the trace, or NaN: no position.
+    if (!(depth >= minMd && depth <= maxMd)) {
       out.push(nullPosition(hole, depth));
       continue;
     }
-    const upperIdx = mds.findIndex((value) => value >= depth);
-    if (upperIdx === -1) {
-      out.push(nullPosition(hole, depth));
-      continue;
-    }
+    const upperIdx = _lowerBound(mds, depth); // first md >= depth
     if (upperIdx === 0 || mds[upperIdx] === depth) {
       const sample = traceForHole[upperIdx];
       const row = { [holeCol]: hole, depth };
@@ -442,6 +442,18 @@ export function interpolateTrajectory(
     out.push(row);
   }
   return out;
+}
+
+// Index of the first value >= target in an ascending array (its length if none).
+function _lowerBound(values, target) {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (values[middle] < target) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
 function _normalizeDepthRequests(depths, traces, holeCol) {

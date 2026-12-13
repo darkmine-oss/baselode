@@ -118,4 +118,17 @@ describe('interpolateTrajectory', () => {
       easting: 500000, northing: 6900000, elevation: 350,
     });
   });
+
+  it('interpolates between the bracketing stations of an unsorted, duplicated trace', () => {
+    const traces = [
+      { hole_id: 'A', md: 20, x: 2, y: 0, z: 0, azimuth: 0, dip: -90 },
+      { hole_id: 'A', md: 0, x: 0, y: 0, z: 0, azimuth: 0, dip: -90 },
+      { hole_id: 'A', md: 10, x: 1, y: 0, z: 0, azimuth: 0, dip: -90 },
+      { hole_id: 'A', md: 10, x: 5, y: 0, z: 0, azimuth: 0, dip: -90 },
+      { hole_id: 'A', md: 'bad', x: 9, y: 0, z: 0, azimuth: 0, dip: -90 },
+    ];
+    const xs = interpolateTrajectory(traces, [0, 5, 10, 15, 20, 21, -1, Number.NaN]).map((row) => row.x);
+    // At a duplicated depth the first station after sorting wins.
+    expect(xs).toEqual([0, 0.5, 1, 3.5, 2, null, null, null]);
+  });
 });
