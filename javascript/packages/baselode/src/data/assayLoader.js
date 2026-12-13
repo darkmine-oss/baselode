@@ -235,8 +235,8 @@ class AssayFileScanner {
     this.running = Promise.resolve();
   }
 
-  _currentMetadata() {
-    return this.metadata?.policy === nonValuePolicyKey() ? this.metadata : null;
+  _currentMetadata(policy = nonValuePolicyKey()) {
+    return this.metadata?.policy === policy ? this.metadata : null;
   }
 
   /**
@@ -244,14 +244,18 @@ class AssayFileScanner {
    * @returns {Promise<string[]>}
    */
   readMetadata(list) {
-    const metadata = this._currentMetadata();
+    // Rows are classified against the non-value fields as they are when
+    // the request is made.
+    const nonValueFields = new Set(ASSAY_NON_VALUE_FIELDS);
+    const policy = nonValuePolicyKey(nonValueFields);
+    const metadata = this._currentMetadata(policy);
     if (metadata) return Promise.resolve(metadata[list]);
-    // A pass already collecting metadata under the current policy answers
-    // it, without waiting for passes queued after it.
-    if (this.metadataPass && this.metadataPassPolicy === nonValuePolicyKey()) {
+    // A pass already collecting metadata under this policy answers it,
+    // without waiting for passes queued after it.
+    if (this.metadataPass && this.metadataPassPolicy === policy) {
       return this.metadataPass.then((result) => result.metadata[list]);
     }
-    return this._enqueue(null, list).then((result) => result.metadata[list]);
+    return this._enqueue(null, list, { nonValueFields, policy }).then((result) => result.metadata[list]);
   }
 
   /**
@@ -271,21 +275,32 @@ class AssayFileScanner {
     });
   }
 
-  _enqueue(holeId, list = null) {
+  /**
+   * @param {string|null} holeId - Hole wanted, or null for a metadata list
+   * @param {string|null} list - Metadata list wanted
+   * @param {{nonValueFields: Set<string>, policy: string}|null} classify -
+   *   Non-value policy of a metadata request
+   */
+  _enqueue(holeId, list = null, classify = null) {
     if (!this.cacheable) {
-      // One-off sources cannot share a pass: read now, under the current
-      // non-value fields.
-      const batch = { wanted: new Set(holeId === null ? [] : [holeId]), lists: new Set(holeId === null ? [list] : []) };
+      // One-off sources cannot share a pass: read now.
+      const batch = {
+        wanted: new Set(holeId === null ? [] : [holeId]),
+        lists: new Set(holeId === null ? [list] : []),
+        classify,
+      };
       return this._scan(batch);
     }
     let batch = this.next;
+    // Metadata requests share a pass only under the same policy.
+    if (batch && classify && batch.classify && batch.classify.policy !== classify.policy) batch = null;
     if (!batch) {
-      batch = { wanted: new Set(), lists: new Set() };
+      batch = { wanted: new Set(), lists: new Set(), classify: null };
       this.next = batch;
       batch.promise = this.running.then(() => {
         if (this.next === batch) this.next = null;
         // A metadata request queued behind the pass that produced it.
-        const metadata = this._currentMetadata();
+        const metadata = batch.classify && this._currentMetadata(batch.classify.policy);
         if (!batch.wanted.size && metadata) {
           return { metadata, intervalsByHole: new Map(), handedOut: null };
         }
@@ -294,6 +309,7 @@ class AssayFileScanner {
       // Sequence passes without keeping the last one's intervals alive.
       this.running = batch.promise.then(() => {}, () => {});
     }
+    if (classify && !batch.classify) batch.classify = classify;
     if (holeId === null) batch.lists.add(list);
     else batch.wanted.add(holeId);
     return batch.promise;
@@ -301,16 +317,15 @@ class AssayFileScanner {
 
   _scan(batch) {
     const { wanted } = batch;
-    const cached = this._currentMetadata();
+    // Classify rows against the policy captured with the metadata request.
+    const nonValueFields = batch.classify?.nonValueFields ?? new Set(ASSAY_NON_VALUE_FIELDS);
+    const policy = batch.classify?.policy ?? nonValuePolicyKey(nonValueFields);
+    const cached = this._currentMetadata(policy);
     // Hole IDs are collected only when asked for (a hole read stays
     // proportional to its intervals). A remembered source then collects both
     // lists for later requests; a one-off source only the lists asked for.
     const lists = this.cacheable && batch.lists.size ? new Set(['holeIds', 'holeIdsWithAssays']) : batch.lists;
     const needMetadata = !cached && lists.size > 0;
-    // Classify rows against a snapshot of the non-value fields, so a change
-    // during the pass does not mix policies.
-    const nonValueFields = new Set(ASSAY_NON_VALUE_FIELDS);
-    const policy = nonValuePolicyKey(nonValueFields);
     const collectIds = needMetadata && lists.has('holeIds');
     const collectWithAssays = needMetadata && lists.has('holeIdsWithAssays');
     const holeIds = new Set();
@@ -468,14 +483,19 @@ export function parseAssayHoleIdsWithAssays(file, sourceColumnMap = null) {
  * @returns {Promise<Object|null>} Hole object with intervals or null if not found
  */
 export function parseAssayHole(file, holeId, config = null, sourceColumnMap = null) {
-  const wanted = `${holeId}`.trim();
-  if (!wanted) {
-    return Promise.reject(withDataErrorContext('parseAssayHole', new Error('Missing hole id')));
-  }
-  return scanWith(file, sourceColumnMap, (scanner) => scanner.readHoleIntervals(wanted)).then(
-    (intervals) => (intervals?.length ? intervalsToHole(wanted, intervals) : null),
-    withContext('parseAssayHole'),
-  );
+  let wanted;
+  // Inside the promise, so an uncoercible hole ID rejects as on main.
+  return new Promise((resolve, reject) => {
+    wanted = `${holeId}`.trim();
+    if (!wanted) {
+      reject(withDataErrorContext('parseAssayHole', new Error('Missing hole id')));
+      return;
+    }
+    resolve(scanWith(file, sourceColumnMap, (scanner) => scanner.readHoleIntervals(wanted)).then(
+      (intervals) => (intervals?.length ? intervalsToHole(wanted, intervals) : null),
+      withContext('parseAssayHole'),
+    ));
+  });
 }
 
 /**

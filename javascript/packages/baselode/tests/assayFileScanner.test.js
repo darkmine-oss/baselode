@@ -287,6 +287,27 @@ describe('column standardizers', () => {
     expect(parseSpy).toHaveBeenCalledTimes(2);
   });
 
+  it('rejects, rather than throws, on an uncoercible hole ID', () => {
+    let result;
+    expect(() => { result = parseAssayHole(csvFile(), Symbol('x')); }).not.toThrow();
+    return expect(result).rejects.toThrow();
+  });
+
+  it('classifies a metadata request under the non-value fields at request time', async () => {
+    const { ASSAY_NON_VALUE_FIELDS } = await import('../src/data/assayFieldSets.js');
+    const file = csvFile();
+    const first = parseAssayHoleIdsWithAssays(file);
+    ASSAY_NON_VALUE_FIELDS.add('au_ppm');
+    try {
+      const second = parseAssayHoleIdsWithAssays(file);
+      expect((await first).map(({ holeId }) => holeId)).toEqual(['DH1', 'DH3', 'DH2']);
+      // DH2's only value is Au.
+      expect((await second).map(({ holeId }) => holeId)).toEqual(['DH1', 'DH3']);
+    } finally {
+      ASSAY_NON_VALUE_FIELDS.delete('au_ppm');
+    }
+  });
+
   it('rejects, rather than throws, on an invalid column map', () => {
     const bad = { drill: { toString: null } };
     let result;
