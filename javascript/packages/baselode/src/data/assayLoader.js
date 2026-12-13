@@ -296,9 +296,10 @@ class AssayFileScanner {
   _scan(batch) {
     const { wanted } = batch;
     const cached = this._currentMetadata();
-    // Remembered sources collect both ID lists for later requests; one-off
-    // sources (CSV text) only the lists asked for.
-    const lists = this.cacheable ? new Set(['holeIds', 'holeIdsWithAssays']) : batch.lists;
+    // Hole IDs are collected only when asked for (a hole read stays
+    // proportional to its intervals). A remembered source then collects both
+    // lists for later requests; a one-off source only the lists asked for.
+    const lists = this.cacheable && batch.lists.size ? new Set(['holeIds', 'holeIdsWithAssays']) : batch.lists;
     const needMetadata = !cached && lists.size > 0;
     // Classify rows against a snapshot of the non-value fields, so a change
     // during the pass does not mix policies.
@@ -310,33 +311,40 @@ class AssayFileScanner {
     const withAssays = new Map();
     const intervalsByHole = new Map();
     const standardize = createColumnStandardizer(this.sourceColumnMap);
+    // Collected IDs get their own storage as they are found: parsed strings
+    // can be slices of whole CSV chunks, which keeping them would hold on to.
+    const ownCopies = new Map();
+    const own = (id) => {
+      let copy = ownCopies.get(id);
+      if (copy === undefined) {
+        copy = detachedString(id);
+        ownCopies.set(id, copy);
+      }
+      return copy;
+    };
     const pass = new Promise((resolve, reject) => {
       Papa.parse(this.file, {
         ...PAPA_ASSAY_OPTIONS,
         step: (results) => {
           const row = standardize(results.data);
-          if (collectIds) addHoleId(holeIds, row);
-          if (collectWithAssays) addHoleWithAssays(withAssays, row, nonValueFields);
+          if (collectIds || collectWithAssays) {
+            const raw = row[HOLE_ID];
+            const id = raw === undefined ? '' : `${raw}`.trim();
+            if (id !== '') {
+              if (collectIds && !holeIds.has(id)) holeIds.add(own(id));
+              if (collectWithAssays && !withAssays.has(id) && hasAssayValue(row, nonValueFields)) {
+                withAssays.set(own(id), true);
+              }
+            }
+          }
           if (wanted.size) addInterval(intervalsByHole, row, wanted);
         },
         complete: () => {
           let metadata = cached;
           if (needMetadata) {
-            // Kept IDs get their own storage: parsed strings can be slices
-            // of whole CSV chunks, which caching them would keep alive.
-            const own = this.cacheable ? new Map() : null;
-            const detach = (id) => {
-              if (!own) return id;
-              let copy = own.get(id);
-              if (copy === undefined) {
-                copy = detachedString(id);
-                own.set(id, copy);
-              }
-              return copy;
-            };
             metadata = {
-              holeIds: collectIds ? Array.from(holeIds, detach) : null,
-              holeIdsWithAssays: collectWithAssays ? Array.from(withAssays.keys(), detach) : null,
+              holeIds: collectIds ? Array.from(holeIds) : null,
+              holeIdsWithAssays: collectWithAssays ? Array.from(withAssays.keys()) : null,
               policy,
             };
             // Only complete metadata of a remembered source is kept.
@@ -368,9 +376,9 @@ const scannersBySource = new WeakMap();
 const MAX_COLUMN_MAPS_PER_FILE = 8;
 
 function assayFileScanner(file, sourceColumnMap) {
-  // Only objects (File, Blob) can be remembered; other inputs Papa accepts
-  // get a scanner of their own.
-  if (file === null || (typeof file !== 'object' && typeof file !== 'function')) {
+  // Only File and Blob inputs can be read again, so only they are remembered
+  // and share passes. Text and one-shot streams are read at once.
+  if (typeof Blob === 'undefined' || !(file instanceof Blob)) {
     return new AssayFileScanner(file, sourceColumnMap, false);
   }
   let byColumnMap = scannersBySource.get(file);

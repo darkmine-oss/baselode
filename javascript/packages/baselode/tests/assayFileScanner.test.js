@@ -61,6 +61,21 @@ describe('File-based assay parsers', () => {
     expect(holes[2]).toBeNull();
   });
 
+  it('does not collect hole IDs for a hole read', async () => {
+    const file = csvFile();
+    await parseAssayHole(file, 'DH1');
+    await parseAssayHoleIds(file);
+    expect(parseSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads a one-shot stream at once', async () => {
+    const { PassThrough } = await import('node:stream');
+    const stream = new PassThrough();
+    const ids = parseAssayHoleIds(stream);
+    stream.end(CSV);
+    expect(await ids).toEqual(['DH1', 'DH2', 'DH3']);
+  });
+
   it('shares a pass between metadata and hole requests, then remembers the hole ids', async () => {
     const file = csvFile();
     const [withAssays, hole] = await Promise.all([parseAssayHoleIdsWithAssays(file), parseAssayHole(file, 'DH2')]);
@@ -125,18 +140,19 @@ describe('File-based assay parsers', () => {
 
   it('does not read the file again for a metadata request queued behind its pass', async () => {
     const file = csvFile();
-    const hole = parseAssayHole(file, 'DH1');
+    const first = parseAssayHoleIdsWithAssays(file);
     await Promise.resolve();
     await Promise.resolve();
     const ids = parseAssayHoleIds(file);
     await expect(ids).resolves.toEqual(['DH1', 'DH2', 'DH3']);
-    await hole;
+    await first;
     expect(parseSpy).toHaveBeenCalledTimes(1);
   });
 
   it('answers a metadata request made during a pass from that pass', async () => {
     const file = csvFile();
     const first = parseAssayHole(file, 'DH1');
+    parseAssayHoleIdsWithAssays(file);
     await Promise.resolve();
     await Promise.resolve();
     expect(parseSpy).toHaveBeenCalledTimes(1);
