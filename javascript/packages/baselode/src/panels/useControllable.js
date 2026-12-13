@@ -6,6 +6,20 @@
 import { useCallback, useRef, useState } from 'react';
 
 /**
+ * Whether merging `patch` into `current` with object spread would change it:
+ * spread copies own enumerable keys, symbols included, and adds a key that
+ * is absent even when its value is undefined.
+ */
+function patchChanges(current, patch) {
+  if (patch == null) return false;
+  if (typeof patch !== 'object') return true;
+  return Reflect.ownKeys(patch).some((key) => Object.prototype.propertyIsEnumerable.call(patch, key)
+    && (current == null
+      || !Object.prototype.hasOwnProperty.call(current, key)
+      || !Object.is(current[key], patch[key])));
+}
+
+/**
  * Controlled / uncontrolled state hook used by every panel.
  *
  * When the caller passes `{ value, onChange }`, the hook is fully
@@ -66,13 +80,17 @@ export function useControllable({ value, onChange, defaultValue } = {}) {
       // Patch functions returning null / undefined → no-op (the
       // current state stays).  Same shape as React's `setState`
       // returning early when the next value is the same reference.
+      // Other patches always reach the owner: its pending updates are not
+      // visible here, so "unchanged" cannot be judged safely.
       if (patch == null) return;
       onChange({ ...current, ...patch });
       return;
     }
     setInternal((current) => {
       const patch = typeof patchOrFn === 'function' ? patchOrFn(current) : patchOrFn;
-      if (patch == null) return current;
+      // A patch that changes nothing keeps the same state object, so the
+      // panel does not re-plot.
+      if (!patchChanges(current, patch)) return current;
       return { ...current, ...patch };
     });
   }, [isControlled, value, onChange]);

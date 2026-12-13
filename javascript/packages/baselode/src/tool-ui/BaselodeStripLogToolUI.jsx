@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Plotly from 'plotly.js-dist-min';
 import {
   DISPLAY_CATEGORICAL,
@@ -132,6 +132,17 @@ function getLegendItems(plotData) {
     .filter(Boolean);
 }
 
+// A ref holding the latest committed value, so effects can call the current
+// callback without listing it as a dependency (callers often pass a new
+// function on every render).
+function useLatest(value) {
+  const ref = useRef(value);
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
+
 function applyDepthRange(layout, depthRange) {
   if (!depthRange) return layout;
 
@@ -246,6 +257,11 @@ function StripLogTrack({
     [track.displayType]
   );
 
+  const onIntervalClickRef = useLatest(onIntervalClick);
+  const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
+  const hasIntervalClick = Boolean(onIntervalClick);
+  const hasDepthRangeChange = Boolean(onDepthRangeChange);
+
   useEffect(() => {
     const target = ref.current;
     if (!target) return undefined;
@@ -257,7 +273,8 @@ function StripLogTrack({
 
     const handleClick = (event) => {
       const point = event?.points?.[0];
-      if (!point || !onIntervalClick) return;
+      const handleIntervalClick = onIntervalClickRef.current;
+      if (!point || !handleIntervalClick) return;
       const cd = Array.isArray(point.customdata) ? point.customdata : [];
       // customdata layouts: stacked-assay traces store [trueValue, from, to]
       // (one series per assay); composition stores [rawValue, pct, from, to];
@@ -279,7 +296,7 @@ function StripLogTrack({
         to = point.y;
         if (chartType === 'two-curve') property = point.data?.name || track.property;
       }
-      onIntervalClick({
+      handleIntervalClick({
         trackId: track.id || track.property,
         property,
         value,
@@ -291,8 +308,9 @@ function StripLogTrack({
 
     const handleRelayout = (update) => {
       const nextRange = extractDepthRange(update);
-      if (nextRange && onDepthRangeChange) {
-        onDepthRangeChange({
+      const handleDepthRangeChange = onDepthRangeChangeRef.current;
+      if (nextRange && handleDepthRangeChange) {
+        handleDepthRangeChange({
           trackId: track.id || track.property,
           depthRange: nextRange,
         });
@@ -322,10 +340,10 @@ function StripLogTrack({
       console.warn('Plot render error', error);
     }
 
-    if (onIntervalClick) {
+    if (hasIntervalClick) {
       target.on?.('plotly_click', handleClick);
     }
-    if (onDepthRangeChange) {
+    if (hasDepthRangeChange) {
       target.on?.('plotly_relayout', handleRelayout);
     }
 
@@ -336,8 +354,8 @@ function StripLogTrack({
     };
   }, [
     height,
-    onDepthRangeChange,
-    onIntervalClick,
+    hasDepthRangeChange,
+    hasIntervalClick,
     plotConfig.data,
     plotConfig.layout,
     showModeBar,
@@ -483,6 +501,8 @@ export function BaselodeStripLogToolUI({
     })),
     [allowChartTypeSelection, allowPropertySelection, classified, selectableProperties, showLegend, tracks]
   );
+  // A new controlled range redraws the tracks even when its depths are
+  // unchanged, which restores a track whose zoom the parent rejected.
   const controlledDepthRange = normalizeDepthRange(depthRange);
   const initialDepthRange = controlledDepthRange ?? normalizeDepthRange(defaultDepthRange);
   const [trackState, setTrackState] = useState(normalizedInitialTracks);
@@ -499,6 +519,15 @@ export function BaselodeStripLogToolUI({
   }, [controlledDepthRange?.[0], controlledDepthRange?.[1]]);
 
   const resolvedDepthRange = controlledDepthRange ?? localDepthRange;
+  const controlledDepthRangeRef = useLatest(controlledDepthRange);
+  const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
+  // Stable, so passing it to every track does not redraw them on each render.
+  const handleDepthRangeChange = useCallback((event) => {
+    if (!controlledDepthRangeRef.current && event?.depthRange) {
+      setLocalDepthRange(event.depthRange);
+    }
+    onDepthRangeChangeRef.current?.(event);
+  }, [controlledDepthRangeRef, onDepthRangeChangeRef]);
 
   function handleTrackChange(nextTrack) {
     const nextState = trackState.map((track) => {
@@ -569,12 +598,7 @@ export function BaselodeStripLogToolUI({
             depthRange={resolvedDepthRange}
             onTrackChange={handleTrackChange}
             onIntervalClick={onIntervalClick}
-            onDepthRangeChange={(event) => {
-              if (!controlledDepthRange && event?.depthRange) {
-                setLocalDepthRange(event.depthRange);
-              }
-              onDepthRangeChange?.(event);
-            }}
+            onDepthRangeChange={handleDepthRangeChange}
           />
         ))}
       </div>

@@ -64,14 +64,14 @@ export function BaselodeHistogramPanel({
 
   useEffect(() => {
     if (!numerics.length) return;
-    setState((current) => (current.prop ? {} : { prop: numerics[0] }));
+    setState((current) => (current.prop ? null : { prop: numerics[0] }));
   }, [numerics, setState]);
 
   useEffect(() => {
     if (!categoricals.length) return;
     const defaultColor = defaultColorByColumn(categoricals);
     if (!defaultColor) return;
-    setState((current) => (current.groupBy ? {} : { groupBy: defaultColor }));
+    setState((current) => (current.groupBy ? null : { groupBy: defaultColor }));
   }, [categoricals, setState]);
 
   const config = useMemo(() => buildHistogramPlotConfig(rows || [], {
