@@ -324,6 +324,16 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(scene.camera.position.equals(pose)).toBe(true);
   });
 
+  it('applies changed orbit limits on the next requested frame', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
+    idleDraws(scene, 0, 500);
+    scene.controls.maxDistance = 10;
+    scene.requestRender();
+    expect(scene._tick(500, 0.016)).toBe(true);
+    expect(scene.controls.getDistance()).toBeCloseTo(10, 9);
+    expect(idleDraws(scene, 516, 2_000)).toBeLessThanOrEqual(1);
+  });
+
   it('keeps the camera world matrix at the drawn pose', () => {
     const scene = makeOrbitScene(new THREE.Vector3(0, -1e-3, 5_000), new THREE.Vector3(412_345, 7_012_345, 0));
     idleDraws(scene, 0, 500);
@@ -341,6 +351,22 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(scene._tick(0, 0.016)).toBe(true);
     expect(scene._tick(16, 0.016)).toBe(true);
     expect(scene._tick(32, 0.016)).toBe(false);
+  });
+});
+
+describe('raster overlay textures', () => {
+  it('requests a frame when an overlay texture finishes loading', async () => {
+    const { addRasterOverlay } = await import('../src/viz/rasterOverlayScene.js');
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    scene.rasterOverlays = new Map();
+    const texture = new THREE.Texture();
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture }));
+    addRasterOverlay(scene, { id: 'r', mesh });
+    scene._tick(0, 0.016);
+    expect(scene._tick(16, 0.016)).toBe(false);
+    texture.needsUpdate = true; // as TextureLoader does when the image arrives
+    expect(texture.version).toBe(1);
+    expect(scene._tick(32, 0.016)).toBe(true);
   });
 });
 

@@ -189,6 +189,25 @@ export function addRasterOverlay(sceneCtx, layer) {
   }
   sceneCtx.rasterOverlays.set(layer.id, layer);
   sceneCtx.scene.add(layer.mesh);
+  requestRenderOnTextureUpdate(layer.mesh?.material?.map, sceneCtx);
+}
+
+const TEXTURE_NEEDS_UPDATE = Object.getOwnPropertyDescriptor(THREE.Texture.prototype, 'needsUpdate');
+
+/**
+ * Request a frame whenever `texture` is marked for upload, such as when an
+ * image passed in still loading arrives, so an on-demand scene shows it.
+ */
+function requestRenderOnTextureUpdate(texture, sceneCtx) {
+  if (!texture?.isTexture || !TEXTURE_NEEDS_UPDATE?.set || typeof sceneCtx?.requestRender !== 'function') return;
+  Object.defineProperty(texture, 'needsUpdate', {
+    configurable: true,
+    get: TEXTURE_NEEDS_UPDATE.get,
+    set(value) {
+      TEXTURE_NEEDS_UPDATE.set.call(this, value);
+      if (value) sceneCtx.requestRender();
+    },
+  });
 }
 
 /**

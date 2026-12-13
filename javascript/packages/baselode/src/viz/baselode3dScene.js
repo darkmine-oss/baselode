@@ -186,8 +186,10 @@ class Baselode3DScene {
     this._hoverStampMs = 0;
     this._interacting = false;
     this._lastInteractionMs = 0;
-    // Camera pose and orbit target after the last OrbitControls update.
+    // Camera pose and orbit target after the last OrbitControls update, and
+    // whether a requested frame should re-apply the controls.
     this._orbitPose = new Float64Array(10);
+    this._controlsDirty = true;
     this._pointerInside = false;
     this._pmrem = null;
     this._environment = null;
@@ -207,6 +209,9 @@ class Baselode3DScene {
    */
   requestRender() {
     this._needsRender = true;
+    // Also re-apply OrbitControls, so changed limits (distance, angles,
+    // zoom) take effect on a settled camera.
+    this._controlsDirty = true;
   }
 
   init(container) {
@@ -406,7 +411,9 @@ class Baselode3DScene {
   /**
    * Update OrbitControls only when something can have changed: the camera
    * or target moved since the last update (OrbitControls updates itself on
-   * pointer, wheel and key input), or automatic rotation or damping is on.
+   * pointer, wheel and key input), a frame was requested (which may follow
+   * a change to the controls' limits), or continuous rendering, automatic
+   * rotation or damping is on.
    * A settled camera is left untouched, so OrbitControls' round-off in
    * re-deriving the pose never moves it.
    * @private
@@ -414,9 +421,11 @@ class Baselode3DScene {
   _updateOrbitControls() {
     const controls = this.controls;
     const pose = this._orbitPose;
-    if (controls.autoRotate || controls.enableDamping || poseChanged(pose, this.camera, controls.target)) {
+    if (this._controlsDirty || this.options.renderMode === 'continuous'
+      || controls.autoRotate || controls.enableDamping || poseChanged(pose, this.camera, controls.target)) {
       controls.update();
     }
+    this._controlsDirty = false;
     writePose(pose, this.camera, controls.target);
   }
 
@@ -1163,6 +1172,7 @@ for (const name of Object.getOwnPropertyNames(Baselode3DScene.prototype)) {
   const invalidating = function invalidatingMethod(...args) {
     const result = method.apply(this, args);
     this._needsRender = true;
+    this._controlsDirty = true;
     return result;
   };
   Object.defineProperty(invalidating, 'name', { value: name });
