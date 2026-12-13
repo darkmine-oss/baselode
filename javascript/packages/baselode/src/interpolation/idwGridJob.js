@@ -19,6 +19,8 @@ export const IDW_WORKER_NAME = 'baselode-idw-grid';
  *   `{type: 'done', values, nodataMask}` with both buffers to transfer.
  */
 export function runIdwGridJob(job, post) {
+  // Acknowledge the job before the first (possibly long) slab.
+  post({ type: 'started' });
   const { samples, params, grid } = job;
   const index = buildIdwIndex(samples.xs, samples.ys, samples.zs, samples.vs, samples.cellSize, samples.hitVs);
   const [nx, ny, nz] = grid.dims;

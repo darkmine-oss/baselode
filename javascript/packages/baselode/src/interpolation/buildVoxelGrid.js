@@ -104,9 +104,15 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
 
   // An IDWSampler's field is evaluated a slab at a time by the typed-array
   // kernel, with the same results as calling getValueAt() per voxel.
-  // Only a plain IDWSampler: a subclass may change what getValueAt or
-  // nodataValue mean, so it is sampled voxel by voxel below.
-  if (sampler && Object.getPrototypeOf(sampler) === IDWSampler.prototype) {
+  // Only a plain IDWSampler: a subclass, or an instance with its own
+  // getValueAt or nodataValue, may change what they mean, so it is sampled
+  // voxel by voxel below.
+  if (
+    sampler
+    && Object.getPrototypeOf(sampler) === IDWSampler.prototype
+    && !Object.hasOwn(sampler, 'getValueAt')
+    && !Object.hasOwn(sampler, 'nodataValue')
+  ) {
     // Captured now, so a later setSamples() does not change this build.
     const samples = sampler.kernelSamples;
     const index = sampler.kernelIndex;

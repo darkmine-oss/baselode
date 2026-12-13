@@ -405,6 +405,23 @@ describe('IDW voxel grid in a worker', () => {
     expect(grid.nodataMask[0]).toBe(1);
   });
 
+  it('samples an instance with its own getValueAt voxel by voxel', async () => {
+    const sampler = new IDWSampler(samples, options);
+    sampler.getValueAt = () => null;
+    const grid = await buildVoxelGrid(sampler, bounds, [2, 2, 2], { worker: false });
+    expect(grid.nodataMask.every((m) => m === 1)).toBe(true);
+  });
+
+  it('falls back to the calling thread when a worker never acknowledges its job', async () => {
+    const reference = await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, { sync: true });
+    const silent = { terminated: false, terminate() { this.terminated = true; }, postMessage() {} };
+    const { runIdwGridInWorker } = await import('../src/interpolation/idwWorkerClient.js');
+    const sampler = new IDWSampler(samples, options);
+    const job = { samples: sampler.kernelSamples, params: sampler.kernelParams, grid: { min: reference.bounds.min, voxelSize: reference.voxelSize, dims } };
+    expect(await runIdwGridInWorker(job, { createWorker: async () => silent, startTimeoutMs: 20 })).toBeNull();
+    expect(silent.terminated).toBe(true);
+  });
+
   it('does not call a subclass setSamples from the constructor', () => {
     class TrackingSampler extends IDWSampler {
       #count = 0;

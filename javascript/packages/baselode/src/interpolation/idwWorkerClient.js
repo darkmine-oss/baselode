@@ -5,6 +5,11 @@
 
 import { IDW_WORKER_NAME } from './idwGridJob.js';
 
+// A worker that has not acknowledged its job by then is stopped and the
+// build runs on the calling thread (e.g. a runtime that dropped the worker
+// name, so the entry never installed its handler).
+const START_TIMEOUT_MS = 5000;
+
 /**
  * Start the IDW worker. Its code is bundled inline (started from a Blob
  * URL), so applications need no bundler or asset configuration; it is only
@@ -31,11 +36,13 @@ export async function createIdwWorker() {
  * @param {{cancelled: boolean}} [options.cancellationToken]
  * @param {() => Promise<Worker>} [options.createWorker] - Worker factory
  *   (defaults to {@link createIdwWorker}; replaceable for tests)
+ * @param {number} [options.startTimeoutMs=5000] - How long to wait for the
+ *   worker to acknowledge the job before falling back
  * @returns {Promise<{values: Float32Array, nodataMask: Uint8Array}|{cancelled: true}|null>}
  *   Rejects with the error if `onProgress` throws.
  */
 export async function runIdwGridInWorker(job, options = {}) {
-  const { onProgress, cancellationToken, createWorker = createIdwWorker } = options;
+  const { onProgress, cancellationToken, createWorker = createIdwWorker, startTimeoutMs = START_TIMEOUT_MS } = options;
   if (cancellationToken?.cancelled) return { cancelled: true };
   let worker;
   try {
@@ -54,6 +61,7 @@ export async function runIdwGridInWorker(job, options = {}) {
       if (settled) return;
       settled = true;
       clearInterval(poll);
+      clearTimeout(startTimer);
       worker.terminate();
       if (failed) reject(error); else resolve(result);
     };
@@ -61,8 +69,11 @@ export async function runIdwGridInWorker(job, options = {}) {
     const poll = setInterval(() => {
       if (cancellationToken?.cancelled) finish({ cancelled: true });
     }, 50);
+    const startTimer = setTimeout(() => finish(null), startTimeoutMs);
     worker.onmessage = (event) => {
       const message = event.data;
+      clearTimeout(startTimer);
+      if (message?.type === 'started') return;
       // A finished grid is used even if cancelled meanwhile, as the main
       // thread returns one cancelled after its last slab started.
       if (message?.type === 'done') {
