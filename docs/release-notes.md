@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Load the 3D scene and geophysics raster Tool UIs on first render from the `BASELODE_TOOL_UI_CONTRACTS` registry and the `baselode/assistant-ui` toolkit, so 2D-only chat UIs no longer load three.js. A histogram through `baselode/tool-ui` drops from 71 KB to 25 KB gzipped of eager Baselode code (three.js excluded). The directly exported components are unchanged. Add `baselode/tool-ui/registry`, the registry without the direct component exports, for bundlers and unbundled loaders that would otherwise fetch three.js eagerly through `baselode/tool-ui`.
+
 - Add native calibrated raw airborne radiometric processing from integer spectra through live-time/background/stripping/height/sensitivity corrections to K/eU/eTh, with conditional per-record covariance, signed quality flags, explicit calibration/acquisition guards, portable schemas/types/recipe replay and independent scientific tests.
 
 - Add bounded model reliability and registered-raster processing ensembles with explicit seeded perturbations, saved member replay, partial-failure/coverage ledgers, empirical model/vector statistics and masked anomaly-stability maps. Include native contracts/types, scientific ambiguity/line-geology/edge tests and portable examples.

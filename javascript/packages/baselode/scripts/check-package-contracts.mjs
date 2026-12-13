@@ -17,6 +17,7 @@ const publishedEntries = {
   './extent': ['dist/extent.js', 'types/extent.d.ts'],
   './tool-ui': ['dist/tool-ui.js', 'types/tool-ui.d.ts'],
   './tool-ui/contracts': ['dist/tool-ui-contracts.js', 'types/tool-ui-contracts.d.ts'],
+  './tool-ui/registry': ['dist/tool-ui-registry.js', 'types/tool-ui-registry.d.ts'],
   './assistant-ui': ['dist/assistant-ui.js', 'types/assistant-ui.d.ts'],
 };
 
@@ -27,8 +28,40 @@ for (const [entry, [runtime, types]] of Object.entries(publishedEntries)) {
   readFileSync(resolve(root, types));
 }
 
-for (const clientEntry of ['dist/tool-ui.js', 'dist/assistant-ui.js']) {
+for (const clientEntry of ['dist/tool-ui.js', 'dist/tool-ui-registry.js', 'dist/assistant-ui.js']) {
   assert.match(readFileSync(resolve(root, clientEntry), 'utf8').slice(0, 80), /"use client";/);
+}
+
+// Rendering a 2D Tool UI through the contract registry must not load three.js:
+// the 3D scene and raster viewer are loaded on demand. Walk the static
+// imports (including side-effect imports) of the entries that expose the
+// registry without direct component exports, and check none reach three.
+function staticImportGraph(entry) {
+  const seen = new Set();
+  const external = new Set();
+  const queue = [entry];
+  const specifiers = /(?:^|[;\n])\s*(?:import\s*(?:[^;"'()]*?\bfrom\s*)?|export\s[^;"']*?\bfrom\s*)"([^"]+)"/g;
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const source = readFileSync(resolve(root, 'dist', file), 'utf8');
+    for (const [, specifier] of source.matchAll(specifiers)) {
+      if (specifier.startsWith('./')) queue.push(specifier.slice(2));
+      else external.add(specifier);
+    }
+  }
+  return external;
+}
+for (const entry of ['assistant-ui.js', 'tool-ui-registry.js']) {
+  const staticImports = staticImportGraph(entry);
+  assert(staticImports.has('react'), `static import walk found no imports in ${entry}`);
+  for (const specifier of staticImports) {
+    assert(
+      specifier !== 'three' && !specifier.startsWith('three/') && specifier !== 'three-viewport-gizmo',
+      `${entry} statically imports ${specifier}; the 3D scene must load on demand`,
+    );
+  }
 }
 
 const contracts = await import(pathToFileURL(resolve(root, 'dist/tool-ui-contracts.js')));

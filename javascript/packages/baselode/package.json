@@ -35,6 +35,10 @@
       "types": "./types/tool-ui.d.ts",
       "import": "./dist/tool-ui.js"
     },
+    "./tool-ui/registry": {
+      "types": "./types/tool-ui-registry.d.ts",
+      "import": "./dist/tool-ui-registry.js"
+    },
     "./tool-ui/contracts": {
       "types": "./types/tool-ui-contracts.d.ts",
       "import": "./dist/tool-ui-contracts.js"
