@@ -221,7 +221,9 @@ export function buildCollarDropLines(holesMeta, singlePointHoles, datumZ, opts =
  *   group's world transform (kept for compatibility)
  */
 export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}) {
-  if (!labelGroup || !labelGroup.visible || !camera) return;
+  if (!labelGroup || !camera) return;
+  // three.js draws nothing under a hidden ancestor: draw no labels for it.
+  for (let node = labelGroup; node; node = node.parent) if (!node.visible) return;
   const px = opts.pixelHeight ?? 18;
   const fadeStart = opts.fadeStart ?? Infinity;
   const fadeEnd = opts.fadeEnd ?? Infinity;
@@ -230,7 +232,8 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   // Label positions to clip space, to leave labels out of view out of the
   // limit: a label counts while any part of it (its pixel size around the
   // anchor) is on screen.
-  camera.updateMatrixWorld();
+  // With their parents, as the renderer will before drawing.
+  camera.updateWorldMatrix(true, false);
   labelGroup.updateWorldMatrix(true, false);
   const toClip = new THREE.Matrix4()
     .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)

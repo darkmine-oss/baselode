@@ -327,6 +327,32 @@ describe('hole labels', () => {
     expect(group.children[0].visible).toBe(true);
   });
 
+  it('uses the camera as its moved parent places it', () => {
+    const rig = new THREE.Group();
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(0, 0, 500);
+    rig.add(camera);
+    const group = buildHoleLabels([
+      { id: 'old', index: 0, collar: new THREE.Vector3(0, 0, 0) },
+      { id: 'new', index: 1, collar: new THREE.Vector3(500, 0, 0) },
+    ], [], { lift: 0 });
+    updateLabelSprites(group, camera, 800);
+    rig.position.x = 500; // moved since the camera's last update
+    updateLabelSprites(group, camera, 800);
+    expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['new']);
+  });
+
+  it('draws no label under a hidden parent', () => {
+    const layer = new THREE.Group();
+    const group = buildHoleLabels(gridHoles(100), [], { lift: 5 });
+    layer.add(group);
+    layer.visible = false;
+    const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);
+    camera.position.set(0, 0, 1000);
+    updateLabelSprites(group, camera, 800);
+    expect(canvases).toBe(0);
+  });
+
   it('clips only labels that may cross a section plane', () => {
     const group = buildHoleLabels(gridHoles(400, 5), [], { lift: 0 });
     const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);
