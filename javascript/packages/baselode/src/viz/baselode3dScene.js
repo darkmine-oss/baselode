@@ -631,7 +631,10 @@ class Baselode3DScene {
     }
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    if (this.gizmo) this.gizmo.update();
+    // update(false): refresh the gizmo only. Its default also runs
+    // OrbitControls.update(), which re-aims the camera at the orbit target
+    // even in walk mode.
+    if (this.gizmo) this.gizmo.update(false);
     resizeGlow(this, width, height);
   }
 
@@ -644,10 +647,7 @@ class Baselode3DScene {
     }
     this._listeners.forEach(({ target, type, fn, opts }) => target.removeEventListener(type, fn, opts));
     this._listeners = [];
-    if (this.gizmo) {
-      this.gizmo.dispose();
-      this.gizmo = null;
-    }
+    this._disposeGizmo();
     this.viewChangeHandler = null;
     this.hoverHandler = null;
     _clearBlocks(this);
@@ -977,7 +977,7 @@ class Baselode3DScene {
     if (this.scene.fog) this.scene.fog.color.copy(c);
     if (wasDark !== this.isDarkBackground) {
       if (this.options.gizmo) {
-        const turning = Boolean(this.gizmo?.animating);
+        const turning = Boolean(this.gizmo?.animating || this._gizmoInteracting);
         this._createGizmo();
         // A gizmo replaced mid-turn never re-enables the orbit controls it
         // disabled: restore what the control mode wants. Otherwise leave
@@ -1117,9 +1117,48 @@ class Baselode3DScene {
   // Internals
   // ---------------------------------------------------------------------------
 
+  /**
+   * Redraw on gizmo changes, and note when a drag or turn is under way: the
+   * gizmo disables orbit input for it and only its own end re-enables it.
+   * @private
+   */
+  _watchGizmo() {
+    const gizmo = this.gizmo;
+    gizmo.addEventListener('start', () => { this._gizmoInteracting = true; });
+    gizmo.addEventListener('change', () => this.requestRender());
+    // Releasing a drag clears the face highlight without a 'change' event.
+    gizmo.addEventListener('end', () => {
+      if (this.gizmo === gizmo) this._gizmoInteracting = false;
+      this.requestRender();
+    });
+  }
+
+  /**
+   * Dispose the gizmo and everything it drew with. three-viewport-gizmo
+   * 2.2's dispose() removes children while iterating over them, so it
+   * misses about half; the rest are disposed here.
+   * @private
+   */
+  _disposeGizmo() {
+    const gizmo = this.gizmo;
+    if (!gizmo) return;
+    const children = [...(gizmo.children || [])];
+    gizmo.dispose();
+    children.forEach((child) => child.traverse?.((node) => {
+      node.geometry?.dispose?.();
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      materials.forEach((material) => {
+        material?.map?.dispose?.();
+        material?.dispose?.();
+      });
+    }));
+    this.gizmo = null;
+    this._gizmoInteracting = false;
+  }
+
   _createGizmo() {
     if (!this.renderer || !this.camera) return;
-    if (this.gizmo) { this.gizmo.dispose(); this.gizmo = null; }
+    this._disposeGizmo();
     const dark = this.isDarkBackground;
     const accent = this.options.accent;
     const size = this.options.gizmoSize;
@@ -1174,9 +1213,7 @@ class Baselode3DScene {
       });
       pinGizmoToZUp(this.gizmo);
       this.gizmo.attachControls(this.controls);
-      this.gizmo.addEventListener('change', () => this.requestRender());
-      // Releasing a drag clears the face highlight without a 'change' event.
-      this.gizmo.addEventListener('end', () => this.requestRender());
+      this._watchGizmo();
     } catch (err) {
       console.warn('Baselode3DScene: cube gizmo unavailable, falling back to sphere', err);
       this.gizmo = new ViewportGizmo(this.camera, this.renderer, {
@@ -1184,9 +1221,7 @@ class Baselode3DScene {
       });
       pinGizmoToZUp(this.gizmo);
       this.gizmo.attachControls(this.controls);
-      this.gizmo.addEventListener('change', () => this.requestRender());
-      // Releasing a drag clears the face highlight without a 'change' event.
-      this.gizmo.addEventListener('end', () => this.requestRender());
+      this._watchGizmo();
     } finally {
       THREE.Object3D.DEFAULT_UP.copy(savedUp);
     }

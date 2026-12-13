@@ -356,6 +356,46 @@ describe('Baselode3DScene.dispose', async () => {
     expect(scene.controls.enabled).toBe(false);
   });
 
+  it('re-enables orbit input when the background replaces the gizmo mid-drag', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.scene = new THREE.Scene();
+    scene._createGizmo = vi.fn();
+    scene.controls = { enabled: false }; // disabled by the gizmo for a drag
+    scene.controlMode = 'orbit';
+    scene.isDarkBackground = false;
+    scene.gizmo = { animating: false }; // drags do not set animating
+    scene._gizmoInteracting = true;
+    scene.setBackground('black');
+    expect(scene.controls.enabled).toBe(true);
+  });
+
+  it('disposes every gizmo material, texture and geometry', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    const gizmo = new THREE.Object3D();
+    const parts = Array.from({ length: 7 }, () => {
+      const map = new THREE.Texture();
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map }));
+      gizmo.add(mesh);
+      return { mesh, disposed: [vi.spyOn(mesh.geometry, 'dispose'), vi.spyOn(mesh.material, 'dispose'), vi.spyOn(map, 'dispose')] };
+    });
+    // As three-viewport-gizmo 2.2 does: remove while iterating, skipping some.
+    gizmo.dispose = () => { gizmo.children.forEach((child) => gizmo.remove(child)); };
+    scene.gizmo = gizmo;
+    scene._disposeGizmo();
+    parts.forEach(({ disposed }) => disposed.forEach((spy) => expect(spy).toHaveBeenCalled()));
+    expect(scene.gizmo).toBe(null);
+  });
+
+  it('resizes the gizmo without driving the orbit controls', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.container = { clientWidth: 400, clientHeight: 300 };
+    scene.renderer = { setSize() {} };
+    scene.gizmo = { update: vi.fn() };
+    scene.resize();
+    expect(scene.gizmo.update).toHaveBeenCalledWith(false);
+  });
+
   it('refreshes the gizmo when the view is reset', () => {
     const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
     scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
