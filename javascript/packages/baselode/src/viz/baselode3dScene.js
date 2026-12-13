@@ -406,9 +406,12 @@ class Baselode3DScene {
    * @returns {boolean} Whether a frame was drawn
    */
   _tick(now, delta) {
-    const tweenWasActive = Boolean(this._cameraTween);
     const tweening = updateCameraTween(this, now);
-    if (tweenWasActive && !this._cameraTween) this._syncWalkHeading(); // a fit just ended
+    // A fit that ended, or was cancelled since the last frame, leaves walk
+    // controls to catch up with where it put the camera.
+    const tweenActive = Boolean(this._cameraTween);
+    if (this._tweenWasActive && !tweenActive) this._syncWalkHeading();
+    this._tweenWasActive = tweenActive;
     if (this.controlMode === 'fly' && this.flyControls?.enabled) {
       this.flyControls.update(delta);
     } else if (this.controls && !tweening) {
@@ -841,7 +844,7 @@ class Baselode3DScene {
   resetView() {
     if (!this.camera) return;
     this._takeCamera();
-    if (this.camera.isOrthographicCamera) this.setProjection('perspective');
+    this._switchToPerspective();
     this.camera.position.set(...DEFAULT_CAMERA_POSITION);
     this.controls?.target.set(0, 0, 0);
     this.camera.lookAt(0, 0, 0);
@@ -860,6 +863,16 @@ class Baselode3DScene {
       this.gizmo.animating = false;
       if (this.controls) this.controls.enabled = this.controlMode !== 'fly';
     }
+  }
+
+  /**
+   * Switch an orthographic camera to perspective on the scene's own
+   * initiative, telling projection listeners (such as a projection button).
+   * @private
+   */
+  _switchToPerspective() {
+    if (!this.camera?.isOrthographicCamera) return;
+    if (this.setProjection('perspective')) this.projectionChangeHandler?.(this.getProjection());
   }
 
   /**
@@ -976,9 +989,7 @@ class Baselode3DScene {
     this._takeCamera();
     // Walking needs perspective: in orthographic, moving changes no scale,
     // and the projection shortcut is off in walk mode.
-    if ((mode === 'fly' || mode === 'walk') && this.camera?.isOrthographicCamera) {
-      this.setProjection('perspective');
-    }
+    if (mode === 'fly' || mode === 'walk') this._switchToPerspective();
     setControlMode(this, mode);
   }
 
@@ -1184,7 +1195,11 @@ class Baselode3DScene {
   _attachPointerHandlers() {
     const canvas = this.renderer.domElement;
     this._listen(canvas, 'pointerdown', (e) => {
-      cancelCameraTween(this);
+      if (this._cameraTween) {
+        cancelCameraTween(this);
+        // A walk-mode drag carries on from where the fit left the camera.
+        this._syncWalkHeading();
+      }
       this._lastInteractionMs = nowMs();
       try { canvas.focus({ preventScroll: true }); } catch { /* ignore */ }
       if (this.controlMode !== 'orbit' || !this.controls?.enabled) return;

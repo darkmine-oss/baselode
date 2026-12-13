@@ -317,9 +317,27 @@ describe('Baselode3DScene.dispose', async () => {
     scene.controls = { enabled: true, target: new THREE.Vector3(), update() {} };
     scene.flyControls = { enabled: false, syncFromCamera() {}, setSpeedFromBounds() {} };
     scene.setProjection = vi.fn(() => { scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000); return true; });
+    const onProjection = vi.fn();
+    scene.setProjectionChangeHandler(onProjection);
     scene.setControlMode('fly');
     expect(scene.setProjection).toHaveBeenCalledWith('perspective');
+    expect(onProjection).toHaveBeenCalledWith('perspective');
     expect(scene.flyControls.enabled).toBe(true);
+  });
+
+  it('syncs walk heading when a fit is cancelled outside the tween', () => {
+    const scene = new RealScene({ gizmo: false, environment: false, pivotIndicator: false, keyboard: false });
+    scene.scene = new THREE.Scene();
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.renderer = { clear() {}, render() {} };
+    scene.container = { clientWidth: 400, clientHeight: 400 };
+    scene.flyControls = { enabled: true, syncFromCamera: vi.fn(), update() {} };
+    scene._tweenWasActive = true; // a fit was running on the last frame
+    scene._cameraTween = null; // and was cancelled since, say by a key handler
+    scene._tick(0, 0.016);
+    expect(scene.flyControls.syncFromCamera).toHaveBeenCalledTimes(1);
+    scene._tick(16, 0.016);
+    expect(scene.flyControls.syncFromCamera).toHaveBeenCalledTimes(1);
   });
 
   it('rejects views with null vectors without throwing', () => {
