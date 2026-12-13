@@ -1,0 +1,31 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+import { buildIdwIndex, fillIdwGrid } from './idwKernel.js';
+
+/**
+ * Evaluate an IDW voxel grid slab by slab, reporting progress after each
+ * slab. Runs in the IDW worker (see `idwGrid.worker.js`), or anywhere a
+ * caller wants the same messages.
+ *
+ * @param {{samples: {xs: Float64Array, ys: Float64Array, zs: Float64Array, vs: Float64Array, cellSize: number},
+ *   params: object, grid: {min: number[], voxelSize: number[], dims: number[]}}} job
+ * @param {(message: object, transfer?: Transferable[]) => void} post -
+ *   Receives `{type: 'progress', completed, total}` after each slab, then
+ *   `{type: 'done', values, nodataMask}` with both buffers to transfer.
+ */
+export function runIdwGridJob(job, post) {
+  const { samples, params, grid } = job;
+  const index = buildIdwIndex(samples.xs, samples.ys, samples.zs, samples.vs, samples.cellSize);
+  const [nx, ny, nz] = grid.dims;
+  const slab = nx * ny;
+  const total = slab * nz;
+  const values = new Float32Array(total);
+  const nodataMask = new Uint8Array(total);
+  for (let iz = 0; iz < nz; iz++) {
+    fillIdwGrid(index, params, grid, values, nodataMask, iz * slab, (iz + 1) * slab);
+    post({ type: 'progress', completed: (iz + 1) * slab, total });
+  }
+  post({ type: 'done', values, nodataMask }, [values.buffer, nodataMask.buffer]);
+}

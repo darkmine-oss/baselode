@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { SpatialHash3D } from './SpatialHash3D.js';
+import { buildIdwIndex, createIdwScratch, idwValueAt } from './idwKernel.js';
 
 /**
  * IDW interpolation options.
@@ -54,9 +54,10 @@ export class IDWSampler {
     this._nodataValue  = isFinite(nodataValue) ? nodataValue : NaN;
     this._epsilon      = Math.max(0, Number(epsilon));
 
-    /** @type {import('./SpatialHash3D.js').SpatialHash3D} */
-    this._index = new SpatialHash3D({ cellSize: cellSize ?? this._searchRadius });
-    this._index.build(Array.isArray(samples) ? samples : []);
+    this._cellSize = cellSize ?? this._searchRadius;
+    this._scratch = createIdwScratch();
+    this._result = { value: NaN, hit: -1 };
+    this.setSamples(samples);
   }
 
   // ---------------------------------------------------------------------------
@@ -73,36 +74,37 @@ export class IDWSampler {
    * @returns {number|null}
    */
   getValueAt(x, y, z) {
-    let candidates = this._index.queryRadius(x, y, z, this._searchRadius);
-    if (candidates.length === 0) return this._nodataValue;
+    const result = idwValueAt(this._index, this.kernelParams, x, y, z, this._scratch, this._result);
+    // An exact or near-exact hit returns the sample's own value.
+    return result.hit >= 0 ? this._samples[result.hit].value : result.value;
+  }
 
-    // Cap to maxNeighbors nearest, if requested
-    if (this._maxNeighbors !== null && candidates.length > this._maxNeighbors) {
-      candidates = _sortByDistance(candidates, x, y, z).slice(0, this._maxNeighbors);
-    }
+  /**
+   * The kernel parameters, for evaluating this sampler's field elsewhere
+   * (see `idwKernel.js`).
+   * @returns {{power: number, searchRadius: number, maxNeighbors: number|null,
+   *   minNeighbors: number, nodataValue: number, epsilon: number}}
+   */
+  get kernelParams() {
+    return {
+      power: this._power,
+      searchRadius: this._searchRadius,
+      maxNeighbors: this._maxNeighbors,
+      minNeighbors: this._minNeighbors,
+      nodataValue: this._nodataValue,
+      epsilon: this._epsilon,
+    };
+  }
 
-    if (candidates.length < this._minNeighbors) return this._nodataValue;
-
-    // IDW kernel
-    let weightSum = 0;
-    let valueSum  = 0;
-    for (const pt of candidates) {
-      const dx = pt.x - x, dy = pt.y - y, dz = pt.z - z;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      const d  = Math.sqrt(d2);
-
-      if (d < this._epsilon) {
-        // Exact or near-exact hit — return sample value immediately
-        return pt.value;
-      }
-
-      const w = 1.0 / Math.pow(d, this._power);
-      weightSum += w;
-      valueSum  += w * pt.value;
-    }
-
-    if (weightSum === 0) return this._nodataValue;
-    return valueSum / weightSum;
+  /**
+   * The sample coordinates and values as typed arrays, with the hash cell
+   * size, from which `buildIdwIndex()` rebuilds this sampler's index (for
+   * example in a worker).
+   * @returns {{xs: Float64Array, ys: Float64Array, zs: Float64Array, vs: Float64Array, cellSize: number}}
+   */
+  get kernelSamples() {
+    const { xs, ys, zs, vs } = this._index;
+    return { xs, ys, zs, vs, cellSize: this._index.cellSize };
   }
 
   // ---------------------------------------------------------------------------
@@ -139,22 +141,12 @@ export class IDWSampler {
    * @param {import('./InterpSamplePoint.js').InterpSamplePoint[]} samples
    */
   setSamples(samples) {
-    this._index.build(Array.isArray(samples) ? samples : []);
+    this._samples = Array.isArray(samples) ? samples.slice() : [];
+    const n = this._samples.length;
+    const xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n), vs = new Float64Array(n);
+    this._samples.forEach((pt, i) => {
+      xs[i] = pt.x; ys[i] = pt.y; zs[i] = pt.z; vs[i] = pt.value;
+    });
+    this._index = buildIdwIndex(xs, ys, zs, vs, this._cellSize);
   }
-}
-
-// ---------------------------------------------------------------------------
-// Private helpers
-// ---------------------------------------------------------------------------
-
-/**
- * @private
- * Sort an array of {x,y,z} objects by distance to (qx,qy,qz), ascending.
- */
-function _sortByDistance(pts, qx, qy, qz) {
-  return pts.slice().sort((a, b) => {
-    const dxa = a.x - qx, dya = a.y - qy, dza = a.z - qz;
-    const dxb = b.x - qx, dyb = b.y - qy, dzb = b.z - qz;
-    return (dxa * dxa + dya * dya + dza * dza) - (dxb * dxb + dyb * dyb + dzb * dzb);
-  });
 }

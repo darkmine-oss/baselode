@@ -2,6 +2,9 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+import { IDWSampler } from './IDWSampler.js';
+import { buildIdwIndex, fillIdwGrid } from './idwKernel.js';
+import { runIdwGridInWorker } from './idwWorkerClient.js';
 
 /**
  * A regular 3D voxel grid storing a scalar field.
@@ -33,10 +36,12 @@
  * Build a {@link VoxelGrid} by evaluating a scalar-field sampler at the center
  * of every voxel cell.
  *
- * The implementation uses asynchronous yielding (via `Promise`/micro-task
- * chunking) to avoid completely blocking the main thread for large grids.
- * Callers running in a Web Worker can pass `{ sync: true }` to disable
- * yielding.
+ * An unmodified {@link IDWSampler} is evaluated by the typed-array IDW kernel
+ * (`idwKernel.js`), with the same values as calling `getValueAt()` per voxel,
+ * in a Web Worker when one is available. Otherwise, and for any other
+ * sampler, the build runs on the calling thread, yielding to the event loop
+ * every ~12 ms of work.
+ * Callers already running in a Web Worker can pass `{ sync: true }`.
  *
  * Memory guidance:
  *   64^3  ≈   1 MB  (Float32 + Uint8)
@@ -47,13 +52,19 @@
  * @param {import('./computeVolumeBounds.js').VolumeBounds} bounds
  * @param {[number,number,number]} dims - [nx, ny, nz]
  * @param {object} [options]
- * @param {boolean} [options.sync=false] - Disable async yielding (for worker use)
+ * @param {boolean} [options.sync=false] - Build synchronously on the calling
+ *   thread, without yielding (for use inside a worker)
+ * @param {boolean} [options.worker=true] - Build an {@link IDWSampler}'s grid
+ *   in a Web Worker where available, falling back to the main thread if one
+ *   cannot start
+ * @param {() => Promise<Worker>} [options.createWorker] - Worker factory, for
+ *   tests (defaults to the bundled inline IDW worker)
  * @param {BuildProgressCallback} [options.onProgress] - Called after each XZ slab
  * @param {{ cancelled: boolean }} [options.cancellationToken] - Set .cancelled=true to abort
  * @returns {Promise<VoxelGrid>}
  */
 export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
-  const { sync = false, onProgress, cancellationToken } = options;
+  const { sync = false, onProgress, cancellationToken, worker = true, createWorker } = options;
 
   const [nx, ny, nz] = dims.map(d => Math.max(1, Math.round(d)));
 
@@ -77,8 +88,50 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
     : NaN;
   const sentinelIsFinite = Number.isFinite(sentinel);
 
-  const YIELD_EVERY = 4096; // voxels between async yields
+  // Yield to the event loop after this long working, rather than after a
+  // fixed voxel count: each setTimeout(0) costs a few ms of idle time.
+  const YIELD_AFTER_MS = 12;
+  let lastYield = _now();
+  const maybeYield = async () => {
+    if (sync || _now() - lastYield < YIELD_AFTER_MS) return;
+    await _yield();
+    lastYield = _now();
+  };
   let cursor = 0;
+
+  // An IDWSampler's field is evaluated a slab at a time by the typed-array
+  // kernel, with the same results as calling getValueAt() per voxel.
+  if (sampler instanceof IDWSampler && sampler.getValueAt === IDWSampler.prototype.getValueAt) {
+    const samples = sampler.kernelSamples;
+    const params = sampler.kernelParams;
+    const grid = { min: [minX, minY, minZ], voxelSize: [vx, vy, vz], dims: [nx, ny, nz] };
+    const result = { bounds, dims: [nx, ny, nz], voxelSize: [vx, vy, vz], values, nodataMask };
+
+    // Off the main thread where workers are available; on the main thread,
+    // with the same values, if the worker cannot start or fails.
+    if (!sync && worker && (createWorker || typeof Worker !== 'undefined')) {
+      const built = await runIdwGridInWorker({ samples, params, grid }, { onProgress, cancellationToken, createWorker });
+      if (built?.cancelled) return result;
+      if (built) return { ...result, values: built.values, nodataMask: built.nodataMask };
+    }
+
+    const index = buildIdwIndex(samples.xs, samples.ys, samples.zs, samples.vs, samples.cellSize);
+    const slab = nx * ny;
+    // Rows of one slab per call, so long slabs still yield.
+    const rowsPerChunk = Math.max(1, Math.floor(16384 / nx));
+    for (let iz = 0; iz < nz; iz++) {
+      if (cancellationToken?.cancelled) break;
+      for (let iy = 0; iy < ny; iy += rowsPerChunk) {
+        const from = iz * slab + iy * nx;
+        const to = iz * slab + Math.min(ny, iy + rowsPerChunk) * nx;
+        fillIdwGrid(index, params, grid, values, nodataMask, from, to);
+        cursor += to - from;
+        await maybeYield();
+      }
+      if (onProgress) onProgress({ completed: cursor, total });
+    }
+    return result;
+  }
 
   for (let iz = 0; iz < nz; iz++) {
     if (cancellationToken?.cancelled) break;
@@ -108,9 +161,7 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
         cursor++;
 
         // Yield to the event loop periodically to avoid main-thread freezes
-        if (!sync && cursor % YIELD_EVERY === 0) {
-          await _yield();
-        }
+        if (!sync && (cursor & 1023) === 0) await maybeYield();
       }
     }
 
@@ -142,6 +193,11 @@ export function voxelGridStats(bounds, dims) {
     voxelSize: [sizeX / nx, sizeY / ny, sizeZ / nz],
     total: nx * ny * nz,
   };
+}
+
+/** @private */
+function _now() {
+  return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
 }
 
 /** @private */
