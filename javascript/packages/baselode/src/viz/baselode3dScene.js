@@ -867,7 +867,23 @@ class Baselode3DScene {
       // A cancelled turn never sends its 'end' event.
       this._gizmoInteracting = false;
       if (this.controls) this.controls.enabled = this.controlMode !== 'fly';
+    } else if (this._gizmoInteracting) {
+      // A drag keeps moving the camera from document listeners the gizmo
+      // offers no way to cancel: replacing the gizmo detaches them.
+      this._replaceInteractingGizmo();
     }
+  }
+
+  /**
+   * Replace a gizmo that is mid-drag or mid-turn, restoring the orbit input
+   * it disabled, which only its own end would otherwise re-enable, and
+   * keeping walk mode facing where the interaction left the camera.
+   * @private
+   */
+  _replaceInteractingGizmo() {
+    this._createGizmo();
+    if (this.controls) this.controls.enabled = this.controlMode !== 'fly';
+    if (this.controlMode === 'fly') this._syncWalkHeading();
   }
 
   /**
@@ -979,12 +995,10 @@ class Baselode3DScene {
     if (this.scene.fog) this.scene.fog.color.copy(c);
     if (wasDark !== this.isDarkBackground) {
       if (this.options.gizmo) {
-        const turning = Boolean(this.gizmo?.animating || this._gizmoInteracting);
-        this._createGizmo();
-        // A gizmo replaced mid-turn never re-enables the orbit controls it
-        // disabled: restore what the control mode wants. Otherwise leave
-        // input as the host set it.
-        if (turning && this.controls) this.controls.enabled = this.controlMode !== 'fly';
+        // Orbit input is restored only after a replaced drag or turn;
+        // otherwise it stays as the host set it.
+        if (this.gizmo?.animating || this._gizmoInteracting) this._replaceInteractingGizmo();
+        else this._createGizmo();
       }
       _rebuildDrillholeAnnotations(this);
       this._rebuildAnchors();

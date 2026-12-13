@@ -404,6 +404,38 @@ describe('Baselode3DScene.dispose', async () => {
     expect(scene.camera.position.toArray()).toEqual([10, 0, 5]);
   });
 
+  it('ends a gizmo drag when a view is set in code', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.camera.up.set(0, 0, 1);
+    scene.controls = { enabled: false, target: new THREE.Vector3(), update() {} };
+    scene.controlMode = 'orbit';
+    const dragging = { animating: false };
+    scene.gizmo = dragging;
+    scene._gizmoInteracting = true;
+    scene._createGizmo = vi.fn(() => { scene.gizmo = { animating: false }; scene._gizmoInteracting = false; });
+    scene.setViewState({ camera: { x: 10, y: 0, z: 5 }, target: { x: 0, y: 0, z: 0 } });
+    expect(scene._createGizmo).toHaveBeenCalledTimes(1);
+    expect(scene.gizmo).not.toBe(dragging);
+    expect(scene.controls.enabled).toBe(true);
+  });
+
+  it('syncs walk heading when the background replaces a gizmo mid-drag', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.scene = new THREE.Scene();
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.controls = { enabled: false };
+    scene.controlMode = 'fly';
+    scene.flyControls = { enabled: true, syncFromCamera: vi.fn() };
+    scene.gizmo = { animating: false };
+    scene._gizmoInteracting = true;
+    scene._createGizmo = vi.fn();
+    scene.isDarkBackground = false;
+    scene.setBackground('black');
+    expect(scene.flyControls.syncFromCamera).toHaveBeenCalledTimes(1);
+    expect(scene.controls.enabled).toBe(false);
+  });
+
   it('forgets a cancelled gizmo turn when the background changes later', () => {
     const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
     scene.scene = new THREE.Scene();
