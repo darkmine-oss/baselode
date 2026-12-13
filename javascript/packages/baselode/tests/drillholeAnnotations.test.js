@@ -302,6 +302,31 @@ describe('hole labels', () => {
     expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['on']);
   });
 
+  it('ranks labels by their world distance in a moved group', () => {
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(1000, 0, 500);
+    const group = buildHoleLabels([
+      // Local x = 50 is nearer the camera's x = 1000 only if the group's
+      // translation is ignored.
+      { id: 'far', index: 0, collar: new THREE.Vector3(50, 0, 0) },
+      { id: 'near', index: 1, collar: new THREE.Vector3(0, 0, 0) },
+    ], [], { lift: 0 });
+    group.position.set(1000, 0, 0);
+    updateLabelSprites(group, camera, 800, { maxLabels: 1 });
+    expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['near']);
+  });
+
+  it('sizes labels on screen with the group scale', () => {
+    // Scaled by 2, an 18 px label is 9 units tall: centred at y = 103 it
+    // reaches down to 98.5, on screen.
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(0, 0, 500);
+    const group = buildHoleLabels([{ id: 'scaled', index: 0, collar: new THREE.Vector3(0, 51.5, 0) }], [], { lift: 0 });
+    group.scale.set(2, 2, 2);
+    updateLabelSprites(group, camera, 800);
+    expect(group.children[0].visible).toBe(true);
+  });
+
   it('clips only labels that may cross a section plane', () => {
     const group = buildHoleLabels(gridHoles(400, 5), [], { lift: 0 });
     const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);

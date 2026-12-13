@@ -217,7 +217,8 @@ export function buildCollarDropLines(holesMeta, singlePointHoles, datumZ, opts =
  *   clipping planes (sections, slices): labels whose anchor they cut away
  *   are not shown
  * @param {boolean} [opts.clipIntersection=false] - the renderer's setting
- * @param {THREE.Vector3} [opts.origin] - the group's world offset (sprite positions are local)
+ * @param {THREE.Vector3} [opts.origin] - ignored: distances use the
+ *   group's world transform (kept for compatibility)
  */
 export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}) {
   if (!labelGroup || !labelGroup.visible || !camera) return;
@@ -225,7 +226,6 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const fadeStart = opts.fadeStart ?? Infinity;
   const fadeEnd = opts.fadeEnd ?? Infinity;
   const limit = Math.max(0, Math.floor(opts.maxLabels ?? MAX_HOLE_LABEL_TEXTURES));
-  const camPos = opts.origin ? camera.position.clone().sub(opts.origin) : camera.position;
   const fades = !camera.isOrthographicCamera && Number.isFinite(fadeStart);
   // Label positions to clip space, to leave labels out of view out of the
   // limit: a label counts while any part of it (its pixel size around the
@@ -252,15 +252,17 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const pixelScale = spriteScaleForPixels(camera, viewportHeight, px);
   // A label's half size on screen in normalised device units: a screen-sized
   // sprite's scale times the projection's (zoomed) x and y factors.
-  const halfHeight = 0.5 * pixelScale * Math.abs(camera.projectionMatrix.elements[5]);
-  const halfWidthPerAspect = 0.5 * pixelScale * Math.abs(camera.projectionMatrix.elements[0]);
-  const groupScale = labelGroup.matrixWorld.getMaxScaleOnAxis();
+  // three.js applies the group's world scale to its sprites, per axis.
+  const groupScale = new THREE.Vector3().setFromMatrixScale(labelGroup.matrixWorld);
+  const halfHeight = 0.5 * pixelScale * groupScale.y * Math.abs(camera.projectionMatrix.elements[5]);
+  const halfWidthPerAspect = 0.5 * pixelScale * groupScale.x * Math.abs(camera.projectionMatrix.elements[0]);
+  const camPos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
   const world = new THREE.Vector3();
   const sphereMeets = (radius) => frustum.planes.every((plane) => plane.distanceToPoint(world) >= -radius);
   const drawnByRenderer = (sprite) => {
-    const least = Math.SQRT1_2 * Math.max(pixelScale, 1) * groupScale;
+    const least = Math.SQRT1_2 * Math.max(pixelScale * groupScale.y, groupScale.z);
     if (sphereMeets(least)) return true;
-    const radius = Math.SQRT1_2 * Math.max(pixelScale * aspectOf(sprite), pixelScale, 1) * groupScale;
+    const radius = Math.SQRT1_2 * Math.max(pixelScale * aspectOf(sprite) * groupScale.x, pixelScale * groupScale.y, groupScale.z);
     return radius > least && sphereMeets(radius);
   };
   // Section and slice planes (world space): three.js discards the
@@ -268,9 +270,10 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   // survives them.
   const planes = opts.clippingPlanes || [];
   const intersection = Boolean(opts.clipIntersection);
-  // Half the label's world height: screen-sized sprites scale with view
-  // depth (w) in perspective.
-  const halfWorldHeight = (w) => 0.5 * pixelScale * (camera.isOrthographicCamera ? 1 : w) * groupScale;
+  // Half the label's world diagonal for a width-to-height ratio:
+  // screen-sized sprites scale with view depth (w) in perspective.
+  const halfWorldDiagonal = (w, aspect) => 0.5 * pixelScale * (camera.isOrthographicCamera ? 1 : w)
+    * Math.hypot(groupScale.y, aspect * groupScale.x);
   // Cheap rejection before any text is measured: the anchor is further
   // behind a plane than any label could reach.
   const surelyCutAway = (reach) => (intersection
@@ -332,7 +335,8 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   let candidates = 0;
   for (let i = 0; i < n; i += 1) {
     const p = sprites[i].position;
-    const d = camPos.distanceTo(p);
+    world.copy(p).applyMatrix4(labelGroup.matrixWorld);
+    const d = camPos.distanceTo(world);
     const w = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15];
     const x = (m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12]) / w;
     const y = (m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]) / w;
@@ -348,13 +352,10 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     let inView = faded > 0.02 && w > 0 && z >= -1 && z <= 1 && Math.abs(y) < 1 + halfHeight
       && Math.abs(x) < 1 + halfWidthPerAspect * widest;
     let crossesPlane = false;
-    if (inView) {
-      world.copy(p).applyMatrix4(labelGroup.matrixWorld);
-      if (planes.length) {
-        const reach = halfWorldHeight(w) * Math.hypot(1, widest);
-        inView = !surelyCutAway(reach);
-        crossesPlane = inView && !surelyKept(reach);
-      }
+    if (inView && planes.length) {
+      const reach = halfWorldDiagonal(w, widest);
+      inView = !surelyCutAway(reach);
+      crossesPlane = inView && !surelyKept(reach);
     }
     if (inView && Math.abs(x) >= 1) inView = Math.abs(x) < 1 + halfWidthPerAspect * aspectOf(sprite);
     if (inView) inView = drawnByRenderer(sprite);
