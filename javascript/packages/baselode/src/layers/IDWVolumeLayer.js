@@ -230,13 +230,15 @@ export class IDWVolumeLayer {
     // 3. Voxel grid dims
     const dims = this._resolveDims(bounds);
 
-    // 4. Build voxel grid (async, with progress)
-    this._grid = await buildVoxelGrid(this._sampler, bounds, dims, {
+    // 4. Build voxel grid (async, with progress). Kept only if this build
+    // is still current: builds can finish out of order.
+    const grid = await buildVoxelGrid(this._sampler, bounds, dims, {
       onProgress:        opts.onProgress,
       cancellationToken: token,
     });
 
     if (token.cancelled) return;
+    this._grid = grid;
 
     // 5. Upload to renderer
     this._renderer.setGrid(this._grid, {

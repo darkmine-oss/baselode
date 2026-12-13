@@ -129,8 +129,10 @@ void main() {
     float norm  = span > 0.0 ? (raw - uDisplayMin) / span : 0.5;
 
     // Within the encoding's error (under 2^-22 of the data span) of the
-    // threshold counts as at it, so a voxel exactly at it is kept.
-    float tolerance = span > 0.0 ? uDataSpan * (1.0 / 1048576.0) / span : 0.0;
+    // threshold counts as at it, so a voxel exactly at it is kept; at most
+    // 1/1024 of the display range (under one colour step), so a display
+    // range far narrower than the data keeps a working threshold.
+    float tolerance = span > 0.0 ? min(uDataSpan * (1.0 / 1048576.0) / span, 1.0 / 1024.0) : 0.0;
     if (uThreshold >= 0.0 && norm < uThreshold - tolerance) continue;
 
     if (!haveFirstHit) {

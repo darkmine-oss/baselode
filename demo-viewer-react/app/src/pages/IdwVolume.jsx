@@ -221,6 +221,7 @@ function IdwVolumeDemo() {
     const { scene } = sceneRef.current;
 
     let cancelled = false;
+    let pending = null;
     setBuilding(true);
     (async () => {
       // Tear down the previous layer so disposal of GPU resources
@@ -258,7 +259,9 @@ function IdwVolumeDemo() {
         colorLow:  [0.05, 0.10, 0.55],
         colorHigh: [1.00, 0.30, 0.10],
       });
+      pending = layer;
       await layer.rebuild();
+      pending = null;
       if (cancelled) {
         layer.dispose();
         return;
@@ -267,7 +270,12 @@ function IdwVolumeDemo() {
       layerRef.current = layer;
       setBuilding(false);
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      // Disposing cancels its build, stopping its worker now rather than
+      // after it finishes an obsolete grid.
+      pending?.dispose();
+    };
   }, [dataset, voxelDim, power, searchRadius, maxNeighbors]);
 
   // Display-only knobs — push straight through to the renderer without

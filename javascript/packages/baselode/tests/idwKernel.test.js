@@ -439,8 +439,29 @@ describe('IDW volume texture', () => {
       values.forEach((v, i) => expect(Math.abs(decode(u, data, i) - v)).toBeLessThanOrEqual(tolerance));
     }
     const shader = renderer._material.fragmentShader;
-    expect(shader).toContain('uDataSpan * (1.0 / 1048576.0) / span');
+    expect(shader).toContain('min(uDataSpan * (1.0 / 1048576.0) / span, 1.0 / 1024.0)');
     expect(shader).toContain('norm < uThreshold - tolerance');
+  });
+
+  it('keeps the threshold working for a display range far narrower than the data', async () => {
+    const THREE = await import('three');
+    const { IDWVolumeRenderer } = await import('../src/renderers/IDWVolumeRenderer.js');
+    const renderer = new IDWVolumeRenderer();
+    const values = new Float32Array([0, 1, 1e6]);
+    renderer.setGrid({
+      bounds: { min: [0, 0, 0], max: [3, 1, 1], size: [3, 1, 1] },
+      dims: [3, 1, 1], voxelSize: [1, 1, 1], values, nodataMask: new Uint8Array(3),
+    }, { displayMin: 0, displayMax: 1, threshold: 0.5 });
+    const u = renderer._material.uniforms;
+    const f = Math.fround;
+    const data = Array.from(u.uVolumeTex.value.image.data, (v) => THREE.DataUtils.fromHalfFloat(v));
+    // The shader's test, in float32.
+    const span = f(u.uDisplayMax.value - u.uDisplayMin.value);
+    const tolerance = Math.min(f(f(u.uDataSpan.value * (1 / 1048576)) / span), f(1 / 1024));
+    const raw = f(u.uDataMin.value + f(f(f(data[0] + f(data[1] / 2048)) / data[2]) * u.uDataSpan.value));
+    const norm = f(f(raw - u.uDisplayMin.value) / span);
+    expect(tolerance).toBeLessThanOrEqual(1 / 1024);
+    expect(norm < u.uThreshold.value - tolerance).toBe(true); // 0 is still cut
   });
 
   it('skips blended no-data in the shader and rescales by validity', async () => {
