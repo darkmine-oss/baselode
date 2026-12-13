@@ -435,14 +435,20 @@ class Baselode3DScene {
     writePose(pose, this.camera, controls.target);
   }
 
-  /** Whether a raster overlay's texture changed since it was last drawn. @private */
+  /**
+   * Whether a visible raster overlay's texture changed since it was last
+   * drawn: replaced, marked for upload, or its image source updated (a clone
+   * of a loading texture shares the source, not the version).
+   * @private
+   */
   _overlayTexturesChanged() {
     const seen = this._overlayTextureVersions;
-    if (seen.size !== (this.rasterOverlays?.size ?? 0)) return true;
     for (const [id, layer] of this.rasterOverlays ?? []) {
-      const map = layer?.mesh?.material?.map;
+      if (!layer?.mesh?.visible) continue;
       const entry = seen.get(id);
-      if (!entry || entry.id !== map?.id || entry.version !== map?.version) return true;
+      const map = layer.mesh.material?.map;
+      if (!entry || entry.id !== map?.id || entry.version !== map?.version
+        || entry.sourceVersion !== map?.source?.version) return true;
     }
     return false;
   }
@@ -453,8 +459,8 @@ class Baselode3DScene {
     seen.clear();
     for (const [id, layer] of this.rasterOverlays ?? []) {
       const map = layer?.mesh?.material?.map;
-      // Ids only, so a removed overlay's texture is not kept in memory.
-      seen.set(id, { id: map?.id, version: map?.version });
+      // Ids and versions only, so a removed overlay's texture is not kept.
+      seen.set(id, { id: map?.id, version: map?.version, sourceVersion: map?.source?.version });
     }
   }
 

@@ -408,6 +408,25 @@ describe('raster overlay textures', () => {
     expect(scene._tick(64, 0.016)).toBe(false);
   });
 
+  it('draws when the image of a cloned texture arrives', async () => {
+    const { scene, add } = await overlayScene();
+    const original = new THREE.Texture();
+    add('r', original.clone());
+    scene._tick(0, 0.016);
+    original.needsUpdate = true; // the loader updates the original and its shared source
+    expect(scene._tick(16, 0.016)).toBe(true);
+  });
+
+  it('ignores texture updates of a hidden overlay', async () => {
+    const { scene, add } = await overlayScene();
+    const texture = new THREE.Texture();
+    add('r', texture);
+    scene._tick(0, 0.016);
+    scene.rasterOverlays.get('r').mesh.visible = false;
+    texture.needsUpdate = true;
+    expect(scene._tick(16, 0.016)).toBe(false);
+  });
+
   it('keeps no reference to overlay textures', async () => {
     const { scene, add, remove } = await overlayScene();
     const texture = new THREE.Texture();
