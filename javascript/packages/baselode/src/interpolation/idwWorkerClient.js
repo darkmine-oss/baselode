@@ -34,11 +34,17 @@ export async function createIdwWorker() {
  */
 export async function runIdwGridInWorker(job, options = {}) {
   const { onProgress, cancellationToken, createWorker = createIdwWorker } = options;
+  if (cancellationToken?.cancelled) return { cancelled: true };
   let worker;
   try {
     worker = await createWorker();
   } catch {
     return null;
+  }
+  // Cancelled while the worker loaded: do not send it the samples.
+  if (cancellationToken?.cancelled) {
+    worker.terminate();
+    return { cancelled: true };
   }
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -68,7 +74,11 @@ export async function runIdwGridInWorker(job, options = {}) {
           onProgress?.({ completed: message.completed, total: message.total });
         } catch (error) {
           finish(null, true, error);
+          return;
         }
+        // Every voxel is computed: wait for the grid (or a worker error)
+        // even if cancelled now, as the main thread would return it.
+        if (message.completed >= message.total) clearInterval(poll);
       }
     };
     worker.onerror = (event) => {

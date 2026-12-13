@@ -88,7 +88,9 @@ export function buildIdwIndex(xs, ys, zs, vs, cellSize, hitVs = vs) {
       ? `${cellX[k]},${cellY[k]},${cellZ[k]}`
       : ((cellX[k] - minCx) * ncy + (cellY[k] - minCy)) * ncz + (cellZ[k] - minCz);
   }
-  if (cells <= MAX_DENSE_CELLS) {
+  // Dense only while the table is small next to the samples; otherwise
+  // (a few samples far apart) the Map, which finds the same samples.
+  if (cells <= MAX_DENSE_CELLS && cells <= 64 * kept + 65536) {
     const start = new Int32Array(cells + 1);
     for (let k = 0; k < kept; k++) start[keys[k] + 1]++;
     for (let c = 0; c < cells; c++) start[c + 1] += start[c];

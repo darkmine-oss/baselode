@@ -145,6 +145,16 @@ describe('IDW kernel', () => {
     expect(sampler.getValueAt(5.5, 5, 5)).toBe(1);
   });
 
+  it('indexes a few far-apart samples sparsely, with the same values', () => {
+    const samples = [{ x: 0, y: 0, z: 0, value: 1 }, { x: 4e6, y: 0, z: 0, value: 3 }, { x: 10, y: 0, z: 0, value: 2 }];
+    const options = { searchRadius: 50, cellSize: 1 };
+    const sampler = new IDWSampler(samples, options);
+    expect(sampler.kernelIndex.cellStart).toBeNull();
+    for (const x of [0, 5, 7.5, 4e6 - 3]) {
+      expect(sameBits(sampler.getValueAt(x, 0, 0), referenceValueAt(samples, options, x, 0, 0))).toBe(true);
+    }
+  });
+
   it('ignores samples with non-finite coordinates, as before', () => {
     const samples = [...makeSamples(50, 8), { x: NaN, y: 1, z: 1, value: 1e6 }, { x: 5, y: Infinity, z: 1, value: 1e6 }];
     const options = { power: 2, searchRadius: 500 };
@@ -258,6 +268,54 @@ describe('IDW voxel grid in a worker', () => {
     expect(grid.nodataMask.every((m) => m === 1)).toBe(true);
   });
 
+  it('does not start a worker for a build already cancelled', async () => {
+    const createWorker = fakeWorkerFactory();
+    const grid = await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, {
+      createWorker, cancellationToken: { cancelled: true },
+    });
+    expect(createWorker.created).toHaveLength(0);
+    expect(grid.nodataMask.every((m) => m === 1)).toBe(true);
+  });
+
+  it('does not send samples to a worker cancelled while it loaded', async () => {
+    const token = { cancelled: false };
+    const worker = { terminated: false, terminate() { this.terminated = true; }, postMessage: vi.fn() };
+    const grid = await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, {
+      createWorker: async () => { token.cancelled = true; return worker; },
+      cancellationToken: token,
+    });
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    expect(worker.terminated).toBe(true);
+    expect(grid.nodataMask.every((m) => m === 1)).toBe(true);
+  });
+
+  it('waits for the grid once the last slab is reported, even past the cancellation poll', async () => {
+    vi.useFakeTimers();
+    try {
+      const reference = await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, { sync: true });
+      const token = { cancelled: false };
+      let worker;
+      const pending = buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, {
+        createWorker: async () => (worker = {
+          terminated: false,
+          terminate() { this.terminated = true; },
+          postMessage(job) { this.messages = []; runIdwGridJob(job, (m) => this.messages.push(m)); },
+        }),
+        cancellationToken: token,
+        onProgress: ({ completed, total }) => { if (completed === total) token.cancelled = true; },
+      });
+      await vi.waitFor(() => expect(worker?.messages).toBeDefined());
+      const done = worker.messages.pop();
+      for (const message of worker.messages) worker.onmessage({ data: message });
+      await vi.advanceTimersByTimeAsync(500); // polls would have fired
+      worker.onmessage({ data: done });
+      const grid = await pending;
+      expect(Array.from(grid.values)).toEqual(Array.from(reference.values));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('uses a finished worker grid cancelled after its last slab', async () => {
     const reference = await buildVoxelGrid(new IDWSampler(samples, options), bounds, dims, { sync: true });
     const token = { cancelled: false };
@@ -359,6 +417,30 @@ describe('IDW volume texture', () => {
     // As the shader reconstructs it.
     const decoded = values.map((_, i) => u.uDataMin.value + (data[4 * i] + data[4 * i + 1] / 2048) / data[4 * i + 2] * u.uDataSpan.value);
     decoded.forEach((v, i) => expect(Math.abs(v - values[i])).toBeLessThan(0.01));
+  });
+
+  it('keeps a voxel exactly at the threshold despite encoding error', async () => {
+    const THREE = await import('three');
+    const { IDWVolumeRenderer } = await import('../src/renderers/IDWVolumeRenderer.js');
+    const renderer = new IDWVolumeRenderer();
+    const f = Math.fround;
+    // The shader's arithmetic, in float32.
+    const decode = (u, data, i) => f(u.uDataMin.value + f(f(f(data[4 * i] + f(data[4 * i + 1] / 2048)) / data[4 * i + 2]) * u.uDataSpan.value));
+    const cases = [[0, 7, 10], [-10000, 0, 1, 2, 3], [0.001, 0.0137, 0.5, 0.97], [1e6, 1e6 + 7, 1e6 + 40]];
+    for (const list of cases) {
+      const values = new Float32Array(list);
+      renderer.setGrid({
+        bounds: { min: [0, 0, 0], max: [list.length, 1, 1], size: [list.length, 1, 1] },
+        dims: [list.length, 1, 1], voxelSize: [1, 1, 1], values, nodataMask: new Uint8Array(list.length),
+      });
+      const u = renderer._material.uniforms;
+      const data = Array.from(u.uVolumeTex.value.image.data, (v) => THREE.DataUtils.fromHalfFloat(v));
+      const tolerance = u.uDataSpan.value / 1048576;
+      values.forEach((v, i) => expect(Math.abs(decode(u, data, i) - v)).toBeLessThanOrEqual(tolerance));
+    }
+    const shader = renderer._material.fragmentShader;
+    expect(shader).toContain('uDataSpan * (1.0 / 1048576.0) / span');
+    expect(shader).toContain('norm < uThreshold - tolerance');
   });
 
   it('skips blended no-data in the shader and rescales by validity', async () => {

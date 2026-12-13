@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import { IDWSampler } from './IDWSampler.js';
-import { buildIdwIndex, createIdwScratch, fillIdwGrid } from './idwKernel.js';
+import { createIdwScratch, fillIdwGrid } from './idwKernel.js';
 import { runIdwGridInWorker } from './idwWorkerClient.js';
 
 // Voxels an IDWSampler fills between checks of the main-thread time budget.
@@ -105,7 +105,9 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
   // An IDWSampler's field is evaluated a slab at a time by the typed-array
   // kernel, with the same results as calling getValueAt() per voxel.
   if (sampler instanceof IDWSampler && sampler.getValueAt === IDWSampler.prototype.getValueAt) {
+    // Captured now, so a later setSamples() does not change this build.
     const samples = sampler.kernelSamples;
+    const index = sampler.kernelIndex;
     const params = sampler.kernelParams;
     const grid = { min: [minX, minY, minZ], voxelSize: [vx, vy, vz], dims: [nx, ny, nz] };
     const gridOf = (values, nodataMask) => ({ bounds, dims: [nx, ny, nz], voxelSize: [vx, vy, vz], values, nodataMask });
@@ -127,7 +129,6 @@ export async function buildVoxelGrid(sampler, bounds, dims, options = {}) {
 
     const values = new Float32Array(total);
     const nodataMask = new Uint8Array(total);
-    const index = buildIdwIndex(samples.xs, samples.ys, samples.zs, samples.vs, samples.cellSize, samples.hitVs);
     const scratch = createIdwScratch();
     const slab = nx * ny;
     for (let iz = 0; iz < nz; iz++) {

@@ -128,7 +128,10 @@ void main() {
     float span  = uDisplayMax - uDisplayMin;
     float norm  = span > 0.0 ? (raw - uDisplayMin) / span : 0.5;
 
-    if (uThreshold >= 0.0 && norm < uThreshold) continue;
+    // Within the encoding's error (under 2^-22 of the data span) of the
+    // threshold counts as at it, so a voxel exactly at it is kept.
+    float tolerance = span > 0.0 ? uDataSpan * (1.0 / 1048576.0) / span : 0.0;
+    if (uThreshold >= 0.0 && norm < uThreshold - tolerance) continue;
 
     if (!haveFirstHit) {
       firstHitPos = pos;

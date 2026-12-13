@@ -109,6 +109,14 @@ export class IDWSampler {
     return { xs, ys, zs, vs, hitVs, cellSize: this._index.cellSize };
   }
 
+  /**
+   * The spatial index built by {@link setSamples}, for `idwKernel.js`.
+   * @returns {object}
+   */
+  get kernelIndex() {
+    return this._index;
+  }
+
   // ---------------------------------------------------------------------------
   // Configuration accessors (allow runtime updates without rebuild)
   // ---------------------------------------------------------------------------
