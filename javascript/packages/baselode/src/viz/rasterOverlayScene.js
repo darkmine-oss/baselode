@@ -182,6 +182,7 @@ export async function createRasterOverlay(options) {
  * @param {object} layer - Layer returned by createRasterOverlay()
  */
 export function addRasterOverlay(sceneCtx, layer) {
+  sceneCtx?.requestRender?.();
   if (!sceneCtx.scene) return;
   if (sceneCtx.rasterOverlays.has(layer.id)) {
     removeRasterOverlay(sceneCtx, layer.id);
@@ -197,6 +198,7 @@ export function addRasterOverlay(sceneCtx, layer) {
  * @param {string} id - Overlay id
  */
 export function removeRasterOverlay(sceneCtx, id) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.rasterOverlays.get(id);
   if (!layer) return;
   sceneCtx.scene?.remove(layer.mesh);
@@ -214,6 +216,7 @@ export function removeRasterOverlay(sceneCtx, id) {
  * @param {number} opacity - New opacity [0, 1]; clamped if out of range
  */
 export function setRasterOverlayOpacity(sceneCtx, id, opacity) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.rasterOverlays.get(id);
   if (!layer) return;
   const clamped = Math.max(0, Math.min(1, Number(opacity)));
@@ -230,6 +233,7 @@ export function setRasterOverlayOpacity(sceneCtx, id, opacity) {
  * @param {boolean} visible
  */
 export function setRasterOverlayVisibility(sceneCtx, id, visible) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.rasterOverlays.get(id);
   if (!layer) return;
   layer.visible = Boolean(visible);
@@ -244,6 +248,7 @@ export function setRasterOverlayVisibility(sceneCtx, id, visible) {
  * @param {number} elevation
  */
 export function setRasterOverlayElevation(sceneCtx, id, elevation) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.rasterOverlays.get(id);
   if (!layer) return;
   layer.elevation = Number(elevation);
@@ -277,6 +282,7 @@ export function listRasterOverlays(sceneCtx) {
  * @param {object} sceneCtx - Baselode3DScene instance
  */
 export function clearRasterOverlays(sceneCtx) {
+  sceneCtx?.requestRender?.();
   for (const id of [...sceneCtx.rasterOverlays.keys()]) {
     removeRasterOverlay(sceneCtx, id);
   }

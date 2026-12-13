@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import Baselode3DScene from '../src/viz/baselode3dScene.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { hudStateEqual } from '../src/viz/Baselode3DHud.jsx';
 
 // A scene wired by hand instead of through init(), which needs WebGL: a real
@@ -28,12 +29,18 @@ function drawCount(scene) {
 }
 
 describe('Baselode3DScene on-demand rendering', () => {
-  it('draws the first frame, then stays idle until the idle refresh is due', () => {
+  it('draws the first frame, then stays idle', () => {
     const scene = makeScene();
+    expect(scene._tick(0, 0.016)).toBe(true);
+    for (let t = 16; t < 10_000; t += 16) expect(scene._tick(t, 0.016)).toBe(false);
+    expect(drawCount(scene)).toBe(1);
+  });
+
+  it('redraws on the optional idle refresh', () => {
+    const scene = makeScene({ idleRenderIntervalMs: 250 });
     expect(scene._tick(0, 0.016)).toBe(true);
     for (let t = 16; t < 250; t += 16) expect(scene._tick(t, 0.016)).toBe(false);
     expect(scene._tick(250, 0.016)).toBe(true);
-    expect(drawCount(scene)).toBe(2);
   });
 
   it('never redraws an unchanged view when the idle refresh is disabled', () => {
@@ -60,22 +67,17 @@ describe('Baselode3DScene on-demand rendering', () => {
     expect(scene._tick(96, 0.016)).toBe(false);
   });
 
-  it('ignores floating-point noise but draws any real camera change', () => {
+  it('draws any real camera change, however small', () => {
     const scene = makeScene({ idleRenderIntervalMs: 0 });
     scene.controls = { target: new THREE.Vector3(412_345, 7_012_345, 0), update: () => false };
     scene.camera.position.set(412_345, 7_012_345 - 100, 100);
     scene.camera.lookAt(scene.controls.target);
     scene._tick(0, 0.016);
-    // OrbitControls re-derives the pose with ULP-level noise.
-    scene.camera.position.y += 1.5e-9;
-    scene.camera.quaternion.w += 1e-16;
-    scene.controls.target.x += 1e-10;
-    expect(scene._tick(16, 0.016)).toBe(false);
-    // A tenth of a millimetre at UTM northings is a change.
-    scene.camera.position.y += 1e-4;
+    scene.camera.position.y += 4e-6;
+    expect(scene._tick(16, 0.016)).toBe(true);
+    scene.controls.target.x += 4e-6;
     expect(scene._tick(32, 0.016)).toBe(true);
-    scene.camera.rotateX(1e-9);
-    expect(scene._tick(48, 0.016)).toBe(true);
+    expect(scene._tick(48, 0.016)).toBe(false);
   });
 
   it('draws after any public method and after requestRender, but not after reads', () => {
@@ -191,6 +193,71 @@ describe('Baselode3DScene on-demand rendering edge cases', () => {
   });
 });
 
+// A scene with real OrbitControls (no DOM element, so no listeners).
+function makeOrbitScene(position, target) {
+  const scene = makeScene({ idleRenderIntervalMs: 0 });
+  scene.camera.up.set(0, 0, 1);
+  scene.camera.position.copy(position);
+  scene.controls = new OrbitControls(scene.camera);
+  scene.controls.target.copy(target);
+  scene.controls.enableDamping = true;
+  scene.controls.dampingFactor = 0.09;
+  scene.controls.addEventListener('start', () => { scene._interacting = true; scene._controlsAwake = true; });
+  scene.controls.addEventListener('end', () => { scene._interacting = false; });
+  scene.controls.addEventListener('change', () => { scene._controlsAwake = true; });
+  scene.controls.update();
+  return scene;
+}
+
+describe('Baselode3DScene with OrbitControls', () => {
+  it('stays idle on a settled top-down view far from the origin', () => {
+    // A near-zero offset component: OrbitControls' round-off on re-deriving
+    // the pose would look like movement if it were updated every frame.
+    const scene = makeOrbitScene(new THREE.Vector3(0, 1e-3, 15_000), new THREE.Vector3(0, 0, 0));
+    scene._tick(0, 0.016);
+    for (let t = 16; t < 3_000; t += 16) scene._tick(t, 0.016);
+    expect(drawCount(scene)).toBeLessThanOrEqual(2);
+  });
+
+  it('settles a damped orbit within a second, then stays idle', () => {
+    const target = new THREE.Vector3(412_345, 7_012_345, 0);
+    const scene = makeOrbitScene(new THREE.Vector3(412_345, 7_012_245, 100), target);
+    scene._tick(0, 0.016);
+    const controls = scene.controls;
+    controls.dispatchEvent({ type: 'start' });
+    controls._rotateLeft(0.05);
+    controls.dispatchEvent({ type: 'end' });
+    const azimuth = () => Math.atan2(scene.camera.position.y - target.y, scene.camera.position.x - target.x);
+    const before = azimuth();
+    let t = 16;
+    let lastDraw = 0;
+    for (; t < 5_000; t += 16) if (scene._tick(t, 0.016)) lastDraw = t;
+    expect(lastDraw).toBeGreaterThan(0);
+    expect(lastDraw).toBeLessThan(1_000);
+    expect(scene._controlsAwake).toBe(false);
+    // The whole turn is applied: the coast is cut short only by a sub-pixel step.
+    expect(Math.abs(Math.abs(azimuth() - before) - 0.05)).toBeLessThan(1e-4);
+  });
+
+  it('applies a tiny keyboard pan at high zoom in full', () => {
+    const target = new THREE.Vector3(412_345.01, 7_012_345, 0);
+    const scene = makeOrbitScene(new THREE.Vector3(412_345, 7_012_345, 0), target);
+    scene.camera.fov = 1;
+    scene.camera.updateProjectionMatrix();
+    scene._tick(0, 0.016);
+    for (let t = 16; t < 500; t += 16) scene._tick(t, 0.016);
+    const startX = scene.controls.target.x;
+    const draws = drawCount(scene);
+    scene._controlsAwake = true; // as the canvas keydown listener does
+    scene.controls._panLeft(-4e-6, scene.camera.matrix);
+    scene.controls.update();
+    for (let t = 500; t < 2_000; t += 16) scene._tick(t, 0.016);
+    expect(drawCount(scene)).toBeGreaterThan(draws);
+    expect(scene._controlsAwake).toBe(false);
+    expect(scene.controls.target.distanceTo(new THREE.Vector3(startX, target.y, target.z))).toBeGreaterThan(3e-6);
+  });
+});
+
 describe('HUD state comparison', () => {
   it('treats snapshots with equal values as equal', () => {
     const a = { azimuthDeg: 12, bounds: { minX: 0, maxX: 1 }, footprint: [{ x: 1, y: 2 }, null] };
@@ -201,12 +268,10 @@ describe('HUD state comparison', () => {
     expect(hudStateEqual({ v: Number.NaN }, { v: Number.NaN })).toBe(true);
   });
 
-  it('ignores floating-point noise in camera values but not visible changes', () => {
-    const a = { camera: { x: 412_345.6, y: 7_012_345.6, z: 0.3 }, azimuthDeg: 45 };
-    const noisy = { camera: { x: 412_345.6 + 6e-11, y: 7_012_345.6 - 1e-9, z: 0.3 + 1e-14 }, azimuthDeg: 45 + 1e-13 };
-    expect(hudStateEqual(a, noisy)).toBe(true);
-    expect(hudStateEqual(a, { ...a, camera: { ...a.camera, x: 412_345.65 } })).toBe(false);
-    expect(hudStateEqual(a, { ...a, camera: { ...a.camera, z: 0.30001 } })).toBe(false);
+  it('compares numbers exactly', () => {
+    const a = { camera: { x: 412_345.6, y: 7_012_345.6, z: 0.3 } };
+    expect(hudStateEqual(a, { camera: { ...a.camera, y: 7_012_345.6 + 1e-9 } })).toBe(false);
+    expect(hudStateEqual(a, { camera: { ...a.camera } })).toBe(true);
   });
 
   it('updates when a small move crosses the displayed rounding', () => {

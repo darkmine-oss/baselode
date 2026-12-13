@@ -74,6 +74,7 @@ function PolygonBlocks() {
 
     // Register meshes with the scene's selection glow system
     scene.selectables = Array.from(group.children);
+    scene.requestRender?.();
 
     // Compute bounding box from all vertices across all blocks to fit camera
     let minX = Infinity, maxX = -Infinity;

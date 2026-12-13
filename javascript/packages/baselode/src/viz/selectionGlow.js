@@ -101,6 +101,7 @@ export function resizeGlow(sceneCtx, width, height) {
  * @param {THREE.Object3D|null} object - Object to highlight, or null to clear
  */
 export function applySelection(sceneCtx, object) {
+  sceneCtx?.requestRender?.();
   if (!sceneCtx._outlinePass) return;
   sceneCtx._outlinePass.selectedObjects = object ? [object] : [];
   sceneCtx._selectedObject = object || null;

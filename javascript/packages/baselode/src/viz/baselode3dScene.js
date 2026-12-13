@@ -100,16 +100,14 @@ import { WalkControls, isTypingTarget } from './walkControls.js';
 
 const ACCENT = 0x8c2981;
 const HOVER_THROTTLE_MS = 40;
-const DEFAULT_IDLE_RENDER_INTERVAL_MS = 250;
+// No periodic refresh by default: every change path asks for a frame.
+const DEFAULT_IDLE_RENDER_INTERVAL_MS = 0;
 // How long the orbit pivot marker stays lit after an interaction ends.
 const PIVOT_LINGER_MS = 450;
-// OrbitControls re-derives the camera pose every frame, with floating-point
-// noise of a few ULPs. Changes below this relative size are that noise; any
-// larger change is drawn, however small on screen, since what is visible
-// depends on geometry the scene cannot cheaply know. Damping therefore keeps
-// drawing until it has fully settled (about 5 s after an orbit at the
-// default damping factor).
-const CAMERA_NOISE_RTOL = 1e-12;
+// A damped orbit stops once its step per frame is below this many pixels at
+// the orbit target: the rest of the coast (about ten such steps at the
+// default damping) is applied at once and the controls go to sleep.
+const ORBIT_SETTLE_PX = 0.02;
 
 /**
  * Baselode 3D Scene Manager
@@ -191,6 +189,10 @@ class Baselode3DScene {
     this._hoverStampMs = 0;
     this._interacting = false;
     this._lastInteractionMs = 0;
+    // Whether OrbitControls needs updating each frame (input or damping).
+    // Asleep, it is not updated, so its round-off never moves the camera.
+    this._controlsAwake = false;
+    this._orbitPose = new Float64Array(10);
     this._pointerInside = false;
     this._pmrem = null;
     this._environment = null;
@@ -294,7 +296,9 @@ class Baselode3DScene {
     this.controls.addEventListener('start', () => {
       cancelCameraTween(this);
       this._interacting = true;
+      this._controlsAwake = true;
     });
+    this.controls.addEventListener('change', () => { this._controlsAwake = true; });
     this.controls.addEventListener('end', () => {
       this._interacting = false;
       this._lastInteractionMs = nowMs();
@@ -374,7 +378,7 @@ class Baselode3DScene {
     if (this.controlMode === 'fly' && this.flyControls?.enabled) {
       this.flyControls.update(delta);
     } else if (this.controls && !tweening) {
-      this.controls.update();
+      this._updateOrbitControls();
     }
     this._emitViewChangeIfNeeded();
     if (!this._shouldRender(now, tweening)) return false;
@@ -402,6 +406,44 @@ class Baselode3DScene {
     return true;
   }
 
+  /**
+   * Update OrbitControls while they have input or damping to apply, then put
+   * them to sleep once the orbit has settled.
+   * @private
+   */
+  _updateOrbitControls() {
+    const controls = this.controls;
+    if (!this._controlsAwake && !controls.autoRotate) return;
+    const pose = this._orbitPose;
+    writePose(pose, this.camera, controls.target);
+    controls.update();
+    if (this._interacting || controls.autoRotate) return;
+    if (controls.enableDamping && this._orbitStepPixels(pose) >= ORBIT_SETTLE_PX) return;
+    if (controls.enableDamping) {
+      // Apply the remaining (sub-pixel) coast in one step.
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
+    }
+    this._controlsAwake = false;
+  }
+
+  /** Largest on-screen move at the orbit target since `pose`, in pixels. @private */
+  _orbitStepPixels(pose) {
+    const camera = this.camera;
+    const target = this.controls.target;
+    const height = this.container?.clientHeight || 1;
+    const pixel = unitsPerPixel(this, height);
+    if (!(pixel > 0)) return 0;
+    const p = camera.position;
+    const q = camera.quaternion;
+    const positionStep = Math.hypot(p.x - pose[0], p.y - pose[1], p.z - pose[2]);
+    const targetStep = Math.hypot(target.x - pose[7], target.y - pose[8], target.z - pose[9]);
+    const dot = Math.min(1, Math.abs(q.x * pose[3] + q.y * pose[4] + q.z * pose[5] + q.w * pose[6]));
+    const turnStep = 2 * Math.acos(dot) * p.distanceTo(target);
+    return Math.max(positionStep, targetStep, turnStep) / pixel;
+  }
+
   /** @private */
   _shouldRender(now, tweening) {
     if (!this.renderer || !this.scene || !this.camera) return false;
@@ -422,16 +464,17 @@ class Baselode3DScene {
     if (camera !== this._renderedCamera) return true;
     const s = this._renderedCameraState;
     const { position: p, quaternion: q } = camera;
-    if (moved(s[0], p.x) || moved(s[1], p.y) || moved(s[2], p.z)) return true;
-    if (moved(s[3], q.x) || moved(s[4], q.y) || moved(s[5], q.z) || moved(s[6], q.w)) return true;
+    // Exact: a settled camera is not touched (see _updateOrbitControls), so
+    // any difference is a real move, however small.
+    if (changed(s[0], p.x) || changed(s[1], p.y) || changed(s[2], p.z)) return true;
+    if (changed(s[3], q.x) || changed(s[4], q.y) || changed(s[5], q.z) || changed(s[6], q.w)) return true;
     const m = camera.projectionMatrix.elements;
     for (let i = 0; i < 16; i += 1) {
-      // NaN (from a zero-sized viewport's aspect) is unchanged, not moved.
-      if (s[7 + i] !== m[i] && !(Number.isNaN(s[7 + i]) && Number.isNaN(m[i]))) return true;
+      if (changed(s[7 + i], m[i])) return true;
     }
     // The orbit target sets line LOD and label visibility.
     const t = this.controls?.target;
-    if (t && (moved(s[23], t.x) || moved(s[24], t.y) || moved(s[25], t.z))) return true;
+    if (t && (changed(s[23], t.x) || changed(s[24], t.y) || changed(s[25], t.z))) return true;
     return false;
   }
 
@@ -931,6 +974,8 @@ class Baselode3DScene {
 
   _attachPointerHandlers() {
     const canvas = this.renderer.domElement;
+    // OrbitControls pans on arrow keys without a 'start' event.
+    this._listen(canvas, 'keydown', () => { this._controlsAwake = true; });
     this._listen(canvas, 'pointerdown', (e) => {
       cancelCameraTween(this);
       this._lastInteractionMs = nowMs();
@@ -1172,9 +1217,17 @@ function _getDrillholeSelected(scene) {
   return _getSelectedDrillhole(scene);
 }
 
-/** Whether a camera value changed by more than floating-point noise. */
-function moved(previous, current) {
-  return Math.abs(current - previous) > CAMERA_NOISE_RTOL * Math.max(1, Math.abs(previous), Math.abs(current));
+/** Whether a camera value changed. NaN (from a zero-sized viewport's aspect) is unchanged. */
+function changed(previous, current) {
+  return previous !== current && !(Number.isNaN(previous) && Number.isNaN(current));
+}
+
+/** Camera position, quaternion and orbit target into `out`. */
+function writePose(out, camera, target) {
+  const { position: p, quaternion: q } = camera;
+  out[0] = p.x; out[1] = p.y; out[2] = p.z;
+  out[3] = q.x; out[4] = q.y; out[5] = q.z; out[6] = q.w;
+  out[7] = target.x; out[8] = target.y; out[9] = target.z;
 }
 
 function nowMs() {

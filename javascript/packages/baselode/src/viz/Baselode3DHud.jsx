@@ -26,23 +26,10 @@ function fmtCoord(v) {
   return v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
-// Numbers closer than this (relative, with a floor of 1) are the same for the
-// HUD: OrbitControls re-derives the camera pose every frame with
-// floating-point noise, and anything larger may move the minimap. They must also format the same as the readout
-// (fmtCoord), so a tiny move across a rounding boundary still updates it.
-const HUD_NUMBER_RTOL = 1e-12;
-
-/**
- * Structural equality for HUD snapshots (plain objects, arrays and
- * primitives), so an unchanged view does not re-render the HUD. Numbers that
- * differ only by floating-point noise are equal.
- */
+// The scene leaves a settled camera untouched, so an unchanged view gives
+// identical numbers and exact comparison suffices.
 export function hudStateEqual(a, b) {
   if (Object.is(a, b)) return true;
-  if (typeof a === 'number' && typeof b === 'number') {
-    return Math.abs(a - b) <= HUD_NUMBER_RTOL * Math.max(1, Math.abs(a), Math.abs(b))
-      && fmtCoord(a) === fmtCoord(b);
-  }
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   const keys = Object.keys(a);
@@ -57,15 +44,25 @@ function useHudState(scene, hz = 10) {
     if (!scene) return undefined;
     let frame = 0;
     let last = 0;
+    // Compared here rather than in a setState updater, so an unchanged
+    // snapshot queues no React update at all.
+    let lastState = null;
+    let lastHover = null;
     const interval = 1000 / hz;
     const tick = (t) => {
       frame = requestAnimationFrame(tick);
       if (t - last < interval) return;
       last = t;
       const next = typeof scene.getHudState === 'function' ? scene.getHudState() : null;
-      if (next) setState((prev) => (hudStateEqual(prev, next) ? prev : next));
+      if (next && !hudStateEqual(lastState, next)) {
+        lastState = next;
+        setState(next);
+      }
       const h = typeof scene.getHover === 'function' ? scene.getHover() : null;
-      setHover(h);
+      if (!hudStateEqual(lastHover, h)) {
+        lastHover = h;
+        setHover(h);
+      }
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);

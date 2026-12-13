@@ -145,6 +145,7 @@ export function buildStructuralDiscs(structures, opts = {}) {
  * @param {number} [opts.maxDiscs=3000] - Cap on rendered discs for performance
  */
 export function setStructuralDiscs(sceneCtx, structures, holes, opts = {}) {
+  sceneCtx?.requestRender?.();
   if (!sceneCtx.scene) return;
   clearStructuralDiscs(sceneCtx);
   if (!structures?.length || !holes?.length) return;
@@ -178,6 +179,7 @@ export function setStructuralDiscs(sceneCtx, structures, holes, opts = {}) {
  * @param {object} sceneCtx - Baselode3DScene instance
  */
 export function clearStructuralDiscs(sceneCtx) {
+  sceneCtx?.requestRender?.();
   if (sceneCtx.structuralGroup) {
     sceneCtx.scene.remove(sceneCtx.structuralGroup);
     sceneCtx.structuralGroup.traverse(child => {
@@ -199,6 +201,7 @@ export function clearStructuralDiscs(sceneCtx) {
  * @param {boolean} visible
  */
 export function setStructuralDiscsVisible(sceneCtx, visible) {
+  sceneCtx?.requestRender?.();
   if (sceneCtx.structuralGroup) {
     sceneCtx.structuralGroup.visible = Boolean(visible);
   }

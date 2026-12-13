@@ -241,6 +241,7 @@ function getDominantCategory(intervals, segStart, segEnd) {
  * @param {object} [options] - see normalizeDrillholeRenderOptions
  */
 export function setDrillholes(sceneCtx, holes, options = {}) {
+  sceneCtx?.requestRender?.();
   if (!sceneCtx.scene) return;
 
   clearDrillholes(sceneCtx);
@@ -340,6 +341,7 @@ export function setDrillholes(sceneCtx, holes, options = {}) {
  * @param {object} sceneCtx - Baselode3DScene instance
  */
 export function clearDrillholes(sceneCtx) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.drillholeLayer;
   if (layer) {
     if (sceneCtx.scene) sceneCtx.scene.remove(layer.group);
@@ -376,6 +378,7 @@ export function clearDrillholes(sceneCtx) {
  * @returns {object|null} legend for the new colouring
  */
 export function setDrillholeColorBy(sceneCtx, options = {}) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.drillholeLayer;
   if (!layer) return null;
   const opts = normalizeDrillholeRenderOptions({ ...(layer.colorOptions || {}), ...options, preserveView: true });
@@ -390,6 +393,7 @@ export function setDrillholeColorBy(sceneCtx, options = {}) {
  * @param {number|{radius?: number, screenPixels?: number}} value
  */
 export function setDrillholeRadius(sceneCtx, value) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.drillholeLayer;
   if (!layer) return;
   const radius = typeof value === 'number' ? value : value?.radius;
@@ -418,6 +422,7 @@ function setPickRadius(layer, radius) {
  * @param {Iterable<string>|null} visibleIds
  */
 export function setDrillholeFilter(sceneCtx, visibleIds) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.drillholeLayer;
   if (!layer) return;
   const set = visibleIds ? new Set([...visibleIds].map((id) => normalizeHoleKey(id))) : null;
@@ -437,6 +442,7 @@ export function setDrillholeFilter(sceneCtx, visibleIds) {
  * @returns {boolean} true when a hole was selected
  */
 export function setSelectedDrillhole(sceneCtx, holeId) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.drillholeLayer;
   if (!layer) return false;
   const index = holeId == null ? -1 : (layer.holeIndexById.get(normalizeHoleKey(holeId)) ?? -1);
@@ -488,6 +494,7 @@ export function getDrillholeMeta(sceneCtx) {
  * @param {{labels?: boolean, collars?: boolean, dropLines?: boolean}} flags
  */
 export function setDrillholeAnnotations(sceneCtx, flags = {}) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.drillholeLayer;
   if (!layer) return;
   if (flags.labels !== undefined) layer.show.labels = Boolean(flags.labels);
@@ -503,6 +510,7 @@ export function setDrillholeAnnotations(sceneCtx, flags = {}) {
  * @param {{enabled?: boolean, pixelThreshold?: number}} opts
  */
 export function setDrillholeLod(sceneCtx, opts = {}) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.drillholeLayer;
   if (!layer) return;
   if (opts.enabled !== undefined) layer.lod.enabled = Boolean(opts.enabled);
@@ -513,6 +521,7 @@ export function setDrillholeLod(sceneCtx, opts = {}) {
  * Change the datum elevation used for collar drop lines.
  */
 export function setDrillholeDatum(sceneCtx, datumZ) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.drillholeLayer;
   if (!layer || !Number.isFinite(datumZ)) return;
   layer.datumZ = datumZ;
@@ -523,6 +532,7 @@ export function setDrillholeDatum(sceneCtx, datumZ) {
  * Rebuild collar markers / labels / drop lines (call after a theme change).
  */
 export function rebuildDrillholeAnnotations(sceneCtx) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.drillholeLayer;
   if (!layer) return;
   const dark = Boolean(sceneCtx.isDarkBackground);
@@ -544,6 +554,7 @@ export function rebuildDrillholeAnnotations(sceneCtx) {
  * Background-dependent tint used for ghosted holes.
  */
 export function setDrillholeGhostColor(sceneCtx, color) {
+  sceneCtx?.requestRender?.();
   sceneCtx._ghostColor = new THREE.Color(color);
   const layer = sceneCtx.drillholeLayer;
   if (layer) {

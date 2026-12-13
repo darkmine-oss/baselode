@@ -35,6 +35,7 @@ const FACE_DEFS = [
  * @param {boolean} [options.autoCenter=true] - Auto-centre blocks at scene origin
  */
 export function setBlocks(sceneCtx, data, selectedProperty, stats, options = {}) {
+  sceneCtx?.requestRender?.();
   if (!sceneCtx.scene) return;
 
   clearBlocks(sceneCtx);
@@ -154,6 +155,7 @@ export function setBlocks(sceneCtx, data, selectedProperty, stats, options = {})
  * @param {object} sceneCtx - Baselode3DScene instance
  */
 export function clearBlocks(sceneCtx) {
+  sceneCtx?.requestRender?.();
   sceneCtx.blocks.forEach((block) => {
     sceneCtx.scene.remove(block);
     block.geometry.dispose();
@@ -176,6 +178,7 @@ export function clearBlocks(sceneCtx) {
  * @param {number} opacity - New opacity value between 0 and 1
  */
 export function setBlockOpacity(sceneCtx, opacity) {
+  sceneCtx?.requestRender?.();
   const clamped = Math.max(0, Math.min(1, Number(opacity)));
   sceneCtx.blocks.forEach((block) => {
     if (block.material) {

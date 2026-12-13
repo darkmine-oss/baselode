@@ -327,6 +327,7 @@ export function createTerrainSurface(options = {}) {
  * @param {object} layer - Layer returned by createTerrainSurface()
  */
 export function setTerrain(sceneCtx, layer) {
+  sceneCtx?.requestRender?.();
   if (!sceneCtx.scene) return;
   clearTerrain(sceneCtx);
   sceneCtx.terrain = layer ?? null;
@@ -341,6 +342,7 @@ export function setTerrain(sceneCtx, layer) {
  * @param {object} sceneCtx - Baselode3DScene instance
  */
 export function clearTerrain(sceneCtx) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.terrain;
   if (layer?.mesh) {
     sceneCtx.scene?.remove(layer.mesh);
@@ -357,6 +359,7 @@ export function clearTerrain(sceneCtx) {
  * @param {number} opacity - New opacity [0, 1]; clamped if out of range
  */
 export function setTerrainOpacity(sceneCtx, opacity) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.terrain;
   if (!layer?.mesh) return;
   const clamped = Math.max(0, Math.min(1, Number(opacity)));
@@ -373,6 +376,7 @@ export function setTerrainOpacity(sceneCtx, opacity) {
  * @param {boolean} visible
  */
 export function setTerrainVisibility(sceneCtx, visible) {
+  sceneCtx?.requestRender?.();
   const layer = sceneCtx.terrain;
   if (!layer) return;
   layer.visible = Boolean(visible);
