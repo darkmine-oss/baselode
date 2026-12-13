@@ -13,6 +13,7 @@ import {
   buildHoleTextureData,
   createHoleTexture,
   createIntervalTextures,
+  holeTextureWidth,
   packIntervalLayer,
   createRampTexture,
   getCategoryHexColor,
@@ -268,8 +269,9 @@ export function setDrillholes(sceneCtx, holes, options = {}) {
   uniforms.uHoleCount.value = Math.max(1, built.holes.length);
   if (sceneCtx._ghostColor) uniforms.uGhostColor.value.copy(sceneCtx._ghostColor);
 
-  const holeTexData = buildHoleTextureData(built.holes, {});
-  const holeTexture = createHoleTexture(holeTexData, built.holes.length);
+  const holeTexWidth = holeTextureWidth(sceneCtx.renderer?.capabilities?.maxTextureSize);
+  const holeTexData = buildHoleTextureData(built.holes, { width: holeTexWidth });
+  const holeTexture = createHoleTexture(holeTexData, built.holes.length, holeTexWidth);
   uniforms.uHoleTex.value = holeTexture;
 
   const material = createDrillholeTubeMaterial(uniforms);
@@ -307,6 +309,7 @@ export function setDrillholes(sceneCtx, holes, options = {}) {
       hole: holeTexture,
     },
     holeTexData,
+    holeTexWidth,
     visibleIds: null,
     selectedIndex: -1,
     crossfade: null,
@@ -753,6 +756,22 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
     depthTexels: opts.depthTexels || undefined,
   });
 
+  // Pack before the crossfade clock starts: on large scenes packing takes a
+  // noticeable part of the fade.
+  const packed = packIntervalLayer(colorLayer, {
+    maxTextureSize: sceneCtx.renderer?.capabilities?.maxTextureSize,
+    holeTextureWidth: layer.holeTexWidth,
+  });
+  // A layer too large for the GPU is drawn at a coarser depth resolution;
+  // both levels of detail use that reduced layer so they agree.
+  const drawnLayer = packed?.layer ?? colorLayer;
+  if (packed?.lossy) {
+    console.warn(
+      `Baselode drillholes: colour depth resolution reduced from ${colorLayer.width} to ${drawnLayer.width} texels per hole to fit the GPU texture limit`,
+    );
+  }
+  const textures = createIntervalTextures(packed);
+
   const u = layer.uniforms;
   const t = layer.textures;
   if (crossfade && (t.interval || u.uMode.value !== 0)) {
@@ -773,10 +792,6 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
     u.uMix.value = 1;
     layer.crossfade = null;
   }
-  const packed = packIntervalLayer(colorLayer, {
-    maxTextureSize: sceneCtx.renderer?.capabilities?.maxTextureSize,
-  });
-  const textures = createIntervalTextures(packed);
   t.interval = textures?.intervals ?? null;
   t.layout = textures?.layout ?? null;
   t.ramp = createRampTexture(colorLayer);
@@ -784,7 +799,7 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
   u.uIntervalLayout.value = t.layout;
   u.uRampTex.value = t.ramp;
   u.uMode.value = mode === 'none' ? 0 : 1;
-  layer.colorLayer = colorLayer;
+  layer.colorLayer = drawnLayer;
   layer.colorOptions = { ...opts };
   layer.linesDirty = true;
 }

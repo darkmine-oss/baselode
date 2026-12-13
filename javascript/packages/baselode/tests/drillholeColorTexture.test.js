@@ -10,6 +10,7 @@ import {
   buildHoleTextureData,
   hexToRgbBytes,
   intervalRunsForHole,
+  holeTextureWidth,
   packIntervalLayer,
   packedTextureSize,
   RAMP_WIDTH,
@@ -208,8 +209,9 @@ describe('packIntervalLayer', () => {
     const values = new Set(stepped.intervalData);
     const crosses = [...values].some((v) => v >= 0 && rampTexel(v) !== rampTexel(THREE.DataUtils.fromHalfFloat(THREE.DataUtils.toHalfFloat(v))));
     expect(packedStepped.halfFloat).toBe(!crosses);
+    // A continuous ramp is linearly filtered: any rounding can show.
     const continuous = buildDrillholeColorLayer(holesMeta, { mode: 'numeric', scaleMode: 'linear', continuous: true, intervalsByHole });
-    expect(packIntervalLayer(continuous).halfFloat).toBe(true);
+    expect(packIntervalLayer(continuous).halfFloat).toBe(false);
   });
 
   it('packs more holes than a GPU texture is tall', () => {
@@ -234,12 +236,70 @@ describe('packIntervalLayer', () => {
     }
   });
 
-  it('downsamples, and says so, only when the rows cannot fit', () => {
+  it('downsamples the layer, and says so, only when the rows cannot fit', () => {
     const layer = mixed();
+    expect(packIntervalLayer(layer).layer).toBe(layer);
     const packed = packIntervalLayer(layer, { maxTextureSize: 32 });
     expect(packed.lossy).toBe(true);
     expect(packed.height).toBeLessThanOrEqual(32);
     expect(packed.width).toBeLessThanOrEqual(32);
+    expect(packed.layer.downsampledFrom).toBe(1024);
+    expect(packed.layer.width).toBeLessThan(1024);
+    expect(packed.layer.legend).toBe(layer.legend);
+  });
+
+  // The packed texels must equal the returned layer, which the line level of
+  // detail draws, at every depth; and a downsample must read whole indices.
+  const expectPackedMatchesLayer = (packed) => {
+    const { layer } = packed;
+    for (let hole = 0; hole < layer.height; hole += 1) {
+      for (let k = 0; k <= 2048; k += 1) {
+        const md = k / 2048;
+        const expected = layer.intervalData[hole * layer.width + Math.min(layer.width - 1, Math.floor(md * layer.width))];
+        expect(Number.isNaN(expected)).toBe(false);
+        const value = packedValue(packed, hole, md);
+        expect(value < 0).toBe(expected < 0);
+        if (expected >= 0) expect(rampTexel(value)).toBe(rampTexel(expected));
+      }
+    }
+  };
+
+  it('downsamples a row width that is not a power of two with whole source indices', () => {
+    const holesMeta = manyHoles(3);
+    const layer = buildDrillholeColorLayer(holesMeta, {
+      mode: 'categorical',
+      depthTexels: 17,
+      intervalsByHole: {
+        H0: Array.from({ length: 17 }, (_, i) => ({ from: (i * 100) / 17, to: ((i + 1) * 100) / 17, value: `c${i % 5}` })),
+        H1: [{ from: 10, to: 90, value: 'c1' }],
+        H2: [{ from: 0, to: 100, value: 'c2' }],
+      },
+    });
+    expect(layer.width).toBe(17);
+    const packed = packIntervalLayer(layer, { maxTextureSize: 4 });
+    expect(packed.lossy).toBe(true);
+    expect(packed.height).toBeLessThanOrEqual(4);
+    const values = packed.halfFloat ? Array.from(packed.data, THREE.DataUtils.fromHalfFloat) : Array.from(packed.data);
+    expect(values.some(Number.isNaN)).toBe(false);
+    expectPackedMatchesLayer(packed);
+  });
+
+  it('matches its returned layer when lossless and when downsampled', () => {
+    expectPackedMatchesLayer(packIntervalLayer(mixed(), { maxTextureSize: 1000 }));
+    expectPackedMatchesLayer(packIntervalLayer(mixed(), { maxTextureSize: 32 }));
+  });
+
+  it('keeps the per-hole layout within the GPU texture limit', () => {
+    const holesMeta = manyHoles(3000);
+    const intervalsByHole = Object.fromEntries(holesMeta.map((h) => [h.id, [{ from: 0, to: 50, value: 'a' }]]));
+    const layer = buildDrillholeColorLayer(holesMeta, { mode: 'categorical', intervalsByHole });
+    const packed = packIntervalLayer(layer, { maxTextureSize: 2048 });
+    expect(packed.layoutWidth).toBe(2048);
+    expect(packed.layoutHeight).toBe(2);
+    expect(holeTextureWidth(2048)).toBe(2048);
+    expect(buildHoleTextureData(holesMeta, { width: holeTextureWidth(2048) })).toHaveLength(2048 * 2 * 4);
+    expect(holeTextureWidth(16384)).toBe(4096);
+    expect(holeTextureWidth(undefined)).toBe(4096);
   });
 
   it('returns nothing for a layer without interval data', () => {
