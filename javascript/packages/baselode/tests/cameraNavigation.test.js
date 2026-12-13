@@ -200,6 +200,40 @@ describe('walk controls', () => {
     expect(THREE.MathUtils.radToDeg(back.pitch)).toBeCloseTo(-30, 5);
   });
 
+  it('keeps a straight-down view through syncing and moving', () => {
+    const el = makeFakeElement();
+    const camera = new THREE.PerspectiveCamera();
+    camera.up.set(0, 0, 1);
+    camera.position.set(0, 0, 10_000);
+    camera.lookAt(0, 0.001, 0); // straight down, screen-up to the north
+    const walk = new WalkControls(camera, el);
+    walk.enabled = true;
+    walk.syncFromCamera();
+    walk._keys.add('right');
+    walk.update(0.1); // a sideways strafe re-applies the orientation
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    expect(forward.z).toBeLessThan(-0.99999);
+    expect(THREE.MathUtils.radToDeg(walk.azimuth)).toBeCloseTo(0, 3); // heading north
+    walk.dispose();
+  });
+
+  it('starts a walk-mode fit facing the way the camera faces', () => {
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e5);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0, 50, 0);
+    camera.lookAt(0, 100, 0); // walked past the orbit target, facing north
+    const state = { camera, controls: { target: new THREE.Vector3(), update() {} }, controlMode: 'fly' };
+    animateCameraTo(state, { position: { x: 0, y: 150, z: 0 }, target: { x: 0, y: 200, z: 0 }, durationMs: 300 });
+    const start = state._cameraTween.start;
+    for (const t of [0, 16, 64, 150]) {
+      updateCameraTween(state, start + t);
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      expect(forward.y).toBeGreaterThan(0.99);
+    }
+  });
+
   it('moves along the look direction without rolling and scales speed with the scene', () => {
     const el = makeFakeElement();
     const camera = new THREE.PerspectiveCamera();

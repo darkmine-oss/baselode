@@ -518,6 +518,20 @@ function easeOutCubic(t) {
  * @param {number} [args.durationMs=520]
  * @param {Function} [args.onDone]
  */
+/**
+ * Where a camera animation starts aiming. In walk mode the orbit target is
+ * left wherever walking left it, possibly behind the camera: start from the
+ * point straight ahead at the destination target's distance instead.
+ */
+function tweenStartTarget(state, target) {
+  const from = state.controls.target.clone();
+  if (state.controlMode !== 'fly' || !state.camera.getWorldDirection) return from;
+  const position = state.camera.position;
+  const distance = Math.hypot(target.x - position.x, target.y - position.y, target.z - position.z) || 1;
+  const forward = state.camera.getWorldDirection(position.clone());
+  return from.copy(position).addScaledVector(forward, distance);
+}
+
 export function animateCameraTo(state, { position, target, durationMs = DEFAULT_TWEEN_MS, onDone } = {}) {
   if (!state.camera || !state.controls || !position || !target) return;
   const now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
@@ -530,7 +544,7 @@ export function animateCameraTo(state, { position, target, durationMs = DEFAULT_
   }
   state._cameraTween = {
     fromPos: state.camera.position.clone(),
-    fromTarget: state.controls.target.clone(),
+    fromTarget: tweenStartTarget(state, target),
     toPos: { x: position.x, y: position.y, z: position.z },
     toTarget: { x: target.x, y: target.y, z: target.z },
     start: now,
