@@ -128,10 +128,28 @@ export function assignCategoriesByDepth(points = [], segments = []) {
     .map((s) => ({ from: s.from, to: s.to, val: `${s.val ?? ''}`.trim() }))
     .filter((s) => s.val !== '' && !/^(nan|null|none)$/i.test(s.val))
     .sort((a, b) => a.from - b.from);
+  // The first segment (in `from` order) containing a depth is the first
+  // whose `to` reaches it among those starting at or above it: with a
+  // running maximum of `to`, two binary searches find it, overlaps included.
+  const starts = safe.map((s) => s.from);
+  const reach = [];
+  safe.forEach((s, i) => reach.push(i ? Math.max(reach[i - 1], s.to) : s.to));
+  const firstIndex = (values, inRange) => {
+    let low = 0;
+    let high = values.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (inRange(values[middle])) high = middle;
+      else low = middle + 1;
+    }
+    return low;
+  };
   return points.map((p) => {
     const depth = Number.isFinite(p?.z) ? p.z : (p.from + p.to) / 2;
-    const hit = safe.find((s) => depth >= s.from && depth <= s.to);
-    return hit ? hit.val : null;
+    if (Number.isNaN(depth)) return null;
+    const started = firstIndex(starts, (from) => from > depth); // segments with from <= depth
+    const hit = firstIndex(reach, (to) => to >= depth);
+    return hit < started ? safe[hit].val : null;
   });
 }
 
@@ -386,8 +404,13 @@ function buildCategoricalConfig(points, property, colourMap, template, meta, pat
   // One bar trace per unique category. Each bar starts at `base` (from depth)
   // and has height (to - from). barmode:'overlay' lets non-overlapping intervals
   // from different traces coexist at the same x position.
+  const intervalsByCategory = new Map();
+  for (const seg of safe) {
+    if (!intervalsByCategory.has(seg.category)) intervalsByCategory.set(seg.category, []);
+    intervalsByCategory.get(seg.category).push(seg);
+  }
   const traces = uniqueCategories.map((cat) => {
-    const intervals = safe.filter((seg) => seg.category === cat);
+    const intervals = intervalsByCategory.get(cat) ?? [];
     const bandColour = colorByCategory.get(cat);
     // Optional hatch overlay: a white pattern at low solidity over the band
     // colour, so the fill still reads as the category colour. Categories with
@@ -690,8 +713,13 @@ function buildCategoryColouredNumericConfig(points, property, chartType, colorBy
 
     // One trace per category so the legend lists the colour-by values.
     const groups = [...uniqueCats, null];
+    const indicesByCategory = new Map();
+    categories.forEach((cat, i) => {
+      if (!indicesByCategory.has(cat)) indicesByCategory.set(cat, []);
+      indicesByCategory.get(cat).push(i);
+    });
     groups.forEach((cat) => {
-      const idxs = points.map((_, i) => i).filter((i) => categories[i] === cat);
+      const idxs = indicesByCategory.get(cat) ?? [];
       if (!idxs.length) return;
       const colour = colourForCatOrNull(cat);
       const common = {

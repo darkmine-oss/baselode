@@ -60,6 +60,26 @@ describe('assignCategoriesByDepth', () => {
     expect(cats).toEqual([null]);
   });
 
+  it('takes the first segment by start depth where segments overlap, edges included', () => {
+    const segments = [
+      { from: 30, to: 40, val: 'C' },
+      { from: 0, to: 50, val: 'WIDE' },
+      { from: 10, to: 20, val: 'B' },
+      { from: 10, to: 12, val: 'B2' },
+      { from: 60, to: 60, val: 'POINT' },
+    ];
+    const depths = [0, 5, 10, 11, 20, 35, 50, 55, 60, 61, -1, NaN, Infinity];
+    expect(assignCategoriesByDepth(depths.map((z) => ({ z, from: 0, to: 0 })), segments))
+      // A non-finite z falls back to the mid-depth of from/to (0 here).
+      .toEqual(['WIDE', 'WIDE', 'WIDE', 'WIDE', 'WIDE', 'WIDE', 'WIDE', null, 'POINT', null, null, 'WIDE', 'WIDE']);
+    // Without the wide segment, later-starting segments are found in order.
+    const narrow = segments.filter((seg) => seg.val !== 'WIDE');
+    expect(assignCategoriesByDepth([10, 11, 13, 20, 25, 30, 40].map((z) => ({ z, from: 0, to: 0 })), narrow))
+      .toEqual(['B', 'B', 'B', 'B', null, 'C', 'C']);
+    // Points without a finite z use their mid-depth.
+    expect(assignCategoriesByDepth([{ from: 30, to: 34 }], narrow)).toEqual(['C']);
+  });
+
   it('ignores nan/empty category segments', () => {
     const cats = assignCategoriesByDepth(
       [{ z: 5, from: 0, to: 10 }],

@@ -8,11 +8,13 @@ import {
   geophysicsRasterRange,
   getGeophysicsRasterBand,
 } from '../data/geophysicsRaster.js';
-import { geophysicsMapGradients as mapGradients } from '../data/geophysicsProcessing.js';
 import {
-  createGeophysicsStretch,
-  geophysicsScaleColor,
+  createGeophysicsStretchFromSorted,
+  geophysicsPaletteStops,
+  isGeophysicsValue,
+  sortedGeophysicsValues,
   sortedPercentile,
+  writeGeophysicsScaleColor,
 } from './geophysicsColorScales.js';
 
 export { GEOPHYSICS_PALETTES } from './geophysicsColorScales.js';
@@ -51,6 +53,100 @@ function asRaster(raster) {
 }
 
 /**
+ * Unscaled east and north gradients of one band, flat and row-major, NaN
+ * where the cell is missing. The same differences as
+ * `geophysicsMapGradients` (zFactor 1) without a pair array per cell; a
+ * hillshade needs them once per band, not once per sun position.
+ *
+ * @param {object} raster
+ * @param {number} [band=1]
+ * @returns {{east: Float64Array, north: Float64Array, width: number, height: number}}
+ */
+export function geophysicsBandGradients(raster, band = 1) {
+  const normalized = asRaster(raster);
+  const values = getGeophysicsRasterBand(normalized, band);
+  const { width, height, nodata } = normalized;
+  const [a, b, , d, e] = normalized.transform;
+  const determinant = a * e - b * d;
+  if (determinant === 0) throw new RangeError('raster transform is degenerate');
+  const east = new Float64Array(width * height).fill(NaN);
+  const north = new Float64Array(width * height).fill(NaN);
+  const at = (row, column) => {
+    if (row < 0 || column < 0 || row >= height || column >= width) return null;
+    const value = values[row][column];
+    return isGeophysicsValue(value, nodata) ? value : null;
+  };
+  // Central difference, or one-sided where a neighbour is off the grid or
+  // missing (as geophysicsMapGradients and Python's processing._difference).
+  const difference = (centre, low, high) => {
+    const spacing = (low === null ? 0 : 1) + (high === null ? 0 : 1);
+    return spacing ? ((high ?? centre) - (low ?? centre)) / spacing : 0;
+  };
+  for (let row = 0; row < height; row += 1) {
+    const cells = values[row];
+    for (let column = 0; column < width; column += 1) {
+      const value = cells[column];
+      if (!isGeophysicsValue(value, nodata)) continue;
+      const perColumn = difference(value, at(row, column - 1), at(row, column + 1));
+      const perRow = difference(value, at(row - 1, column), at(row + 1, column));
+      east[row * width + column] = (e * perColumn - d * perRow) / determinant;
+      north[row * width + column] = (a * perRow - b * perColumn) / determinant;
+    }
+  }
+  return { east, north, width, height };
+}
+
+/**
+ * Automatic vertical exaggeration from gradients: scales the 95th-percentile
+ * gradient to a 45° slope.
+ *
+ * @param {{east: Float64Array, north: Float64Array}} gradients - from {@link geophysicsBandGradients}
+ * @returns {number}
+ */
+export function geophysicsZFactorFromGradients(gradients) {
+  const { east, north } = gradients;
+  const magnitudes = [];
+  for (let i = 0; i < east.length; i += 1) {
+    if (!Number.isNaN(east[i])) magnitudes.push(Math.hypot(east[i], north[i]));
+  }
+  if (magnitudes.length === 0) return 1;
+  const reference = sortedPercentile(Float64Array.from(magnitudes).sort(), 95);
+  return reference > 0 ? 1 / reference : 1;
+}
+
+/**
+ * Illumination (0..1, NaN where missing) for one sun position, from
+ * gradients, flat and row-major.
+ *
+ * @param {{east: Float64Array, north: Float64Array}} gradients - from {@link geophysicsBandGradients}
+ * @param {{azimuth?: number, altitude?: number, zFactor: number}} options
+ * @returns {Float64Array}
+ */
+export function geophysicsShadeFromGradients(gradients, options) {
+  const azimuth = Number(options.azimuth ?? DEFAULT_GEOPHYSICS_HILLSHADE.azimuth);
+  const altitude = Number(options.altitude ?? DEFAULT_GEOPHYSICS_HILLSHADE.altitude);
+  if (!(altitude > 0 && altitude <= 90)) throw new RangeError('altitude must be greater than 0 and at most 90 degrees.');
+  const zFactor = Number(options.zFactor);
+  if (!(zFactor > 0)) throw new RangeError("zFactor must be positive or 'auto'.");
+  const zenith = (90 - altitude) * Math.PI / 180;
+  const azimuthRadians = (360 - azimuth + 90) * Math.PI / 180;
+  const { east, north } = gradients;
+  const shade = new Float64Array(east.length);
+  for (let i = 0; i < east.length; i += 1) {
+    if (Number.isNaN(east[i])) { shade[i] = NaN; continue; }
+    // Horn/ESRI convention: dz/dy is measured southwards.
+    const dzdx = east[i] * zFactor;
+    const dzdy = -(north[i] * zFactor);
+    const slope = Math.atan(Math.hypot(dzdx, dzdy));
+    const aspect = Math.atan2(dzdy, -dzdx);
+    const intensity = Math.cos(zenith) * Math.cos(slope)
+      + Math.sin(zenith) * Math.sin(slope) * Math.cos(azimuthRadians - aspect);
+    shade[i] = Math.max(0, Math.min(1, intensity));
+  }
+  return shade;
+}
+
+/**
  * Automatic vertical exaggeration: scales the 95th-percentile gradient to a
  * 45° slope so relief is comparable whatever the data units (nT, mGal, m).
  * Matches Python's `baselode.geophysics.hillshade_z_factor`.
@@ -60,14 +156,7 @@ function asRaster(raster) {
  * @returns {number}
  */
 export function geophysicsHillshadeZFactor(raster, band = 1) {
-  const normalized = asRaster(raster);
-  const magnitudes = [];
-  for (const row of mapGradients(getGeophysicsRasterBand(normalized, band), normalized.nodata, normalized.transform)) {
-    for (const gradient of row) if (gradient) magnitudes.push(Math.hypot(gradient[0], gradient[1]));
-  }
-  if (magnitudes.length === 0) return 1;
-  const reference = sortedPercentile(Float64Array.from(magnitudes).sort(), 95);
-  return reference > 0 ? 1 / reference : 1;
+  return geophysicsZFactorFromGradients(geophysicsBandGradients(raster, band));
 }
 
 /**
@@ -81,27 +170,79 @@ export function geophysicsHillshadeZFactor(raster, band = 1) {
  */
 export function geophysicsHillshade(raster, options = {}) {
   const normalized = asRaster(raster);
-  const bandIndex = options.band ?? 1;
-  const azimuth = Number(options.azimuth ?? DEFAULT_GEOPHYSICS_HILLSHADE.azimuth);
   const altitude = Number(options.altitude ?? DEFAULT_GEOPHYSICS_HILLSHADE.altitude);
   if (!(altitude > 0 && altitude <= 90)) throw new RangeError('altitude must be greater than 0 and at most 90 degrees.');
+  const gradients = geophysicsBandGradients(normalized, options.band ?? 1);
   const requested = options.zFactor ?? DEFAULT_GEOPHYSICS_HILLSHADE.zFactor;
-  const zFactor = requested === 'auto' ? geophysicsHillshadeZFactor(normalized, bandIndex) : Number(requested);
-  if (!(zFactor > 0)) throw new RangeError("zFactor must be positive or 'auto'.");
-  const zenith = (90 - altitude) * Math.PI / 180;
-  const azimuthRadians = (360 - azimuth + 90) * Math.PI / 180;
-  const band = getGeophysicsRasterBand(normalized, bandIndex);
-  return mapGradients(band, normalized.nodata, normalized.transform, zFactor).map((row) => row.map((gradient) => {
-    if (!gradient) return NaN;
-    // Horn/ESRI convention: dz/dy is measured southwards.
-    const [dzdx, north] = gradient;
-    const dzdy = -north;
-    const slope = Math.atan(Math.hypot(dzdx, dzdy));
-    const aspect = Math.atan2(dzdy, -dzdx);
-    const intensity = Math.cos(zenith) * Math.cos(slope)
-      + Math.sin(zenith) * Math.sin(slope) * Math.cos(azimuthRadians - aspect);
-    return Math.max(0, Math.min(1, intensity));
-  }));
+  const zFactor = requested === 'auto' ? geophysicsZFactorFromGradients(gradients) : Number(requested);
+  const shade = geophysicsShadeFromGradients(gradients, { ...options, zFactor });
+  const rows = [];
+  for (let row = 0; row < normalized.height; row += 1) {
+    rows.push(Array.from(shade.subarray(row * normalized.width, (row + 1) * normalized.width)));
+  }
+  return rows;
+}
+
+/**
+ * The stretch a render uses: `stretch`, or the legacy absolute `clipRange`,
+ * or the default relative stretch.
+ *
+ * @param {object} raster
+ * @param {object} [options] - `{band, stretch, clipRange}` as for {@link renderGeophysicsRaster}
+ * @returns {object|undefined}
+ */
+export function resolveGeophysicsRenderStretch(raster, options = {}) {
+  if (options.stretch || !options.clipRange) return options.stretch;
+  const [min, max] = normalizeGeophysicsClipRange(raster, options.clipRange, options.band ?? 1);
+  return { mode: 'absolute', min, max };
+}
+
+/**
+ * Colour-scale position (0..1, NaN where missing) of every cell of one band,
+ * flat and row-major: the stretch applied once, so a palette or shading
+ * change need not apply it again.
+ *
+ * @param {object} raster
+ * @param {number} band
+ * @param {{toRatio: (value: number) => number}} scale - from createGeophysicsStretch
+ * @returns {Float64Array}
+ */
+export function geophysicsBandRatios(raster, band, scale) {
+  const normalized = asRaster(raster);
+  const values = getGeophysicsRasterBand(normalized, band);
+  const { width, height } = normalized;
+  const ratios = new Float64Array(width * height);
+  for (let row = 0; row < height; row += 1) {
+    const cells = values[row];
+    for (let column = 0; column < width; column += 1) {
+      ratios[row * width + column] = scale.toRatio(cells[column]);
+    }
+  }
+  return ratios;
+}
+
+/**
+ * Canvas ImageData-compatible RGBA bytes from colour-scale positions and
+ * (optionally) illumination: the last stage of {@link renderGeophysicsRaster}.
+ *
+ * @param {Float64Array} ratios - from {@link geophysicsBandRatios}
+ * @param {Float64Array|null} shade - from {@link geophysicsShadeFromGradients}, or null
+ * @param {{palette?: string, reversePalette?: boolean, strength?: number}} [options]
+ * @returns {Uint8ClampedArray}
+ */
+export function colorGeophysicsRatios(ratios, shade, options = {}) {
+  const stops = geophysicsPaletteStops(options.palette ?? 'viridis');
+  const reverse = Boolean(options.reversePalette);
+  const strength = Math.max(0, Math.min(1, Number(options.strength ?? DEFAULT_GEOPHYSICS_HILLSHADE.strength)));
+  const pixels = new Uint8ClampedArray(ratios.length * 4);
+  for (let cell = 0; cell < ratios.length; cell += 1) {
+    const ratio = ratios[cell];
+    if (Number.isNaN(ratio)) continue;
+    const illumination = shade ? (1 - strength) + strength * shade[cell] : 1;
+    writeGeophysicsScaleColor(stops, ratio, reverse, pixels, cell * 4, illumination);
+    pixels[cell * 4 + 3] = 255;
+  }
+  return pixels;
 }
 
 /**
@@ -125,42 +266,29 @@ export function geophysicsHillshade(raster, options = {}) {
 export function renderGeophysicsRaster(raster, options = {}) {
   const normalized = asRaster(raster);
   const bandIndex = options.band ?? 1;
-  const band = getGeophysicsRasterBand(normalized, bandIndex);
   const palette = options.palette ?? 'viridis';
-  const reverse = Boolean(options.reversePalette);
-  geophysicsScaleColor(palette, 0);
-  let stretch = options.stretch;
-  if (!stretch && options.clipRange) {
-    const [min, max] = normalizeGeophysicsClipRange(normalized, options.clipRange, bandIndex);
-    stretch = { mode: 'absolute', min, max };
-  }
-  const scale = createGeophysicsStretch(band.flat(), stretch, normalized.nodata);
+  geophysicsPaletteStops(palette);
+  const stretch = resolveGeophysicsRenderStretch(normalized, options);
+  const scale = createGeophysicsStretchFromSorted(
+    sortedGeophysicsValues(getGeophysicsRasterBand(normalized, bandIndex).flat(), normalized.nodata),
+    stretch,
+    normalized.nodata,
+  );
   const hillshade = { ...DEFAULT_GEOPHYSICS_HILLSHADE, ...(options.hillshade ?? {}) };
   let zFactor = null;
   let shade = null;
   if (hillshade.enabled) {
-    zFactor = hillshade.zFactor === 'auto' ? geophysicsHillshadeZFactor(normalized, bandIndex) : Number(hillshade.zFactor);
-    shade = geophysicsHillshade(normalized, { ...hillshade, zFactor, band: bandIndex });
+    const gradients = geophysicsBandGradients(normalized, bandIndex);
+    zFactor = hillshade.zFactor === 'auto' ? geophysicsZFactorFromGradients(gradients) : Number(hillshade.zFactor);
+    shade = geophysicsShadeFromGradients(gradients, { ...hillshade, zFactor });
   }
-  const strength = Math.max(0, Math.min(1, Number(hillshade.strength)));
-  const pixels = new Uint8ClampedArray(normalized.width * normalized.height * 4);
-
-  for (let row = 0; row < normalized.height; row += 1) {
-    for (let column = 0; column < normalized.width; column += 1) {
-      const offset = (row * normalized.width + column) * 4;
-      const ratio = scale.toRatio(band[row][column]);
-      if (Number.isNaN(ratio)) continue;
-      const color = geophysicsScaleColor(palette, ratio, reverse);
-      const illumination = shade ? (1 - strength) + strength * shade[row][column] : 1;
-      pixels[offset] = color[0] * illumination;
-      pixels[offset + 1] = color[1] * illumination;
-      pixels[offset + 2] = color[2] * illumination;
-      pixels[offset + 3] = 255;
-    }
-  }
-
+  const data = colorGeophysicsRatios(geophysicsBandRatios(normalized, bandIndex, scale), shade, {
+    palette,
+    reversePalette: options.reversePalette,
+    strength: hillshade.strength,
+  });
   return {
-    data: pixels,
+    data,
     width: normalized.width,
     height: normalized.height,
     range: scale.limits,

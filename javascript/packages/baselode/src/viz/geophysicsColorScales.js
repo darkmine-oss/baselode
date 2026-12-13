@@ -90,12 +90,35 @@ function searchSorted(sorted, value, right) {
  */
 export function createGeophysicsStretch(values, stretch, nodata = null) {
   const normalized = normalizeGeophysicsStretch(stretch);
+  return createGeophysicsStretchFromSorted(sortedGeophysicsValues(values, nodata), normalized, nodata);
+}
+
+/**
+ * The finite, non-nodata values of a band, sorted ascending.
+ *
+ * @param {Iterable<number|null>} values
+ * @param {number|null} [nodata]
+ * @returns {Float64Array}
+ */
+export function sortedGeophysicsValues(values, nodata = null) {
   const finite = [];
   for (const value of values) {
     if (isGeophysicsValue(value, nodata)) finite.push(value);
   }
-  if (finite.length === 0) throw new RangeError('Raster band contains no finite values.');
-  const sorted = Float64Array.from(finite).sort();
+  return Float64Array.from(finite).sort();
+}
+
+/**
+ * {@link createGeophysicsStretch} from values already sorted by
+ * {@link sortedGeophysicsValues}, so a stretch change need not sort again.
+ *
+ * @param {Float64Array} sorted
+ * @param {object} [stretch]
+ * @param {number|null} [nodata]
+ */
+export function createGeophysicsStretchFromSorted(sorted, stretch, nodata = null) {
+  const normalized = normalizeGeophysicsStretch(stretch);
+  if (sorted.length === 0) throw new RangeError('Raster band contains no finite values.');
 
   if (normalized.mode === 'equalize') {
     const last = sorted.length - 1;
@@ -139,15 +162,46 @@ export function createGeophysicsStretch(values, stretch, nodata = null) {
  * @returns {[number, number, number]} 0-255 channels.
  */
 export function geophysicsScaleColor(palette, ratio, reverse = false) {
+  const color = [0, 0, 0];
+  writeGeophysicsScaleColor(geophysicsPaletteStops(palette), ratio, reverse, color, 0);
+  return color;
+}
+
+/**
+ * The RGB stops of a named palette.
+ *
+ * @param {string} palette
+ * @returns {Array<[number, number, number]>}
+ */
+export function geophysicsPaletteStops(palette) {
   const stops = GEOPHYSICS_COLOR_SCALES[palette];
   if (!stops) throw new RangeError(`Unknown geophysics palette: ${palette}`);
+  return stops;
+}
+
+/**
+ * {@link geophysicsScaleColor} written into `out[offset..offset+2]`, each
+ * channel multiplied by `factor`, without allocating: for per-pixel loops.
+ *
+ * @param {Array<[number, number, number]>} stops - from {@link geophysicsPaletteStops}
+ * @param {number} ratio
+ * @param {boolean} reverse
+ * @param {ArrayLike<number>} out
+ * @param {number} offset
+ * @param {number} [factor=1]
+ */
+export function writeGeophysicsScaleColor(stops, ratio, reverse, out, offset, factor = 1) {
   const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
   const position = (reverse ? 1 - clamped : clamped) * (stops.length - 1);
   const lower = Math.floor(position);
   const upper = Math.min(stops.length - 1, lower + 1);
   const portion = position - lower;
+  const low = stops[lower];
+  const high = stops[upper];
   // Round half to even, as NumPy does, so Python and browser renders agree.
-  return stops[lower].map((channel, index) => roundHalfEven(channel + (stops[upper][index] - channel) * portion));
+  out[offset] = roundHalfEven(low[0] + (high[0] - low[0]) * portion) * factor;
+  out[offset + 1] = roundHalfEven(low[1] + (high[1] - low[1]) * portion) * factor;
+  out[offset + 2] = roundHalfEven(low[2] + (high[2] - low[2]) * portion) * factor;
 }
 
 /**

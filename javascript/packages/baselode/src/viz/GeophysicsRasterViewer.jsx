@@ -9,11 +9,20 @@ import { createGeophysicsRaster, getGeophysicsRasterBand } from '../data/geophys
 import {
   DEFAULT_GEOPHYSICS_STRETCH,
   GEOPHYSICS_PALETTES,
+  createGeophysicsStretchFromSorted,
   geophysicsColorGradient,
   isGeophysicsValue,
   normalizeGeophysicsStretch,
+  sortedGeophysicsValues,
 } from './geophysicsColorScales.js';
-import { DEFAULT_GEOPHYSICS_HILLSHADE, renderGeophysicsRaster } from './geophysicsRasterViz.js';
+import {
+  DEFAULT_GEOPHYSICS_HILLSHADE,
+  colorGeophysicsRatios,
+  geophysicsBandGradients,
+  geophysicsBandRatios,
+  geophysicsShadeFromGradients,
+  geophysicsZFactorFromGradients,
+} from './geophysicsRasterViz.js';
 import './GeophysicsRasterViewer.css';
 
 const DEFAULT_VIEW = Object.freeze({
@@ -61,6 +70,50 @@ function describeRaster(raster, band) {
 }
 
 /**
+ * renderGeophysicsRaster in stages, each kept until its own inputs change:
+ * the sort of the band (raster), the colour-scale positions (stretch), the
+ * gradients and automatic z-factor (hillshade on), the illumination (sun
+ * position and z-factor) and the colours (palette and shade strength). A
+ * slider then recomputes only the stages after it.
+ */
+function useRenderedRaster(normalizedRaster, band, values, view) {
+  const { nodata, width, height } = normalizedRaster;
+  const { hillshade } = view;
+  const sorted = useMemo(() => sortedGeophysicsValues(values.flat(), nodata), [values, nodata]);
+  // The view is rebuilt every render; its serialised stretch is stable.
+  const stretchKey = JSON.stringify(view.stretch);
+  const scale = useMemo(
+    () => createGeophysicsStretchFromSorted(sorted, view.stretch, nodata),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sorted, stretchKey, nodata],
+  );
+  const ratios = useMemo(() => geophysicsBandRatios(normalizedRaster, band, scale), [normalizedRaster, band, scale]);
+  const enabled = Boolean(hillshade.enabled);
+  const gradients = useMemo(
+    () => (enabled ? geophysicsBandGradients(normalizedRaster, band) : null),
+    [enabled, normalizedRaster, band],
+  );
+  const autoZ = hillshade.zFactor === 'auto';
+  const autoZFactor = useMemo(
+    () => (gradients && autoZ ? geophysicsZFactorFromGradients(gradients) : null),
+    [gradients, autoZ],
+  );
+  const zFactor = enabled ? (autoZ ? autoZFactor : Number(hillshade.zFactor)) : null;
+  const shade = useMemo(
+    () => (gradients ? geophysicsShadeFromGradients(gradients, { azimuth: hillshade.azimuth, altitude: hillshade.altitude, zFactor }) : null),
+    [gradients, hillshade.azimuth, hillshade.altitude, zFactor],
+  );
+  const data = useMemo(
+    () => colorGeophysicsRatios(ratios, shade, { palette: view.palette, reversePalette: view.reversePalette, strength: hillshade.strength }),
+    [ratios, shade, view.palette, view.reversePalette, hillshade.strength],
+  );
+  return useMemo(
+    () => ({ data, width, height, range: scale.limits, scale, zFactor }),
+    [data, width, height, scale, zFactor],
+  );
+}
+
+/**
  * Canvas geophysics raster viewer.
  *
  * Display state is `{ palette, reversePalette, stretch, hillshade }`; pass
@@ -90,12 +143,7 @@ export function GeophysicsRasterViewer({
     defaultValue: resolveGeophysicsView(defaultView),
   });
   const view = resolveGeophysicsView(storedView);
-  const rendered = useMemo(
-    () => renderGeophysicsRaster(normalizedRaster, { ...view, band }),
-    // The view is rebuilt every render; its serialised form is stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [normalizedRaster, band, JSON.stringify(view)],
-  );
+  const rendered = useRenderedRaster(normalizedRaster, band, values, view);
   const canvasRef = useRef(null);
   const [cursor, setCursor] = useState(null);
 
