@@ -189,43 +189,6 @@ export function addRasterOverlay(sceneCtx, layer) {
   }
   sceneCtx.rasterOverlays.set(layer.id, layer);
   sceneCtx.scene.add(layer.mesh);
-  requestRenderOnTextureUpdate(layer.mesh?.material?.map, sceneCtx);
-}
-
-const TEXTURE_NEEDS_UPDATE = Object.getOwnPropertyDescriptor(THREE.Texture.prototype, 'needsUpdate');
-// Scenes to redraw when a texture is marked for upload, per texture.
-const textureScenes = new WeakMap();
-
-/**
- * Request a frame in every scene showing `texture` whenever it is marked for
- * upload, such as when an image still loading arrives.
- */
-function requestRenderOnTextureUpdate(texture, sceneCtx) {
-  if (!texture?.isTexture || !TEXTURE_NEEDS_UPDATE?.set || typeof sceneCtx?.requestRender !== 'function') return;
-  let scenes = textureScenes.get(texture);
-  if (!scenes) {
-    scenes = new Set();
-    textureScenes.set(texture, scenes);
-    Object.defineProperty(texture, 'needsUpdate', {
-      configurable: true,
-      get: TEXTURE_NEEDS_UPDATE.get,
-      set(value) {
-        TEXTURE_NEEDS_UPDATE.set.call(this, value);
-        if (value) for (const scene of [...scenes]) scene.requestRender();
-      },
-    });
-  }
-  scenes.add(sceneCtx);
-}
-
-/** Stop redrawing `sceneCtx` for `texture`; the last scene restores the texture. */
-function stopRenderOnTextureUpdate(texture, sceneCtx) {
-  const scenes = texture && textureScenes.get(texture);
-  if (!scenes) return;
-  scenes.delete(sceneCtx);
-  if (scenes.size) return;
-  textureScenes.delete(texture);
-  delete texture.needsUpdate; // back to the prototype accessor
 }
 
 /**
@@ -239,7 +202,6 @@ export function removeRasterOverlay(sceneCtx, id) {
   const layer = sceneCtx.rasterOverlays.get(id);
   if (!layer) return;
   sceneCtx.scene?.remove(layer.mesh);
-  stopRenderOnTextureUpdate(layer.mesh?.material?.map, sceneCtx);
   layer.mesh.geometry.dispose();
   layer.mesh.material.dispose();
   if (layer.texture) layer.texture.dispose();

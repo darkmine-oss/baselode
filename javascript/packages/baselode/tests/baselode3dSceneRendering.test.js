@@ -370,37 +370,48 @@ describe('Baselode3DScene with OrbitControls', () => {
 });
 
 describe('raster overlay textures', () => {
-  it('requests a frame when an overlay texture finishes loading', async () => {
-    const { addRasterOverlay } = await import('../src/viz/rasterOverlayScene.js');
+  async function overlayScene() {
+    const { addRasterOverlay, removeRasterOverlay } = await import('../src/viz/rasterOverlayScene.js');
     const scene = makeScene({ idleRenderIntervalMs: 0 });
     scene.rasterOverlays = new Map();
+    const add = (id, texture) => addRasterOverlay(scene, {
+      id, mesh: new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture })),
+    });
+    return { scene, add, remove: (id) => removeRasterOverlay(scene, id) };
+  }
+
+  it('draws when an overlay texture finishes loading', async () => {
+    const { scene, add } = await overlayScene();
     const texture = new THREE.Texture();
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture }));
-    addRasterOverlay(scene, { id: 'r', mesh });
+    add('r', texture);
     scene._tick(0, 0.016);
     expect(scene._tick(16, 0.016)).toBe(false);
     texture.needsUpdate = true; // as TextureLoader does when the image arrives
-    expect(texture.version).toBe(1);
     expect(scene._tick(32, 0.016)).toBe(true);
+    expect(scene._tick(48, 0.016)).toBe(false);
   });
 
-  it('redraws every scene sharing a texture, and stops after removal', async () => {
-    const { addRasterOverlay, removeRasterOverlay } = await import('../src/viz/rasterOverlayScene.js');
+  it('follows a texture shared by two overlays, and a replaced map', async () => {
+    const { scene, add, remove } = await overlayScene();
     const texture = new THREE.Texture();
-    const scenes = [makeScene({ idleRenderIntervalMs: 0 }), makeScene({ idleRenderIntervalMs: 0 })];
-    scenes.forEach((scene, i) => {
-      scene.rasterOverlays = new Map();
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture }));
-      addRasterOverlay(scene, { id: `r${i}`, mesh });
-      scene._tick(0, 0.016);
-    });
+    add('a', texture);
+    add('b', texture);
+    scene._tick(0, 0.016);
+    remove('a');
+    scene._tick(16, 0.016);
     texture.needsUpdate = true;
-    expect(scenes.map((scene) => scene._tick(16, 0.016))).toEqual([true, true]);
-    removeRasterOverlay(scenes[0], 'r0');
-    scenes[0]._tick(32, 0.016);
-    texture.needsUpdate = true;
-    expect(scenes.map((scene) => scene._tick(48, 0.016))).toEqual([false, true]);
-    removeRasterOverlay(scenes[1], 'r1');
+    expect(scene._tick(32, 0.016)).toBe(true);
+    const replacement = new THREE.Texture();
+    scene.rasterOverlays.get('b').mesh.material.map = replacement;
+    expect(scene._tick(48, 0.016)).toBe(true);
+    texture.needsUpdate = true; // the old map no longer matters
+    expect(scene._tick(64, 0.016)).toBe(false);
+  });
+
+  it('leaves textures untouched', async () => {
+    const { add } = await overlayScene();
+    const texture = Object.preventExtensions(new THREE.Texture());
+    expect(() => add('r', texture)).not.toThrow();
     expect(Object.hasOwn(texture, 'needsUpdate')).toBe(false);
   });
 });

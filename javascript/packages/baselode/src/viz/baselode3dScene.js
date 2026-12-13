@@ -190,6 +190,9 @@ class Baselode3DScene {
     // whether a requested frame should re-apply the controls.
     this._orbitPose = new Float64Array(10);
     this._controlsDirty = true;
+    // Raster overlay texture versions at the last frame: a texture still
+    // loading when added is drawn when it arrives.
+    this._overlayTextureVersions = new Map();
     this._pointerInside = false;
     this._pmrem = null;
     this._environment = null;
@@ -394,6 +397,7 @@ class Baselode3DScene {
     // Recorded before drawing: a camera changed by a render callback is then
     // drawn on the next frame.
     this._recordRenderedCamera();
+    this._recordOverlayTextures();
     this.renderer.clear();
     const useComposer = this._composer && this._outlinePass && this._outlinePass.selectedObjects?.length > 0;
     if (useComposer) {
@@ -431,6 +435,28 @@ class Baselode3DScene {
     writePose(pose, this.camera, controls.target);
   }
 
+  /** Whether a raster overlay's texture changed since it was last drawn. @private */
+  _overlayTexturesChanged() {
+    const seen = this._overlayTextureVersions;
+    if (seen.size !== (this.rasterOverlays?.size ?? 0)) return true;
+    for (const [id, layer] of this.rasterOverlays ?? []) {
+      const map = layer?.mesh?.material?.map;
+      const entry = seen.get(id);
+      if (!entry || entry.map !== map || entry.version !== map?.version) return true;
+    }
+    return false;
+  }
+
+  /** @private */
+  _recordOverlayTextures() {
+    const seen = this._overlayTextureVersions;
+    seen.clear();
+    for (const [id, layer] of this.rasterOverlays ?? []) {
+      const map = layer?.mesh?.material?.map;
+      seen.set(id, { map, version: map?.version });
+    }
+  }
+
   /** @private */
   _shouldRender(now, tweening) {
     if (!this.renderer || !this.scene || !this.camera) return false;
@@ -441,6 +467,7 @@ class Baselode3DScene {
     if (this.options.renderMode === 'continuous') return true;
     if (this._needsRender || tweening || this._cameraChangedSinceRender()) return true;
     if (this.drillholeLayer?.crossfade || this.gizmo?.animating || this._pivotAnimating(now, tweening)) return true;
+    if (this._overlayTexturesChanged()) return true;
     const idle = this.options.idleRenderIntervalMs;
     return idle > 0 && now - this._lastRenderMs >= idle;
   }
