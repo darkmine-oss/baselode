@@ -864,6 +864,8 @@ class Baselode3DScene {
     cancelCameraTween(this);
     if (this.gizmo?.animating) {
       this.gizmo.animating = false;
+      // A cancelled turn never sends its 'end' event.
+      this._gizmoInteracting = false;
       if (this.controls) this.controls.enabled = this.controlMode !== 'fly';
     }
   }
@@ -1128,7 +1130,12 @@ class Baselode3DScene {
     gizmo.addEventListener('change', () => this.requestRender());
     // Releasing a drag clears the face highlight without a 'change' event.
     gizmo.addEventListener('end', () => {
-      if (this.gizmo === gizmo) this._gizmoInteracting = false;
+      if (this.gizmo === gizmo) {
+        this._gizmoInteracting = false;
+        // The gizmo's own end listener (attached first) re-enables orbit
+        // input; walk mode, entered mid-drag, keeps it off.
+        if (this.controls && this.controlMode === 'fly') this.controls.enabled = false;
+      }
       this.requestRender();
     });
   }

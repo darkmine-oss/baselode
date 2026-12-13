@@ -369,6 +369,41 @@ describe('Baselode3DScene.dispose', async () => {
     expect(scene.controls.enabled).toBe(true);
   });
 
+  it('keeps orbit input off when a gizmo drag ends after switching to walk mode', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.controls = { enabled: true, target: new THREE.Vector3(), update() {} };
+    scene.flyControls = { enabled: false, syncFromCamera() {}, setSpeedFromBounds() {} };
+    const gizmo = new THREE.EventDispatcher();
+    gizmo.animating = false;
+    // As attachControls does: the gizmo toggles orbit input itself.
+    gizmo.addEventListener('start', () => { scene.controls.enabled = false; });
+    gizmo.addEventListener('end', () => { scene.controls.enabled = true; });
+    scene.gizmo = gizmo;
+    scene._watchGizmo();
+    gizmo.dispatchEvent({ type: 'start' }); // drag starts
+    scene.setControlMode('fly');
+    gizmo.dispatchEvent({ type: 'end' }); // pointer released
+    expect(scene.controls.enabled).toBe(false);
+    expect(scene._gizmoInteracting).toBe(false);
+  });
+
+  it('forgets a cancelled gizmo turn when the background changes later', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.scene = new THREE.Scene();
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.controls = { enabled: false, target: new THREE.Vector3(), update() {} };
+    scene.controlMode = 'orbit';
+    scene.gizmo = { animating: true };
+    scene._gizmoInteracting = true;
+    scene.stopCameraAnimation();
+    scene.controls.enabled = false; // the host turns orbit input off
+    scene._createGizmo = vi.fn();
+    scene.isDarkBackground = false;
+    scene.setBackground('black');
+    expect(scene.controls.enabled).toBe(false);
+  });
+
   it('disposes every gizmo material, texture and geometry', () => {
     const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
     const gizmo = new THREE.Object3D();
