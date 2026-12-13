@@ -318,7 +318,8 @@ class AssayFileScanner {
       let copy = ownCopies.get(id);
       if (copy === undefined) {
         copy = detachedString(id);
-        ownCopies.set(id, copy);
+        // Keyed by the copy too: keying by `id` would keep its chunk alive.
+        ownCopies.set(copy, copy);
       }
       return copy;
     };

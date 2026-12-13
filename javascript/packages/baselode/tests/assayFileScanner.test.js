@@ -280,6 +280,17 @@ describe('column standardizers', () => {
     }
   });
 
+  it('classifies a column named __proto__ through the assay state loader', async () => {
+    const { loadAssayFromRows } = await import('../src/data/assayDataLoader.js');
+    const state = loadAssayFromRows([
+      { hole_id: 'A', from: 0, to: 1, __PROTO__: 1.5 },
+      { hole_id: 'A', from: 1, to: 2, __PROTO__: 2.5 },
+    ]);
+    expect(state.numericProps).toEqual(['__proto__']);
+    expect(state.defaultProp).toBe('__proto__');
+    expect(Object.getPrototypeOf(state.columnMeta)).toBe(Object.prototype);
+  });
+
   it('keys column maps by their normalized contents', async () => {
     const { columnMapKey } = await import('../src/data/keying.js');
     expect(columnMapKey(null)).toBe('');

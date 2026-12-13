@@ -150,6 +150,12 @@ export const COMMENT_COLUMN_NAMES = new Set([
  *   commentCols: string[],
  * }}
  */
+// Defines the entry as data, so a column named __proto__ is recorded rather
+// than invoking the inherited prototype setter.
+function setType(byType, col, type) {
+  Object.defineProperty(byType, col, { value: type, writable: true, enumerable: true, configurable: true });
+}
+
 export function classifyColumns(rows) {
   if (!rows?.length) {
     return { byType: {}, numericCols: [], categoricalCols: [], commentCols: [] };
@@ -164,7 +170,7 @@ export function classifyColumns(rows) {
 
     // Always hidden: ID / coordinate / depth columns
     if (HIDDEN_COLUMNS.has(normalized) || HIDDEN_COLUMNS.has(col)) {
-      byType[col] = DISPLAY_HIDDEN;
+      setType(byType, col, DISPLAY_HIDDEN);
       continue;
     }
 
@@ -174,7 +180,7 @@ export function classifyColumns(rows) {
         const v = r[col];
         return v != null && String(v).trim() !== '' && String(v) !== 'null';
       });
-      byType[col] = hasValue ? DISPLAY_COMMENT : DISPLAY_HIDDEN;
+      setType(byType, col, hasValue ? DISPLAY_COMMENT : DISPLAY_HIDDEN);
       continue;
     }
 
@@ -192,11 +198,11 @@ export function classifyColumns(rows) {
     }
 
     if (!hasValue) {
-      byType[col] = DISPLAY_HIDDEN;
+      setType(byType, col, DISPLAY_HIDDEN);
     } else if (hasNumeric) {
-      byType[col] = DISPLAY_NUMERIC;
+      setType(byType, col, DISPLAY_NUMERIC);
     } else {
-      byType[col] = DISPLAY_CATEGORICAL;
+      setType(byType, col, DISPLAY_CATEGORICAL);
     }
   }
 
