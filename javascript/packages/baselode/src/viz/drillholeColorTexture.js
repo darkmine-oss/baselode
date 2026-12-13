@@ -341,6 +341,11 @@ export function buildDrillholeColorLayer(holesMeta, options = {}) {
  * @param {number} [opts.maxTextureSize=4096] - the GPU's limit
  * @param {number} [opts.holeTextureWidth] - width of the per-hole textures
  *   (default {@link holeTextureWidth} of `maxTextureSize`)
+ * @param {function(number): object} [opts.rebuild] - builds the layer again
+ *   at a given depth resolution (buildDrillholeColorLayer with that
+ *   `depthTexels`), so a downsample paints the intervals exactly as at that
+ *   resolution; without it the layer's own texels are reduced (each reduced
+ *   texel takes the first texel with data that it spans)
  * @returns {{layer: object, data: Float32Array|Uint16Array, width: number,
  *   height: number, halfFloat: boolean, layout: Float32Array,
  *   layoutWidth: number, layoutHeight: number, texels: Uint32Array,
@@ -353,10 +358,13 @@ export function packIntervalLayer(layer, opts = {}) {
   let { texels, total } = exactRowTexels(source);
   let size = packedTextureSize(total, maxSize);
   for (let width = layer.width; size.height > maxSize && width > 1;) {
-    // Each coarser resolution is sampled from the original layer, so the
-    // rounding of repeated halvings does not compound.
+    // Each coarser resolution comes from the original intervals (or the
+    // original layer), so the rounding of repeated halvings does not compound.
     width = Math.ceil(width / 2);
-    source = downsampleColorLayer(layer, width, layer.width);
+    const rebuilt = opts.rebuild ? opts.rebuild(width) : null;
+    source = rebuilt?.intervalData && rebuilt.width === width && rebuilt.height === layer.height
+      ? { ...rebuilt, downsampledFrom: layer.width }
+      : downsampleColorLayer(layer, width, layer.width);
     ({ texels, total } = exactRowTexels(source));
     size = packedTextureSize(total, maxSize);
   }

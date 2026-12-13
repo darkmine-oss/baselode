@@ -751,7 +751,7 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
   const layer = sceneCtx.drillholeLayer;
   if (!layer) return;
   const mode = resolveColorMode(opts);
-  const colorLayer = buildDrillholeColorLayer(layer.holes, {
+  const layerOptions = {
     mode,
     variable: opts.selectedAssayVariable,
     intervalsByHole: opts.assayIntervalsByHole,
@@ -762,7 +762,8 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
     categoryColorMap: opts.categoryColorMap,
     categoryOrder: opts.categoryOrder || undefined,
     depthTexels: opts.depthTexels || undefined,
-  });
+  };
+  const colorLayer = buildDrillholeColorLayer(layer.holes, layerOptions);
 
   // Pack before the crossfade clock starts: on large scenes packing takes a
   // noticeable part of the fade.
@@ -770,6 +771,8 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
     ? packIntervalLayer(colorLayer, {
       maxTextureSize: sceneCtx.renderer?.capabilities?.maxTextureSize,
       holeTextureWidth: layer.holeTexWidth,
+      // A layer too large for the GPU is painted again at the coarser width.
+      rebuild: (width) => buildDrillholeColorLayer(layer.holes, { ...layerOptions, depthTexels: width }),
     })
     : null;
   // A layer too large for the GPU is drawn at a coarser depth resolution;

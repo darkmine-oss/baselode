@@ -486,6 +486,28 @@ describe('packIntervalLayer', () => {
     expectPackedMatchesLayer(packed);
   });
 
+  it('paints adjacent intervals exactly when downsampling with a rebuild', () => {
+    // A then a 0.05 m B at the bottom of each hole: painting at the coarser
+    // width keeps B, as building the layer at that width does.
+    const holesMeta = manyHoles(64);
+    const options = {
+      mode: 'categorical',
+      intervalsByHole: Object.fromEntries(holesMeta.map((h) => [h.id, [
+        { from: 0, to: 99.95, value: 'A' },
+        { from: 99.95, to: 100, value: 'B' },
+      ]])),
+    };
+    const layer = buildDrillholeColorLayer(holesMeta, options);
+    const rebuild = (depthTexels) => buildDrillholeColorLayer(holesMeta, { ...options, depthTexels });
+    const packed = packIntervalLayer(layer, { maxTextureSize: 64, rebuild });
+    expect(packed.lossy).toBe(true);
+    const direct = rebuild(packed.layer.width);
+    expect(Array.from(packed.layer.intervalData)).toEqual(Array.from(direct.intervalData));
+    expect(packed.layer.downsampledFrom).toBe(1024);
+    expect(new Set(direct.intervalData).size).toBe(2); // both categories kept
+    expectPackedMatchesLayer(packed);
+  });
+
   it('samples every downsampled resolution from the original layer', () => {
     // 1025 texels deep, reduced twice (1025 -> 513 -> 257): texel x of the
     // result spans original texels floor(x * 1025 / 257) onwards.

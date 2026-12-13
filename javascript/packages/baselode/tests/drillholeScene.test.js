@@ -6,6 +6,7 @@ import {
   setDrillholes,
   splitCategoricalSegment,
 } from '../src/viz/drillholeScene.js';
+import { buildDrillholeColorLayer } from '../src/viz/drillholeColorTexture.js';
 
 describe('splitCategoricalSegment', () => {
   it('subdivides a sparse survey segment at every geology boundary', () => {
@@ -120,6 +121,29 @@ describe('setDrillholeColorBy', () => {
     expect(colorLayer.width).toBeLessThan(1024);
     expect(colorLayer.intervalData).toHaveLength(colorLayer.width * 3);
     expect(warnings).toBe(1);
+  });
+
+  it('paints a downsampled layer from the intervals at the coarser width', () => {
+    const sceneCtx = sceneWithHoles(8);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      colourBy(sceneCtx, 'a');
+    } finally {
+      warn.mockRestore();
+    }
+    const { colorLayer } = sceneCtx.drillholeLayer;
+    const direct = buildDrillholeColorLayer(sceneCtx.drillholeLayer.holes, {
+      mode: 'categorical',
+      variable: 'a',
+      intervalsByHole: {
+        H0: Array.from({ length: 40 }, (_, k) => ({ from: k * 2.5, to: k * 2.5 + 1.3, value: `a${k % 3}` })),
+        H1: [{ from: 3.7, to: 61.1, value: 'a1' }],
+        H2: [{ from: 0, to: 100, value: 'a2' }],
+      },
+      depthTexels: colorLayer.width,
+    });
+    expect(colorLayer.downsampledFrom).toBe(1024);
+    expect(Array.from(colorLayer.intervalData)).toEqual(Array.from(direct.intervalData));
   });
 
   it('releases the previous textures when a running crossfade is cut short', () => {
