@@ -132,16 +132,9 @@ function getLegendItems(plotData) {
     .filter(Boolean);
 }
 
-function sameDepthRange(a, b) {
-  if (a === b) return true;
-  return Boolean(a && b && a[0] === b[0] && a[1] === b[1]);
-}
-
-/**
- * A ref holding the latest committed value, for event handlers. Updated in
- * a layout effect, so a render React abandons or suspends never redirects
- * events from the visible chart.
- */
+// A ref holding the latest committed value, so effects can call the current
+// callback without listing it as a dependency (callers often pass a new
+// function on every render).
 function useLatest(value) {
   const ref = useRef(value);
   useLayoutEffect(() => {
@@ -181,19 +174,6 @@ function StripLogTrack({
   if (!plotLifecycleRef.current) {
     plotLifecycleRef.current = createPlotlyDrawLifecycle();
   }
-  // Handlers are read when an event fires, so a new callback identity from
-  // the parent does not redraw the chart.
-  const onIntervalClickRef = useLatest(onIntervalClick);
-  const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
-  const depthRangeRef = useLatest(depthRange);
-  // Ranges this track applied itself by relayout whose plotly_relayout
-  // events may still arrive; they are not user zooms.
-  const programmaticRangesRef = useRef([]);
-  // Bumped on each user zoom, so the track re-checks its axis against the
-  // range it is given (a controlled parent may reject the zoom).
-  const [zoomEpoch, setZoomEpoch] = useState(0);
-  const hasIntervalClick = Boolean(onIntervalClick);
-  const hasDepthRangeChange = Boolean(onDepthRangeChange);
   const chartType = track.chartType || (track.displayType === DISPLAY_CATEGORICAL ? 'categorical' : 'markers+line');
   // Multi-property chart types (multi-line / multi-stacked / two-curve /
   // composition) draw from a series list instead of the single track property.
@@ -263,10 +243,11 @@ function StripLogTrack({
           // Hatch categorical bands with the built-in lithology patterns on opt-in.
           patternMap: isCategorical && track.usePatterns === true ? 'lithology' : undefined,
         });
-    // The depth range is applied when drawing and by relayout afterwards, so
-    // zooming does not rebuild the traces.
-    return { data: nextConfig.data, layout: nextConfig.layout };
-  }, [chartType, colorBy, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+    return {
+      data: nextConfig.data,
+      layout: applyDepthRange(nextConfig.layout, depthRange),
+    };
+  }, [chartType, colorBy, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
   const legendItems = useMemo(
     () => (track.showLegend && isCategorical ? getLegendItems(plotConfig.data) : []),
     [isCategorical, plotConfig.data, track.showLegend]
@@ -275,6 +256,11 @@ function StripLogTrack({
     () => getChartOptions(track.displayType),
     [track.displayType]
   );
+
+  const onIntervalClickRef = useLatest(onIntervalClick);
+  const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
+  const hasIntervalClick = Boolean(onIntervalClick);
+  const hasDepthRangeChange = Boolean(onDepthRangeChange);
 
   useEffect(() => {
     const target = ref.current;
@@ -287,15 +273,14 @@ function StripLogTrack({
 
     const handleClick = (event) => {
       const point = event?.points?.[0];
-      if (!point) return;
+      const handleIntervalClick = onIntervalClickRef.current;
+      if (!point || !handleIntervalClick) return;
       const cd = Array.isArray(point.customdata) ? point.customdata : [];
       // customdata layouts: stacked-assay traces store [trueValue, from, to]
       // (one series per assay); composition stores [rawValue, pct, from, to];
       // every other interval track stores [from, to, ...]. Two-curve and
       // point-log traces carry no interval customdata — report the clicked
       // depth as a zero-length interval.
-      const handleIntervalClick = onIntervalClickRef.current;
-      if (!handleIntervalClick) return;
       let from = cd[0];
       let to = cd[1];
       let value = isCategorical ? point.data?.name : point.x;
@@ -324,23 +309,7 @@ function StripLogTrack({
     const handleRelayout = (update) => {
       const nextRange = extractDepthRange(update);
       const handleDepthRangeChange = onDepthRangeChangeRef.current;
-      if (!nextRange) {
-        // Autoscale (double-click): re-check the axis against the range the
-        // track is given.
-        if (update?.['yaxis.autorange'] === true) setZoomEpoch((epoch) => epoch + 1);
-        return;
-      }
-      // Events from this track's own relayouts (the shared zoom reaching it,
-      // possibly arriving late) are not new changes.
-      const pending = programmaticRangesRef.current;
-      const own = pending.findIndex((range) => sameDepthRange(range, nextRange));
-      if (own >= 0) {
-        pending.splice(own, 1);
-        return;
-      }
-      if (sameDepthRange(nextRange, depthRangeRef.current)) return;
-      setZoomEpoch((epoch) => epoch + 1);
-      if (handleDepthRangeChange) {
+      if (nextRange && handleDepthRangeChange) {
         handleDepthRangeChange({
           trackId: track.id || track.property,
           depthRange: nextRange,
@@ -357,7 +326,7 @@ function StripLogTrack({
         target,
         plotConfig.data,
         {
-          ...applyDepthRange(plotConfig.layout, depthRangeRef.current),
+          ...plotConfig.layout,
           height,
           title: undefined,
           margin: { ...plotConfig.layout.margin, t: 12 },
@@ -397,32 +366,6 @@ function StripLogTrack({
     isStackedAssay,
     chartType,
   ]);
-
-  // Follow depth-range changes (shared zoom across tracks) with a relayout
-  // instead of redrawing the traces.
-  // The axis is compared with the range the track is given, so a zoom the
-  // parent rejected is undone as well.
-  const hasData = plotConfig.data.length > 0;
-  useEffect(() => {
-    const target = ref.current;
-    if (!hasData || !target?.layout) return;
-    const current = target.layout.yaxis?.range;
-    const wanted = depthRange ? toPlotlyDepthRange(depthRange) : plotConfig.layout.yaxis?.range;
-    if (wanted && current && current[0] === wanted[0] && current[1] === wanted[1]) return;
-    if (!wanted && target.layout.yaxis?.autorange === true) return;
-    const update = wanted
-      ? { 'yaxis.autorange': false, 'yaxis.range': wanted }
-      : { 'yaxis.autorange': true };
-    if (wanted) {
-      // Bounded: a relayout whose event never arrives must not pile up.
-      programmaticRangesRef.current = [...programmaticRangesRef.current.slice(-7), normalizeDepthRange(wanted)];
-    }
-    try {
-      plotLifecycleRef.current.track(Plotly.relayout(target, update));
-    } catch (error) {
-      console.warn('Plot relayout error', error);
-    }
-  }, [depthRange, hasData, plotConfig.layout, zoomEpoch]);
 
   useEffect(() => {
     const target = ref.current;
@@ -558,11 +501,10 @@ export function BaselodeStripLogToolUI({
     })),
     [allowChartTypeSelection, allowPropertySelection, classified, selectableProperties, showLegend, tracks]
   );
-  const controlledDepthRange = useMemo(
-    () => normalizeDepthRange(depthRange),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- by value, so an inline array prop is stable
-    [Array.isArray(depthRange) ? depthRange[0] : depthRange, Array.isArray(depthRange) ? depthRange[1] : undefined, Array.isArray(depthRange) ? depthRange.length : 0],
-  );
+  const normalizedDepthRange = normalizeDepthRange(depthRange);
+  // Kept by value, so a new array with the same depths does not redraw.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by value
+  const controlledDepthRange = useMemo(() => normalizedDepthRange, [normalizedDepthRange?.[0], normalizedDepthRange?.[1]]);
   const initialDepthRange = controlledDepthRange ?? normalizeDepthRange(defaultDepthRange);
   const [trackState, setTrackState] = useState(normalizedInitialTracks);
   const [localDepthRange, setLocalDepthRange] = useState(initialDepthRange);
@@ -578,15 +520,15 @@ export function BaselodeStripLogToolUI({
   }, [controlledDepthRange?.[0], controlledDepthRange?.[1]]);
 
   const resolvedDepthRange = controlledDepthRange ?? localDepthRange;
-
-  const isControlledRef = useLatest(Boolean(controlledDepthRange));
+  const controlledDepthRangeRef = useLatest(controlledDepthRange);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
+  // Stable, so passing it to every track does not redraw them on each render.
   const handleDepthRangeChange = useCallback((event) => {
-    if (!isControlledRef.current && event?.depthRange) {
-      setLocalDepthRange((prev) => (sameDepthRange(prev, event.depthRange) ? prev : event.depthRange));
+    if (!controlledDepthRangeRef.current && event?.depthRange) {
+      setLocalDepthRange(event.depthRange);
     }
     onDepthRangeChangeRef.current?.(event);
-  }, [isControlledRef, onDepthRangeChangeRef]);
+  }, [controlledDepthRangeRef, onDepthRangeChangeRef]);
 
   function handleTrackChange(nextTrack) {
     const nextState = trackState.map((track) => {

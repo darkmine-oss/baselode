@@ -281,34 +281,11 @@ export default function useDrillholeTraceGrid({
     [holeIds]
   );
 
-  // Per-track cache: a track whose inputs are unchanged keeps its graph
-  // object (and its points arrays), so its TracePlot does not redraw when
-  // only another track's settings change. Holes are copied whenever the hole
-  // set changes (mergeHoleSets), so edited data is always rebuilt.
-  const graphCacheRef = useRef([]);
   const traceGraphs = useMemo(() => {
     const allProps = [...numericProps, ...categoricalProps, ...commentProps];
-    const propsKey = [numericProps, categoricalProps, commentProps].map((list) => list.join('\u0000')).join('\u0001');
-    const cache = graphCacheRef.current;
-    const graphs = Array.from({ length: plotCount }).map((_, idx) => {
+    return Array.from({ length: plotCount }).map((_, idx) => {
       const cfg = traceConfigs[idx] || {};
       const hole = holes.find((h) => (h.id || h.holeId) === cfg.holeId) || null;
-      const inputs = [
-        cfg.holeId, cfg.property, cfg.chartType, cfg.colorBy,
-        Array.isArray(cfg.multiProps) ? cfg.multiProps.join('\u0000') : null,
-        // The points array and its length catch rows appended in place.
-        hole, hole?.points, hole?.points?.length, defaultProp, propsKey, loadingHoles.includes(cfg.holeId),
-      ];
-      const cached = cache[idx];
-      if (cached && cached.inputs.every((value, i) => Object.is(value, inputs[i]))) return cached.graph;
-      const graph = buildTraceGraph(cfg, hole);
-      cache[idx] = { inputs, graph };
-      return graph;
-    });
-    cache.length = plotCount;
-    return graphs;
-
-    function buildTraceGraph(cfg, hole) {
 
       // Per-hole property list: only columns this hole actually has data for
       const holePropertyOptions = hole
@@ -331,10 +308,8 @@ export default function useDrillholeTraceGrid({
         : cfg.chartType || (isComment ? 'comment' : (isCategorical ? 'categorical' : 'markers+line'));
       const holeId = cfg.holeId || hole?.id || hole?.holeId || '';
 
-      // A copy, so a rebuilt structural graph always redraws (rows can be
-      // appended to the hole's array in place).
       const points = isTadpole
-        ? [...(hole?.points || [])]
+        ? (hole?.points || [])
         : isComment
           ? buildCommentPoints(hole, property)
           : buildIntervalPoints(hole, property, isCategorical);
@@ -392,7 +367,7 @@ export default function useDrillholeTraceGrid({
         multiSeries,
         label: holeId
       };
-    }
+    });
   }, [traceConfigs, holes, defaultProp, categoricalProps, commentProps, loadingHoles, plotCount, numericProps]);
 
   const handleConfigChange = (index, patch) => {
