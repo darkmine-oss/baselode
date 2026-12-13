@@ -298,10 +298,10 @@ class Baselode3DScene {
     if (this.options.keyboard && typeof this.controls.listenToKeyEvents === 'function') {
       this.controls.listenToKeyEvents(this.renderer.domElement);
     }
-    // A change listener may move the target while the controls update:
-    // update once more on the next frame so camera and target agree.
+    // Registered first, so it records the target before other change
+    // listeners run (see _updateOrbitControls).
     this.controls.addEventListener('change', () => {
-      if (this._updatingControls) this._controlsDirty = true;
+      if (this._updatingControls) this._targetAtChange = this.controls.target.clone();
     });
     this.controls.addEventListener('start', () => {
       cancelCameraTween(this);
@@ -436,11 +436,16 @@ class Baselode3DScene {
     if (dirty || this.options.renderMode === 'continuous'
       || controls.autoRotate || controls.enableDamping || poseChanged(pose, this.camera, controls.target)) {
       this._updatingControls = true;
+      this._targetAtChange = null;
       try {
         controls.update();
       } finally {
         this._updatingControls = false;
       }
+      // A change listener moved the target after the camera was aimed:
+      // update once more on the next frame so they agree.
+      if (this._targetAtChange && !this._targetAtChange.equals(controls.target)) this._controlsDirty = true;
+      this._targetAtChange = null;
     }
     writePose(pose, this.camera, controls.target);
   }

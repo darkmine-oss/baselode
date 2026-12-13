@@ -208,6 +208,13 @@ function makeOrbitScene(position, target) {
   return scene;
 }
 
+// The change listener init() registers first on the controls.
+function addInitChangeListener(scene) {
+  scene.controls.addEventListener('change', () => {
+    if (scene._updatingControls) scene._targetAtChange = scene.controls.target.clone();
+  });
+}
+
 function idleDraws(scene, from, to) {
   const before = drawCount(scene);
   for (let t = from; t < to; t += 16) scene._tick(t, 0.016);
@@ -349,12 +356,19 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(scene.controls.getDistance()).toBeCloseTo(10, 9);
   });
 
+  it('stays idle after an orbit limit clamps a settled camera', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(1, 1, 1), new THREE.Vector3(0, 0, 0));
+    addInitChangeListener(scene);
+    idleDraws(scene, 0, 500);
+    scene.controls.minDistance = 10;
+    scene.requestRender();
+    idleDraws(scene, 500, 1_000);
+    expect(idleDraws(scene, 1_000, 50_000)).toBe(0);
+  });
+
   it('re-aims the camera when a change listener moves the target', () => {
     const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
-    // As init() registers it.
-    scene.controls.addEventListener('change', () => {
-      if (scene._updatingControls) scene._controlsDirty = true;
-    });
+    addInitChangeListener(scene);
     idleDraws(scene, 0, 500);
     const moveTarget = () => {
       scene.controls.removeEventListener('change', moveTarget);
