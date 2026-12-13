@@ -956,6 +956,8 @@ Each registry record exposes `kind`, `toolName`, `schema`, `callbacks`,
 registry as `BASELODE_TOOL_UI_CONTRACTS`, which is useful when integrating a
 framework other than assistant-ui.
 
+In that registry the 3D scene and geophysics raster components load on first render, so an app that only renders 2D plot results never downloads three.js. They suspend inside their own `Suspense` boundary and reserve their `height` while loading. Import `Baselode3DSceneToolUI` or `BaselodeGeophysicsRasterToolUI` directly to load them up front.
+
 Numeric tracks accept any of the numeric chart types (including `filled-line`,
 `step-line`, `heat-strip` and the multi-property `two-curve` / `composition`)
 plus an optional `logScale: true`; categorical tracks accept `point-log` as an

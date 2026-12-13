@@ -31,6 +31,35 @@ for (const clientEntry of ['dist/tool-ui.js', 'dist/assistant-ui.js']) {
   assert.match(readFileSync(resolve(root, clientEntry), 'utf8').slice(0, 80), /"use client";/);
 }
 
+// Rendering a 2D Tool UI through the contract registry must not load three.js:
+// the 3D scene and raster viewer are loaded on demand. Walk the static
+// imports of the assistant-ui entry (which uses the registry) and check that
+// none of them reach three.
+function staticImportGraph(entry) {
+  const seen = new Set();
+  const external = new Set();
+  const queue = [entry];
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const source = readFileSync(resolve(root, 'dist', file), 'utf8');
+    for (const [, specifier] of source.matchAll(/(?:^|[;\n])\s*(?:import|export)\s[^;]*?\bfrom\s*"([^"]+)"/g)) {
+      if (specifier.startsWith('./')) queue.push(specifier.slice(2));
+      else external.add(specifier);
+    }
+  }
+  return external;
+}
+const assistantStaticImports = staticImportGraph('assistant-ui.js');
+assert(assistantStaticImports.has('react'), 'static import walk found no imports in assistant-ui.js');
+for (const specifier of assistantStaticImports) {
+  assert(
+    specifier !== 'three' && !specifier.startsWith('three/') && specifier !== 'three-viewport-gizmo',
+    `assistant-ui.js statically imports ${specifier}; the 3D scene must load on demand`,
+  );
+}
+
 const contracts = await import(pathToFileURL(resolve(root, 'dist/tool-ui-contracts.js')));
 assert.equal(Object.keys(contracts.BASELODE_TOOL_UI_SCHEMA_CONTRACTS).length, 8);
 
