@@ -305,9 +305,9 @@ export function buildDrillholeColorLayer(holesMeta, options = {}) {
 
 /**
  * Pack a colour layer's interval rows for the GPU. Each hole's row is stored
- * at the coarsest power-of-two stride at which it is still exact (every
- * change of value falls on a multiple of the stride), so a hole with one
- * value takes one texel and a hole with no data takes none; rows are laid
+ * at the coarsest stride at which it is still exact (the stride divides the
+ * row width and every change of value falls on a multiple of it), so a hole
+ * with one value takes one texel and a hole with no data takes none; rows are laid
  * end to end in a texture `maxTextureSize` wide at most. A layout entry per
  * hole (start column, start row, texel count) locates its row; a hole's
  * texel for normalised depth `md` is `floor(md * count)`, the same texel
@@ -363,7 +363,12 @@ export function packIntervalLayer(layer, opts = {}) {
     offset += count;
   }
   const halfFloat = halfFloatIsExact(data.subarray(0, offset), source.rampContinuous);
-  if (halfFloat) data = Uint16Array.from(data, THREE.DataUtils.toHalfFloat);
+  if (halfFloat) {
+    const { toHalfFloat } = THREE.DataUtils;
+    const half = new Uint16Array(data.length);
+    for (let i = 0; i < offset; i += 1) half[i] = toHalfFloat(data[i]);
+    data = half;
+  }
   return {
     layer: source, data, width: size.width, height: size.height, halfFloat,
     layout, layoutWidth: layoutSize.width, layoutHeight: layoutSize.height,
@@ -371,34 +376,32 @@ export function packIntervalLayer(layer, opts = {}) {
   };
 }
 
-// Texels each hole needs: one for a row of one value at any width, else
-// its coarsest exact power-of-two stride (a divisor of the row width, so
-// full / stride is a whole count).
+// Texels each hole needs at its coarsest exact stride: the greatest common
+// divisor of the row width and every position where the value changes, so
+// full / stride is a whole count and every change falls on a texel edge. A
+// row of one value takes one texel; a row with no data takes none.
 function exactRowTexels(layer) {
   const full = layer.width;
   const holes = layer.height;
   const rows = layer.intervalData;
   const texels = new Uint32Array(holes);
-  const maxStride = full & -full; // largest power of two dividing the width
   let total = 0;
   for (let h = 0; h < holes; h += 1) {
     const base = h * full;
-    let stride = maxStride;
-    let changes = false;
-    for (let x = 1; x < full; x += 1) {
-      if (rows[base + x] === rows[base + x - 1]) continue;
-      changes = true;
-      stride = Math.min(stride, x & -x);
-      if (stride === 1) break;
+    let stride = full;
+    for (let x = 1; x < full && stride > 1; x += 1) {
+      if (rows[base + x] !== rows[base + x - 1]) stride = greatestCommonDivisor(stride, x);
     }
-    if (!changes) {
-      if (rows[base] < 0) continue; // no data anywhere: no texels
-      stride = full;
-    }
+    if (stride === full && rows[base] < 0) continue; // no data anywhere: no texels
     texels[h] = full / stride;
     total += texels[h];
   }
   return { texels, total };
+}
+
+function greatestCommonDivisor(a, b) {
+  while (b) [a, b] = [b, a % b];
+  return a;
 }
 
 // A copy of the layer at a coarser depth resolution: texel x takes the

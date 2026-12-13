@@ -122,6 +122,20 @@ describe('setDrillholeColorBy', () => {
     expect(warnings).toBe(1);
   });
 
+  it('releases the previous textures when a running crossfade is cut short', () => {
+    const sceneCtx = sceneWithHoles(4096);
+    colourBy(sceneCtx, 'a');
+    const firstLayout = sceneCtx.drillholeLayer.textures.layout;
+    let disposed = 0;
+    firstLayout.addEventListener('dispose', () => { disposed += 1; });
+    setDrillholeColorBy(sceneCtx, { selectedAssayVariable: '' }); // fades out to base colours
+    expect(sceneCtx.drillholeLayer.textures.prevLayout).toBe(firstLayout);
+    colourBy(sceneCtx, 'b'); // before that fade ends
+    expect(disposed).toBe(1);
+    expect(sceneCtx.drillholeLayer.textures.prevLayout).toBeNull();
+    expect(sceneCtx.drillholeLayer.uniforms.uIntervalLayoutPrev.value).toBeNull();
+  });
+
   it('sizes the per-hole textures to the GPU limit', () => {
     const sceneCtx = sceneWithHoles(2);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

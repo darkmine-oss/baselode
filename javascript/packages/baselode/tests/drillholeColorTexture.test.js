@@ -309,6 +309,27 @@ describe('packIntervalLayer', () => {
     })));
   });
 
+  it('uses strides that are not powers of two before downsampling', () => {
+    // 4,200 holes 4,095 texels deep on a 4,096 GPU: rows changing at texel
+    // 1,365 need three texels each, so nothing has to be downsampled and the
+    // one-texel interval at the end of the last hole survives.
+    const holesMeta = manyHoles(4200);
+    const intervalsByHole = Object.fromEntries(holesMeta.map((h) => [h.id, [
+      { from: 0, to: 100 / 3, value: 'a' },
+      { from: 100 / 3, to: 100, value: 'b' },
+    ]]));
+    intervalsByHole.H4199 = [{ from: 0, to: 99.99, value: 'a' }, { from: 99.99, to: 100, value: 'c' }];
+    const layer = buildDrillholeColorLayer(holesMeta, { mode: 'categorical', depthTexels: 4095, intervalsByHole });
+    const row = Array.from(layer.intervalData.subarray(0, 4095));
+    const firstChange = row.findIndex((v, i) => i > 0 && v !== row[i - 1]);
+    expect(4095 % firstChange).toBe(0);
+    const packed = packIntervalLayer(layer, { maxTextureSize: 4096 });
+    expect(packed.lossy).toBe(false);
+    expect(packed.texels[0]).toBe(4095 / firstChange);
+    expect(rampTexel(packedValue(packed, 4199, 0.99999))).toBe(rampTexel(layer.intervalData[4199 * 4095 + 4094]));
+    expect(rampTexel(packedValue(packed, 4199, 0.99999))).not.toBe(rampTexel(packedValue(packed, 4199, 0.5)));
+  });
+
   it('keeps the per-hole layout within the GPU texture limit', () => {
     const holesMeta = manyHoles(3000);
     const intervalsByHole = Object.fromEntries(holesMeta.map((h) => [h.id, [{ from: 0, to: 50, value: 'a' }]]));

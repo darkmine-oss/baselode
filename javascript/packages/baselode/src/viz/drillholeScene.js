@@ -789,6 +789,7 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
     u.uMix.value = 0;
     layer.crossfade = { start: nowMs(), duration: COLOR_CROSSFADE_MS };
   } else {
+    disposePrevTextures(layer); // a fade still running is cut short
     t.interval?.dispose?.();
     t.layout?.dispose?.();
     t.ramp?.dispose?.();
