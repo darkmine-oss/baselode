@@ -32,6 +32,7 @@ import {
   fitDistanceForRadius,
   getCameraHeading,
   unitsPerPixel,
+  viewingHelperOwnsCamera,
 } from './baselode3dCameraControls.js';
 import {
   initSelectionGlow,
@@ -847,7 +848,7 @@ class Baselode3DScene {
    * is left as it is.
    */
   resetView() {
-    if (!this.camera || this._baselodeViewingHelper?.active) return;
+    if (!this.camera || viewingHelperOwnsCamera(this)) return;
     this._takeCamera();
     this._switchToPerspective();
     this.camera.position.set(...DEFAULT_CAMERA_POSITION);

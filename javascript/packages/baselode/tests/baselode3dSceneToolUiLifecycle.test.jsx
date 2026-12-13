@@ -512,6 +512,16 @@ describe('Baselode3DScene.dispose', async () => {
     expect(section.position.toArray()).toEqual([5, 0, 0]);
   });
 
+  it('resets the view while a slice (which only clips) is active', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.camera.position.set(400, 0, 0);
+    scene.controls = { enabled: true, target: new THREE.Vector3(100, 0, 0), update() {} };
+    scene._baselodeViewingHelper = { active: true, saved: null }; // a SliceHelper
+    scene.resetView();
+    expect(scene.camera.position.toArray()).toEqual([50, 50, 50]);
+  });
+
   it('leaves a running animation alone when there are no bounds to fit', () => {
     const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
     scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);

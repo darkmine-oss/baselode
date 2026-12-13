@@ -174,8 +174,15 @@ describe('projection and clip planes', () => {
 
   it('refuses to change projection while a section helper owns the camera', () => {
     const state = makeState();
-    state._baselodeViewingHelper = { active: true };
+    // A SectionHelper parks the scene's camera while it shows its own.
+    state._baselodeViewingHelper = { active: true, saved: { camera: new THREE.PerspectiveCamera() } };
     expect(setProjection(state, 'orthographic', { createOrthographic: () => new THREE.OrthographicCamera() })).toBe(false);
+  });
+
+  it('changes projection while a slice, which only clips, is active', () => {
+    const state = makeState();
+    state._baselodeViewingHelper = { active: true, saved: null };
+    expect(setProjection(state, 'orthographic', { createOrthographic: () => new THREE.OrthographicCamera() })).toBe(true);
   });
 
   it('updateClipPlanes tightens near/far around the scene bounds', () => {

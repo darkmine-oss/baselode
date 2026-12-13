@@ -463,9 +463,21 @@ export function replaceActiveCamera(state, camera) {
  * @param {Function} [opts.createOrthographic] - (left, right, top, bottom, near, far) => camera
  * @returns {boolean} true if applied
  */
+/**
+ * Whether an active viewing helper owns the camera: a section swaps in its
+ * own camera, aligned with its plane (parking the scene's); a slice only
+ * clips and leaves the camera to the scene.
+ * @param {Object} state - Baselode3D scene state
+ * @returns {boolean}
+ */
+export function viewingHelperOwnsCamera(state) {
+  const helper = state._baselodeViewingHelper;
+  return Boolean(helper?.active && helper.saved?.camera);
+}
+
 export function setProjection(state, mode, opts = {}) {
   if (!state.camera || !state.controls) return false;
-  if (state._baselodeViewingHelper?.active) return false; // section helper owns the camera
+  if (viewingHelperOwnsCamera(state)) return false;
   const wantOrtho = mode === 'orthographic';
   const isOrtho = Boolean(state.camera.isOrthographicCamera);
   if (wantOrtho === isOrtho) return true;
