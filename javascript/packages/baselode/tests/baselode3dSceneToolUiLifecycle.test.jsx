@@ -26,6 +26,22 @@ vi.mock('../src/viz/baselode3dScene.js', () => ({
     dispose() {
       this.disposed = true;
     }
+
+    // Bounds as the real scene keeps them: set by drillholes or blocks.
+    resetBounds() {
+      this.calls.push(['resetBounds']);
+      this.lastBounds = null;
+    }
+
+    setDrillholes(...args) {
+      this.calls.push(['setDrillholes', ...args]);
+      this.lastBounds = { holes: true };
+    }
+
+    setBlocks(...args) {
+      this.calls.push(['setBlocks', ...args]);
+      if (args[0]) this.lastBounds = { blocks: true };
+    }
   },
 }));
 
@@ -108,6 +124,15 @@ describe('Baselode3DSceneToolUI scene lifecycle', () => {
     expect(instances).toHaveLength(1);
   });
 
+  it('returns to the starting view when the content has no bounds', async () => {
+    const renderer = await render({ drillholes: { holes } });
+    const [scene] = instances;
+    scene.calls.length = 0;
+    await update(renderer, { rasterOverlays: [{ id: 'r' }] });
+    expect(names(scene)).toContain('resetView');
+    expect(names(scene)).not.toContain('focusOnLastBounds');
+  });
+
   it('removes the raster overlays it added when they change', async () => {
     const renderer = await render({ rasterOverlays: [{ id: 'a' }] });
     const [scene] = instances;
@@ -182,13 +207,31 @@ describe('Baselode3DScene.dispose', async () => {
     expect(second.forceContextLoss).toHaveBeenCalledTimes(1);
   });
 
-  it('restores the default clipping range when the bounds are reset', () => {
+  it('resets the clipping range of both cameras, the anchors and any camera tween', () => {
     const scene = new RealScene({ gizmo: false, environment: false, pivotIndicator: false, keyboard: false });
-    scene.camera = new THREE.PerspectiveCamera(28, 1, 3, 15);
+    scene.scene = new THREE.Scene();
     scene.lastBounds = { minX: 0, maxX: 1, minY: 0, maxY: 1, minZ: 0, maxZ: 1 };
+    scene._syncAnchors();
+    expect(scene.anchors.gridInfo).not.toBe(null);
+    // Orthographic shown, perspective parked with the model's clip range.
+    scene._perspectiveCamera = new THREE.PerspectiveCamera(28, 1, 3, 15);
+    scene.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+    scene._cameraTween = { running: true };
     scene.resetBounds();
     expect(scene.lastBounds).toBe(null);
-    expect([scene.camera.near, scene.camera.far]).toEqual([0.05, 1_000_000]);
+    expect([scene._perspectiveCamera.near, scene._perspectiveCamera.far]).toEqual([0.05, 1_000_000]);
+    expect(scene.anchors.gridInfo).toBe(null);
+    expect(scene.anchors.grid ?? null).toBe(null);
+    expect(scene._cameraTween).toBe(null);
+  });
+
+  it('resets the view to the starting pose', () => {
+    const scene = new RealScene({ gizmo: false, environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.camera.up.set(0, 0, 1);
+    scene.camera.position.set(1000, 0, 5);
+    scene.resetView();
+    expect(scene.camera.position.toArray()).toEqual([50, 50, 50]);
   });
 
   it('releases the WebGL context once, however often it is called', () => {

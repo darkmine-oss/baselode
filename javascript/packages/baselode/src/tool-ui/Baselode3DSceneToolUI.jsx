@@ -113,6 +113,9 @@ export function Baselode3DSceneToolUI({
     report('camera', attempt(() => {
       if (view?.viewState) {
         scene.setViewState(view.viewState);
+      } else if (!scene.lastBounds) {
+        // Nothing to frame (no content, or rasters alone): the starting view.
+        scene.resetView();
       } else if (view?.fitToBounds !== false) {
         scene.focusOnLastBounds(view?.focusPadding || 1.2);
       }

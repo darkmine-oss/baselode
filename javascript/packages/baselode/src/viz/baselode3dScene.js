@@ -108,6 +108,7 @@ const PIVOT_LINGER_MS = 450;
 // Perspective camera clipping range before content sets one.
 const DEFAULT_NEAR = 0.05;
 const DEFAULT_FAR = 1_000_000;
+const DEFAULT_CAMERA_POSITION = [50, 50, 50];
 
 /**
  * Baselode 3D Scene Manager
@@ -254,7 +255,7 @@ class Baselode3DScene {
     // (see updateClipPlanes) so depth precision is spent on the geometry.
     this.camera = new THREE.PerspectiveCamera(28, width / height, DEFAULT_NEAR, DEFAULT_FAR);
     this.camera.up.set(0, 0, 1);
-    this.camera.position.set(50, 50, 50);
+    this.camera.position.set(...DEFAULT_CAMERA_POSITION);
     this.camera.lookAt(0, 0, 0);
 
     // Renderer
@@ -807,11 +808,26 @@ class Baselode3DScene {
    */
   resetBounds() {
     this.lastBounds = null;
-    if (this.camera?.isPerspectiveCamera) {
-      this.camera.near = DEFAULT_NEAR;
-      this.camera.far = DEFAULT_FAR;
-      this.camera.updateProjectionMatrix();
+    cancelCameraTween(this);
+    // The perspective camera may be parked while orthographic is shown.
+    for (const camera of new Set([this.camera, this._perspectiveCamera])) {
+      if (!camera?.isPerspectiveCamera) continue;
+      camera.near = DEFAULT_NEAR;
+      camera.far = DEFAULT_FAR;
+      camera.updateProjectionMatrix();
     }
+    // Grid and extent box follow the bounds: none now.
+    this._syncAnchors();
+    if (this.anchors) this.anchors.gridInfo = null;
+  }
+
+  /** Put the camera back where init() starts it, looking at the origin. */
+  resetView() {
+    if (!this.camera) return;
+    cancelCameraTween(this);
+    this.camera.position.set(...DEFAULT_CAMERA_POSITION);
+    this.controls?.target.set(0, 0, 0);
+    this.camera.lookAt(0, 0, 0);
   }
 
   focusOnLastBounds(padding = 1.2, opts = {}) { focusOnLastBounds(this, padding, { animate: true, ...opts }); }
