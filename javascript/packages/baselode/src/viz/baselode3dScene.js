@@ -418,6 +418,7 @@ class Baselode3DScene {
     // Recorded before drawing: a camera changed by a render callback is then
     // drawn on the next frame.
     this._recordRenderedCamera();
+    this._recordOverlayTextures();
     this.renderer.clear();
     const useComposer = this._composer && this._outlinePass && this._outlinePass.selectedObjects?.length > 0;
     if (useComposer) {
@@ -426,9 +427,6 @@ class Baselode3DScene {
       this.renderer.render(this.scene, this.camera);
     }
     if (this.gizmo) this.gizmo.render();
-    // Recorded after drawing: three.js may bump a video texture's version
-    // while drawing it, which is not a new frame.
-    this._recordOverlayTextures();
 
     this._lastRenderMs = now;
     this._renderCount += 1;
@@ -496,8 +494,12 @@ class Baselode3DScene {
       // A playing video shows new frames (without requestVideoFrameCallback
       // three.js only picks them up while drawing).
       if (map?.isVideoTexture && videoPlaying(map.image)) return true;
-      if (!entry || entry.id !== map?.id || entry.ready !== imageReady(map)
-        || entry.version !== map?.version || entry.sourceVersion !== map?.source?.version) return true;
+      if (!entry || entry.id !== map?.id || entry.ready !== imageReady(map)) return true;
+      if (drawAdvancedVideo(map)) {
+        if (changed(entry.time, map.image.currentTime)) return true;
+      } else if (entry.version !== map?.version || entry.sourceVersion !== map?.source?.version) {
+        return true;
+      }
     }
     return false;
   }
@@ -516,7 +518,13 @@ class Baselode3DScene {
     for (const [id, layer] of this.rasterOverlays ?? []) {
       const map = layer?.mesh?.material?.map;
       // Ids and versions only, so a removed overlay's texture is not kept.
-      seen.set(id, { id: map?.id, version: map?.version, sourceVersion: map?.source?.version, ready: imageReady(map) });
+      seen.set(id, {
+        id: map?.id,
+        version: map?.version,
+        sourceVersion: map?.source?.version,
+        ready: imageReady(map),
+        time: drawAdvancedVideo(map) ? map.image.currentTime : undefined,
+      });
     }
   }
 
@@ -1320,6 +1328,16 @@ function imageReady(texture) {
   if (image == null) return false;
   if (texture.isVideoTexture && image.readyState !== undefined) return image.readyState >= 2; // HAVE_CURRENT_DATA
   return image.complete !== false;
+}
+
+/**
+ * A video texture whose version three.js bumps each time it draws it (the
+ * browser has no requestVideoFrameCallback): its playback time, not its
+ * version, says whether it shows a new frame.
+ */
+function drawAdvancedVideo(texture) {
+  return Boolean(texture?.isVideoTexture && !texture.isVideoFrameTexture
+    && texture.image && !('requestVideoFrameCallback' in texture.image));
 }
 
 function videoPlaying(video) {
