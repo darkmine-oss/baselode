@@ -184,7 +184,8 @@ describe('packIntervalLayer', () => {
   it('gives the same value as the full row at every depth', () => {
     const layer = mixed();
     const packed = packIntervalLayer(layer, { maxTextureSize: 1000 }); // rows wrap
-    expect(packed.width).toBe(1000);
+    expect(packed.width).toBeLessThanOrEqual(1000);
+    expect(packed.height).toBeGreaterThan(1);
     for (let hole = 0; hole < 6; hole += 1) {
       for (let k = 0; k <= 4096; k += 1) {
         const md = k / 4096;
@@ -350,6 +351,43 @@ describe('packIntervalLayer', () => {
     expect([rectangular.width, rectangular.height]).toEqual([1024, 5]);
     expect(rectangular.data).toBe(five.intervalData);
     expectPackedMatchesLayer(rectangular);
+  });
+
+  it('samples every downsampled resolution from the original layer', () => {
+    // 1025 texels deep, reduced twice (1025 -> 513 -> 257): texel x of the
+    // result reads original texel floor(x * 1025 / 257).
+    const holesMeta = manyHoles(200);
+    const intervalsByHole = Object.fromEntries(holesMeta.map((h, i) => [h.id, Array.from({ length: 30 }, (_, k) => ({
+      from: k * 3.3 + (i % 5) * 0.01, to: k * 3.3 + 1.7, value: `c${(k + i) % 4}`,
+    }))]));
+    const layer = buildDrillholeColorLayer(holesMeta, { mode: 'categorical', depthTexels: 1025, intervalsByHole });
+    const packed = packIntervalLayer(layer, { maxTextureSize: 256 });
+    expect(packed.lossy).toBe(true);
+    const width = packed.layer.width;
+    expect(width).toBe(257);
+    for (let h = 0; h < 200; h += 37) {
+      for (let x = 0; x < width; x += 1) {
+        expect(packed.layer.intervalData[h * width + x]).toBe(layer.intervalData[h * 1025 + Math.floor((x * 1025) / width)]);
+      }
+    }
+    expectPackedMatchesLayer(packed);
+  });
+
+  it('never packs into more texels than the rows as they are', () => {
+    // 16 full-width continuous rows and one constant row on a 16,384 GPU.
+    const holesMeta = manyHoles(17);
+    const intervalsByHole = Object.fromEntries(holesMeta.map((h, i) => [h.id, i === 16
+      ? [{ from: 0, to: 100, value: 5 }]
+      : [{ from: ((2 * i + 1) * 100) / 1024 + 0.01, to: 50, value: i + 1 }]]));
+    const layer = buildDrillholeColorLayer(holesMeta, { mode: 'numeric', scaleMode: 'linear', continuous: true, intervalsByHole });
+    const packed = packIntervalLayer(layer, { maxTextureSize: 16384 });
+    // 8193 x 2: one partial row of padding, not 16384 x 2
+    expect([packed.width, packed.height]).toEqual([8193, 2]);
+    expect(packed.width * packed.height).toBeLessThanOrEqual(1024 * 17);
+    expectPackedMatchesLayer(packed);
+    // When packing does save space, the width is trimmed to the rows needed.
+    const compact = packIntervalLayer(mixed(), { maxTextureSize: 1000 });
+    expect(compact.width * compact.height - compact.texels.reduce((a, b) => a + b, 0)).toBeLessThan(compact.height);
   });
 
   it('keeps the per-hole layout within the GPU texture limit', () => {

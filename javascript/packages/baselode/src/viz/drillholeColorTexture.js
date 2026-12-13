@@ -338,21 +338,30 @@ export function packIntervalLayer(layer, opts = {}) {
   let source = layer;
   let { texels, total } = exactRowTexels(source);
   let size = packedTextureSize(total, maxSize);
-  while (size.height > maxSize && source.width > 1) {
-    source = downsampleColorLayer(source, Math.ceil(source.width / 2), layer.width);
+  for (let width = layer.width; size.height > maxSize && width > 1;) {
+    // Each coarser resolution is sampled from the original layer, so the
+    // rounding of repeated halvings does not compound.
+    width = Math.ceil(width / 2);
+    source = downsampleColorLayer(layer, width, layer.width);
     ({ texels, total } = exactRowTexels(source));
     size = packedTextureSize(total, maxSize);
   }
+  // The narrowest width that still needs only this many rows: no more
+  // padding than one partial row.
+  if (size.height <= maxSize) size = { width: Math.max(1, Math.ceil(total / size.height)), height: size.height };
 
   const full = source.width;
   const holes = source.height;
   const rows = source.intervalData;
-  // Every row at full width: lay the rows out as they are (one texture row
-  // per hole) when that fits, so the texture shares the layer's own buffer
-  // rather than a padded copy of it.
-  const fullRows = total === full * holes;
-  if (fullRows && full <= maxSize && holes <= maxSize) size = { width: full, height: holes };
-  const sameAsSource = rows instanceof Float32Array && fullRows && size.width * size.height === total;
+  // When packing would not save space, lay the rows out as they are (one
+  // texture row per hole, every row at full width) so the texture shares
+  // the layer's own buffer rather than a copy at least as large.
+  if (full <= maxSize && holes <= maxSize && full * holes <= size.width * size.height) {
+    texels.fill(full);
+    total = full * holes;
+    size = { width: full, height: holes };
+  }
+  const sameAsSource = rows instanceof Float32Array && total === full * holes && size.width === full;
   let data = sameAsSource ? rows : new Float32Array(size.width * size.height);
   const layoutSize = packedTextureSize(holes, opts.holeTextureWidth || holeTextureWidth(maxSize));
   const layout = new Float32Array(layoutSize.width * layoutSize.height * 4);
