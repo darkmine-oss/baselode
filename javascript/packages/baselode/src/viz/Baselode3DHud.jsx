@@ -28,9 +28,9 @@ function fmtCoord(v) {
 
 // Numbers closer than this (relative, with a floor of 1) are the same for the
 // HUD: OrbitControls re-derives the camera pose every frame with
-// floating-point noise. They must also format the same as the readout
+// floating-point noise, and anything larger may move the minimap. They must also format the same as the readout
 // (fmtCoord), so a tiny move across a rounding boundary still updates it.
-const HUD_NUMBER_RTOL = 1e-9;
+const HUD_NUMBER_RTOL = 1e-12;
 
 /**
  * Structural equality for HUD snapshots (plain objects, arrays and

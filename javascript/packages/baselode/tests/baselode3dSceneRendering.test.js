@@ -60,20 +60,21 @@ describe('Baselode3DScene on-demand rendering', () => {
     expect(scene._tick(96, 0.016)).toBe(false);
   });
 
-  it('ignores sub-pixel camera changes', () => {
+  it('ignores floating-point noise but draws any real camera change', () => {
     const scene = makeScene({ idleRenderIntervalMs: 0 });
     scene.controls = { target: new THREE.Vector3(412_345, 7_012_345, 0), update: () => false };
     scene.camera.position.set(412_345, 7_012_345 - 100, 100);
     scene.camera.lookAt(scene.controls.target);
     scene._tick(0, 0.016);
-    // About 70 m of view height: noise and a 0.1 mm drift are invisible.
-    scene.camera.position.y += 1e-9;
+    // OrbitControls re-derives the pose with ULP-level noise.
+    scene.camera.position.y += 1.5e-9;
     scene.camera.quaternion.w += 1e-16;
+    scene.controls.target.x += 1e-10;
     expect(scene._tick(16, 0.016)).toBe(false);
+    // A tenth of a millimetre at UTM northings is a change.
     scene.camera.position.y += 1e-4;
-    expect(scene._tick(32, 0.016)).toBe(false);
-    // A centimetre (about 0.13 px at 900 px) is drawn.
-    scene.camera.position.y += 0.01;
+    expect(scene._tick(32, 0.016)).toBe(true);
+    scene.camera.rotateX(1e-9);
     expect(scene._tick(48, 0.016)).toBe(true);
   });
 
@@ -156,9 +157,6 @@ describe('Baselode3DScene on-demand rendering edge cases', () => {
     scene._tick(0, 0.016);
     scene.camera.position.x += 1e-4;
     expect(scene._tick(16, 0.016)).toBe(true);
-    scene.controlMode = 'orbit';
-    scene.camera.position.x += 1e-4;
-    expect(scene._tick(32, 0.016)).toBe(false);
   });
 
   it('draws when the orbit target moves without the camera moving', () => {
@@ -170,33 +168,7 @@ describe('Baselode3DScene on-demand rendering edge cases', () => {
     expect(scene._tick(32, 0.016)).toBe(true);
   });
 
-  it('scales the movement tolerance to geometry nearer than the orbit target', () => {
-    const scene = makeScene({ idleRenderIntervalMs: 0 });
-    scene.camera.position.set(0, 0, 0);
-    scene.camera.lookAt(0, 1000, 0);
-    scene.controls = { target: new THREE.Vector3(0, 1000, 0), update: () => false };
-    scene._tick(0, 0.016);
-    // About 2 mm: invisible at the 1 km target, visible on a face 1 m away.
-    scene.camera.position.x += 0.002;
-    expect(scene._tick(16, 0.016)).toBe(false);
-    scene.lastBounds = { minX: -5, maxX: 5, minY: 1, maxY: 2, minZ: -5, maxZ: 5 };
-    expect(scene._tick(32, 0.016)).toBe(true);
-  });
 
-  it('counts terrain and raster overlays as foreground geometry', () => {
-    const scene = makeScene({ idleRenderIntervalMs: 0 });
-    scene.camera.position.set(0, 0, 0);
-    scene.camera.lookAt(0, 1000, 0);
-    scene.controls = { target: new THREE.Vector3(0, 1000, 0), update: () => false };
-    scene._tick(0, 0.016);
-    scene.camera.position.x += 0.002;
-    expect(scene._tick(16, 0.016)).toBe(false);
-    const raster = new THREE.Mesh(new THREE.PlaneGeometry(10, 10));
-    raster.position.set(0, 1, 0);
-    raster.updateMatrixWorld();
-    scene.rasterOverlays.set('r', { id: 'r', mesh: raster });
-    expect(scene._tick(32, 0.016)).toBe(true);
-  });
 
   it('draws any rotation in walk mode', () => {
     const scene = makeScene({ idleRenderIntervalMs: 0 });
@@ -243,5 +215,9 @@ describe('HUD state comparison', () => {
     expect(hudStateEqual(a, b)).toBe(false);
     // Matches the readout's locale rounding, not binary rounding.
     expect(hudStateEqual({ y: 7_012_345.349 }, { y: 7_012_345.35 })).toBe(false);
+  });
+
+  it('updates for millimetre moves at large coordinates (minimap scale)', () => {
+    expect(hudStateEqual({ target: { y: 7_012_345.0 } }, { target: { y: 7_012_345.006 } })).toBe(false);
   });
 });

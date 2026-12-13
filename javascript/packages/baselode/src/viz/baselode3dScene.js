@@ -103,13 +103,13 @@ const HOVER_THROTTLE_MS = 40;
 const DEFAULT_IDLE_RENDER_INTERVAL_MS = 250;
 // How long the orbit pivot marker stays lit after an interaction ends.
 const PIVOT_LINGER_MS = 450;
-// Camera changes smaller than these are invisible and do not trigger a frame:
-// position within 1/100,000 of the visible view height (about 0.01 px), and
-// rotation within 1e-5 rad. This absorbs the floating-point noise of
-// OrbitControls re-deriving the pose every frame and the long, sub-pixel
-// tail of its damping.
-const CAMERA_POSITION_VIEW_FRACTION = 1e-5;
-const CAMERA_ROTATION_ATOL = 1e-5;
+// OrbitControls re-derives the camera pose every frame, with floating-point
+// noise of a few ULPs. Changes below this relative size are that noise; any
+// larger change is drawn, however small on screen, since what is visible
+// depends on geometry the scene cannot cheaply know. Damping therefore keeps
+// drawing until it has fully settled (about 5 s after an orbit at the
+// default damping factor).
+const CAMERA_NOISE_RTOL = 1e-12;
 
 /**
  * Baselode 3D Scene Manager
@@ -202,7 +202,6 @@ class Baselode3DScene {
     // Camera position (3), quaternion (4), projection matrix (16) and orbit
     // target (3) at the last drawn frame.
     this._renderedCameraState = new Float64Array(26);
-    this._layerBox = new THREE.Box3();
   }
 
   /**
@@ -423,12 +422,8 @@ class Baselode3DScene {
     if (camera !== this._renderedCamera) return true;
     const s = this._renderedCameraState;
     const { position: p, quaternion: q } = camera;
-    const tol = this._cameraPositionTolerance();
-    if (Math.abs(s[0] - p.x) > tol || Math.abs(s[1] - p.y) > tol || Math.abs(s[2] - p.z) > tol) return true;
-    // Walk mode has no damping noise: any rotation is drawn.
-    const rtol = this.controlMode === 'fly' ? 0 : CAMERA_ROTATION_ATOL;
-    if (Math.abs(s[3] - q.x) > rtol || Math.abs(s[4] - q.y) > rtol
-      || Math.abs(s[5] - q.z) > rtol || Math.abs(s[6] - q.w) > rtol) return true;
+    if (moved(s[0], p.x) || moved(s[1], p.y) || moved(s[2], p.z)) return true;
+    if (moved(s[3], q.x) || moved(s[4], q.y) || moved(s[5], q.z) || moved(s[6], q.w)) return true;
     const m = camera.projectionMatrix.elements;
     for (let i = 0; i < 16; i += 1) {
       // NaN (from a zero-sized viewport's aspect) is unchanged, not moved.
@@ -436,42 +431,8 @@ class Baselode3DScene {
     }
     // The orbit target sets line LOD and label visibility.
     const t = this.controls?.target;
-    if (t && (Math.abs(s[23] - t.x) > tol || Math.abs(s[24] - t.y) > tol || Math.abs(s[25] - t.z) > tol)) return true;
+    if (t && (moved(s[23], t.x) || moved(s[24], t.y) || moved(s[25], t.z))) return true;
     return false;
-  }
-
-  /** @private */
-  _cameraPositionTolerance() {
-    // Walk mode moves the camera only on input, without OrbitControls' noise,
-    // and the orbit target says nothing about how near the geometry is, so
-    // any movement is drawn.
-    if (this.controlMode === 'fly') return 0;
-    return CAMERA_POSITION_VIEW_FRACTION * this._viewHeightUnits();
-  }
-
-  /** World units spanned by the viewport height at the orbit target. @private */
-  _viewHeightUnits() {
-    const camera = this.camera;
-    if (camera.isOrthographicCamera) return (camera.top - camera.bottom) / (camera.zoom || 1);
-    // Geometry can be nearer than the orbit target: use the nearer of the
-    // target and the scene bounds, so movement of foreground objects is not
-    // mistaken for sub-pixel.
-    const target = this.controls?.target;
-    let distance = target ? camera.position.distanceTo(target) : 1;
-    const p = camera.position;
-    const b = this.lastBounds;
-    if (b) {
-      distance = Math.min(distance, distanceToBox(p, b.minX, b.maxX, b.minY, b.maxY, b.minZ, b.maxZ));
-    }
-    // Terrain and raster overlays are not in lastBounds.
-    for (const layer of [this.terrain, ...(this.rasterOverlays?.values() ?? [])]) {
-      const box = layerWorldBox(layer?.mesh, this._layerBox);
-      if (box) {
-        distance = Math.min(distance, distanceToBox(p, box.min.x, box.max.x, box.min.y, box.max.y, box.min.z, box.max.z));
-      }
-    }
-    distance = Math.max(distance, camera.near || 1e-6);
-    return 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov || 28) / 2);
   }
 
   /** @private */
@@ -1211,21 +1172,9 @@ function _getDrillholeSelected(scene) {
   return _getSelectedDrillhole(scene);
 }
 
-function distanceToBox(p, minX, maxX, minY, maxY, minZ, maxZ) {
-  const d = Math.hypot(
-    Math.max(minX - p.x, 0, p.x - maxX),
-    Math.max(minY - p.y, 0, p.y - maxY),
-    Math.max(minZ - p.z, 0, p.z - maxZ),
-  );
-  return Number.isFinite(d) ? d : Infinity;
-}
-
-/** World-space bounding box of a visible layer mesh, or null. */
-function layerWorldBox(mesh, out) {
-  if (!mesh?.visible || !mesh.geometry) return null;
-  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-  if (!mesh.geometry.boundingBox) return null;
-  return out.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+/** Whether a camera value changed by more than floating-point noise. */
+function moved(previous, current) {
+  return Math.abs(current - previous) > CAMERA_NOISE_RTOL * Math.max(1, Math.abs(previous), Math.abs(current));
 }
 
 function nowMs() {

@@ -1263,6 +1263,7 @@ const scene = new Baselode3DScene({
   renderMode: 'on-demand',     // 'continuous' draws every frame
 });
 
+scene.init(containerElement);
 scene.scene.add(myMesh);
 scene.requestRender();
 ```
