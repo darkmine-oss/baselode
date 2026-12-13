@@ -585,6 +585,7 @@ export function animateCameraTo(state, { position, target, durationMs = DEFAULT_
   const from = state.camera.position;
   // A camera left at NaN by bad coordinates cannot be animated from: jump.
   if (!(durationMs > 0) || !finite(from.x, from.y, from.z)) {
+    cancelCameraTween(state); // a superseded animation must not reapply itself
     placeCamera(state, position, target, orientation);
     onDone?.();
     return;

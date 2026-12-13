@@ -825,8 +825,10 @@ class Baselode3DScene {
   resetBounds() {
     this.lastBounds = null;
     cancelCameraTween(this);
-    // The perspective camera may be parked while orthographic is shown.
-    for (const camera of new Set([this.camera, this._perspectiveCamera])) {
+    // The perspective camera may be parked while orthographic is shown, by
+    // the projection toggle or by an active section.
+    const parked = [this._perspectiveCamera, this._baselodeViewingHelper?.saved?.camera];
+    for (const camera of new Set([this.camera, ...parked])) {
       if (!camera?.isPerspectiveCamera) continue;
       camera.near = DEFAULT_NEAR;
       camera.far = DEFAULT_FAR;
@@ -841,9 +843,11 @@ class Baselode3DScene {
   /**
    * Put the camera back where init() starts it: perspective projection,
    * looking at the origin. Walk mode stays on, facing the new direction.
+   * An active section owns the camera, aligned with its plane, so its view
+   * is left as it is.
    */
   resetView() {
-    if (!this.camera) return;
+    if (!this.camera || this._baselodeViewingHelper?.active) return;
     this._takeCamera();
     this._switchToPerspective();
     this.camera.position.set(...DEFAULT_CAMERA_POSITION);

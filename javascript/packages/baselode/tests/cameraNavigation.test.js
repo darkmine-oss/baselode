@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   animateCameraTo,
   updateCameraTween,
@@ -247,6 +247,21 @@ describe('walk controls', () => {
     fitCameraToBounds(state, { minX: 0, maxX: 10, minY: 0, maxY: 10, minZ: 0, maxZ: 10 }, { animate: true });
     const p = camera.position; const q = camera.quaternion;
     expect([p.x, p.y, p.z, q.x, q.y, q.z, q.w].every(Number.isFinite)).toBe(true);
+  });
+
+  it('drops a superseded animation when recovering a NaN camera', () => {
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e5);
+    camera.up.set(0, 0, 1);
+    const onDone = vi.fn();
+    const state = { camera, controls: { target: new THREE.Vector3(), update() {} } };
+    camera.position.set(10, 10, 10);
+    animateCameraTo(state, { position: { x: NaN, y: NaN, z: NaN }, target: { x: 0, y: 0, z: 0 }, durationMs: 300, onDone });
+    updateCameraTween(state, state._cameraTween.start + 50); // the camera is now NaN
+    animateCameraTo(state, { position: { x: 5, y: 5, z: 5 }, target: { x: 0, y: 0, z: 0 }, durationMs: 300 });
+    expect(state._cameraTween).toBe(null);
+    updateCameraTween(state, 1e12);
+    expect(camera.position.toArray()).toEqual([5, 5, 5]);
+    expect(onDone).not.toHaveBeenCalled();
   });
 
   it('starts a walk-mode fit facing the way the camera faces', () => {

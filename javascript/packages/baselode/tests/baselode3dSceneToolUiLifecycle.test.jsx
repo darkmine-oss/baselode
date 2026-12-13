@@ -496,6 +496,22 @@ describe('Baselode3DScene.dispose', async () => {
     expect(gizmo.camera).not.toBe(scene.camera);
   });
 
+  it('leaves an active section view alone on reset, and resets its parked camera', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.scene = new THREE.Scene();
+    const section = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+    section.position.set(5, 0, 0);
+    const parked = new THREE.PerspectiveCamera(28, 1, 50, 900); // model-specific clipping
+    scene.camera = section;
+    scene.controls = { enabled: false, target: new THREE.Vector3(), update() {} };
+    scene._baselodeViewingHelper = { active: true, saved: { camera: parked } };
+    scene.resetBounds();
+    expect([parked.near, parked.far]).toEqual([0.05, 1_000_000]);
+    scene.resetView();
+    expect(scene.camera).toBe(section);
+    expect(section.position.toArray()).toEqual([5, 0, 0]);
+  });
+
   it('forgets a cancelled gizmo turn when the background changes later', () => {
     const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
     scene.scene = new THREE.Scene();
