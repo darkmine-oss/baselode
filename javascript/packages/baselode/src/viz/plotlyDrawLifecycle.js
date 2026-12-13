@@ -35,14 +35,47 @@ export function createPlotlyDrawLifecycle() {
       const pendingDraws = lastDraw;
       return pendingDraws.then(() => {
         if (epoch !== ownerEpoch) return;
+        const glContexts = plotlyWebglContexts(target);
         try {
           plotly.purge(target);
         } catch (error) {
           console.warn('Plot purge error', error);
         }
+        releaseWebglContexts(glContexts);
       });
     },
   };
+}
+
+/**
+ * The WebGL contexts Plotly created for this plot's WebGL traces (such as
+ * scattergl): one per regl instance on its GL canvases. Canvases Plotly
+ * never initialised have none, and are not probed (that would create one).
+ */
+function plotlyWebglContexts(target) {
+  const layers = target?._fullLayout?._glcanvas?.data?.() || [];
+  const contexts = new Set();
+  for (const layer of layers) {
+    const gl = layer?.regl?._gl;
+    if (gl) contexts.add(gl);
+  }
+  return [...contexts];
+}
+
+/**
+ * Release the WebGL contexts of a purged Plotly plot. Plotly destroys its
+ * regl instances on purge but leaves the contexts alive until garbage
+ * collection, and browsers keep only about 16, so pages that mount and
+ * unmount WebGL charts would otherwise run out.
+ */
+function releaseWebglContexts(contexts) {
+  for (const gl of contexts) {
+    try {
+      if (!gl.isContextLost?.()) gl.getExtension?.('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // Already released or not a WebGL context: nothing to do.
+    }
+  }
 }
 
 /**

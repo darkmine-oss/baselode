@@ -32,6 +32,7 @@ import {
   fitDistanceForRadius,
   getCameraHeading,
   unitsPerPixel,
+  viewingHelperOwnsCamera,
 } from './baselode3dCameraControls.js';
 import {
   initSelectionGlow,
@@ -96,7 +97,7 @@ import {
   updateExtentLabels,
   updatePivotIndicator,
 } from './sceneAnchors.js';
-import { WalkControls, isTypingTarget } from './walkControls.js';
+import { DEFAULT_MOVEMENT_SPEED, WalkControls, isTypingTarget } from './walkControls.js';
 
 const ACCENT = 0x8c2981;
 const HOVER_THROTTLE_MS = 40;
@@ -105,6 +106,10 @@ const DEFAULT_IDLE_RENDER_INTERVAL_MS = 0;
 // How long the orbit pivot marker stays lit after an interaction ends.
 const PIVOT_LINGER_MS = 450;
 
+// Perspective camera clipping range before content sets one.
+const DEFAULT_NEAR = 0.05;
+const DEFAULT_FAR = 1_000_000;
+const DEFAULT_CAMERA_POSITION = [50, 50, 50];
 
 /**
  * Baselode 3D Scene Manager
@@ -237,6 +242,7 @@ class Baselode3DScene {
   init(container) {
     if (!container) return;
     this.container = container;
+    this._disposed = false;
 
     const width = container.clientWidth;
     const height = container.clientHeight;
@@ -248,9 +254,9 @@ class Baselode3DScene {
 
     // Camera. Near / far are retuned every frame from the scene bounds
     // (see updateClipPlanes) so depth precision is spent on the geometry.
-    this.camera = new THREE.PerspectiveCamera(28, width / height, 0.05, 1_000_000);
+    this.camera = new THREE.PerspectiveCamera(28, width / height, DEFAULT_NEAR, DEFAULT_FAR);
     this.camera.up.set(0, 0, 1);
-    this.camera.position.set(50, 50, 50);
+    this.camera.position.set(...DEFAULT_CAMERA_POSITION);
     this.camera.lookAt(0, 0, 0);
 
     // Renderer
@@ -279,7 +285,9 @@ class Baselode3DScene {
     if (this.options.environment) {
       try {
         this._pmrem = new THREE.PMREMGenerator(this.renderer);
-        this._environment = this._pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        const room = new RoomEnvironment();
+        this._environment = this._pmrem.fromScene(room, 0.04).texture;
+        room.dispose?.(); // its geometries and materials are needed only to bake the map
         this.scene.environment = this._environment;
       } catch (err) {
         console.warn('Baselode3DScene: environment map unavailable', err);
@@ -399,7 +407,13 @@ class Baselode3DScene {
    * @returns {boolean} Whether a frame was drawn
    */
   _tick(now, delta) {
+    const tweenBefore = Boolean(this._cameraTween);
     const tweening = updateCameraTween(this, now);
+    // A fit that ended (even on its first frame), or was cancelled since
+    // the last frame, leaves walk controls to catch up with the camera.
+    const tweenActive = Boolean(this._cameraTween);
+    if ((this._tweenWasActive || tweenBefore) && !tweenActive) this._syncWalkHeading();
+    this._tweenWasActive = tweenActive;
     if (this.controlMode === 'fly' && this.flyControls?.enabled) {
       this.flyControls.update(delta);
     } else if (this.controls && !tweening) {
@@ -618,21 +632,23 @@ class Baselode3DScene {
     }
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    if (this.gizmo) this.gizmo.update();
+    // update(false): refresh the gizmo only. Its default also runs
+    // OrbitControls.update(), which re-aims the camera at the orbit target
+    // even in walk mode.
+    if (this.gizmo) this.gizmo.update(false);
     resizeGlow(this, width, height);
   }
 
   dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
     if (this.frameId) cancelAnimationFrame(this.frameId);
     if (this.renderer && this.handleCanvasClick) {
       this.renderer.domElement.removeEventListener('click', this.handleCanvasClick);
     }
     this._listeners.forEach(({ target, type, fn, opts }) => target.removeEventListener(type, fn, opts));
     this._listeners = [];
-    if (this.gizmo) {
-      this.gizmo.dispose();
-      this.gizmo = null;
-    }
+    this._disposeGizmo();
     this.viewChangeHandler = null;
     this.hoverHandler = null;
     _clearBlocks(this);
@@ -653,9 +669,12 @@ class Baselode3DScene {
     this._pmrem?.dispose?.();
     if (this.renderer) {
       this.renderer.dispose();
-      if (this.container && this.renderer.domElement) {
+      // Release the WebGL context now: browsers keep only about 16 alive.
+      this.renderer.forceContextLoss?.();
+      if (this.container && this.renderer.domElement?.parentNode === this.container) {
         this.container.removeChild(this.renderer.domElement);
       }
+      this.renderer = null;
     }
   }
 
@@ -765,7 +784,17 @@ class Baselode3DScene {
   }
 
   getViewState() { return getViewState(this); }
-  setViewState(viewState) { return setViewState(this, viewState); }
+  setViewState(viewState) {
+    const camera = viewState?.camera || {};
+    const target = viewState?.target || {};
+    const values = [camera.x, camera.y, camera.z, target.x, target.y, target.z];
+    // An incomplete view changes nothing, so it does not interrupt either.
+    if (!values.every(Number.isFinite)) return false;
+    this._takeCamera();
+    const applied = setViewState(this, viewState);
+    this._syncWalkHeading();
+    return applied;
+  }
 
   _buildViewSignature(viewState) { return buildViewSignature(viewState); }
   _emitViewChangeIfNeeded() { emitViewChangeIfNeeded(this); }
@@ -789,7 +818,117 @@ class Baselode3DScene {
 
   pan(dx = 0, dy = 0) { pan(this, dx, dy); }
   dolly(scale = 1.1) { dolly(this, scale); }
-  focusOnLastBounds(padding = 1.2, opts = {}) { focusOnLastBounds(this, padding, { animate: true, ...opts }); }
+  /**
+   * Forget the content bounds and restore the perspective camera's default
+   * clipping range, for content that sets no bounds (such as rasters alone)
+   * replacing content that did.
+   */
+  resetBounds() {
+    this.lastBounds = null;
+    cancelCameraTween(this);
+    // The perspective camera may be parked while orthographic is shown, by
+    // the projection toggle or by an active section.
+    const parked = [this._perspectiveCamera, this._baselodeViewingHelper?.saved?.camera];
+    for (const camera of new Set([this.camera, ...parked])) {
+      if (!camera?.isPerspectiveCamera) continue;
+      camera.near = DEFAULT_NEAR;
+      camera.far = DEFAULT_FAR;
+      camera.updateProjectionMatrix();
+    }
+    // Grid, extent box and walking speed follow the bounds: none now.
+    this._syncAnchors();
+    if (this.flyControls) this.flyControls.movementSpeed = DEFAULT_MOVEMENT_SPEED;
+    if (this.anchors) this.anchors.gridInfo = null;
+  }
+
+  /**
+   * Put the camera back where init() starts it: perspective projection,
+   * looking at the origin. Walk mode stays on, facing the new direction.
+   * An active section owns the camera, aligned with its plane, so its view
+   * is left as it is.
+   */
+  resetView() {
+    if (!this.camera || viewingHelperOwnsCamera(this)) return;
+    this._takeCamera();
+    this._switchToPerspective();
+    this.camera.position.set(...DEFAULT_CAMERA_POSITION);
+    this.controls?.target.set(0, 0, 0);
+    this.camera.lookAt(0, 0, 0);
+    this._syncWalkHeading();
+    // The gizmo follows orbit-control changes, which walk mode skips.
+    this.gizmo?.cameraUpdate?.();
+  }
+
+  /**
+   * A camera move made in code takes over from a camera animation or a
+   * viewport-gizmo turn still in progress (the gizmo turns the camera
+   * itself and disables orbit input until it ends).
+   * @private
+   */
+  _takeCamera() {
+    cancelCameraTween(this);
+    if (this.gizmo?.animating) {
+      this.gizmo.animating = false;
+      // A cancelled turn never sends its 'end' event.
+      this._gizmoInteracting = false;
+      if (this.controls) this.controls.enabled = this.controlMode !== 'fly';
+    } else if (this._gizmoInteracting) {
+      // A drag keeps moving the camera from document listeners the gizmo
+      // offers no way to cancel: replacing the gizmo detaches them.
+      this._replaceInteractingGizmo();
+    }
+  }
+
+  /**
+   * Replace a gizmo that is mid-drag or mid-turn, restoring the orbit input
+   * it disabled, which only its own end would otherwise re-enable, and
+   * keeping walk mode facing where the interaction left the camera.
+   * @private
+   */
+  _replaceInteractingGizmo() {
+    this._createGizmo();
+    if (this.controls) this.controls.enabled = this.controlMode !== 'fly';
+    if (this.controlMode === 'fly') this._syncWalkHeading();
+  }
+
+  /**
+   * Switch an orthographic camera to perspective on the scene's own
+   * initiative, telling projection listeners (such as a projection button).
+   * @private
+   */
+  _switchToPerspective() {
+    if (!this.camera?.isOrthographicCamera) return;
+    if (this.setProjection('perspective')) this.projectionChangeHandler?.(this.getProjection());
+  }
+
+  /**
+   * Point walk controls the way the camera now faces. Their sync clamps
+   * the pitch short of vertical and re-aims the camera; the camera keeps
+   * the orientation it was given.
+   * @private
+   */
+  _syncWalkHeading() {
+    if (!this.flyControls?.enabled || !this.camera) return;
+    const orientation = this.camera.quaternion.clone();
+    this.flyControls.syncFromCamera?.();
+    this.camera.quaternion.copy(orientation);
+  }
+
+  /**
+   * Stop a camera animation (such as a fit) or gizmo turn in progress,
+   * where it is, and keep walk mode facing the camera's direction.
+   */
+  stopCameraAnimation() {
+    this._takeCamera();
+    this._syncWalkHeading();
+  }
+
+  focusOnLastBounds(padding = 1.2, opts = {}) {
+    if (!this.lastBounds) return; // nothing to fit: leave navigation be
+    this._takeCamera();
+    focusOnLastBounds(this, padding, { animate: true, ...opts });
+    if (!this._cameraTween) this._syncWalkHeading();
+  }
 
   /** Frame everything (animated). */
   fitAll(opts = {}) { focusOnLastBounds(this, 1.15, { animate: true, ...opts }); }
@@ -861,13 +1000,23 @@ class Baselode3DScene {
     _setDrillholeGhostColor(this, c);
     if (this.scene.fog) this.scene.fog.color.copy(c);
     if (wasDark !== this.isDarkBackground) {
-      if (this.options.gizmo) this._createGizmo();
+      if (this.options.gizmo) {
+        // Orbit input is restored only after a replaced drag or turn;
+        // otherwise it stays as the host set it.
+        if (this.gizmo?.animating || this._gizmoInteracting) this._replaceInteractingGizmo();
+        else this._createGizmo();
+      }
       _rebuildDrillholeAnnotations(this);
       this._rebuildAnchors();
     }
   }
 
   setControlMode(mode = 'orbit') {
+    // A gizmo turn would carry on and re-enable orbit input when it ends.
+    this._takeCamera();
+    // Walking needs perspective: in orthographic, moving changes no scale,
+    // and the projection shortcut is off in walk mode.
+    if (mode === 'fly' || mode === 'walk') this._switchToPerspective();
     setControlMode(this, mode);
   }
 
@@ -990,9 +1139,71 @@ class Baselode3DScene {
   // Internals
   // ---------------------------------------------------------------------------
 
+  /**
+   * Redraw on gizmo changes, and note when a drag or turn is under way: the
+   * gizmo disables orbit input for it and only its own end re-enables it.
+   * @private
+   */
+  _watchGizmo() {
+    const gizmo = this.gizmo;
+    // A replaced gizmo's surviving document listener can still start a turn
+    // nobody will finish or draw: only the live gizmo counts.
+    gizmo.addEventListener('start', () => { if (this.gizmo === gizmo) this._gizmoInteracting = true; });
+    gizmo.addEventListener('change', () => this.requestRender());
+    // Releasing a drag clears the face highlight without a 'change' event.
+    gizmo.addEventListener('end', () => {
+      if (this.gizmo === gizmo) {
+        this._gizmoInteracting = false;
+        // The gizmo's own end listener (attached first) re-enables orbit
+        // input; walk mode, entered mid-drag, keeps it off and takes the
+        // heading the drag left the camera at.
+        if (this.controlMode === 'fly') {
+          if (this.controls) this.controls.enabled = false;
+          this._syncWalkHeading();
+        }
+      }
+      this.requestRender();
+    });
+  }
+
+  /**
+   * Dispose the gizmo and everything it drew with. three-viewport-gizmo
+   * 2.2's dispose() removes children while iterating over them, so it
+   * misses about half; the rest are disposed here. It also leaves a drag
+   * in progress listening on the document until release, moving
+   * `gizmo.camera`: that becomes a detached copy, so the drag no longer
+   * moves the scene's camera, which outlives the gizmo.
+   * @private
+   */
+  _disposeGizmo() {
+    const gizmo = this.gizmo;
+    if (!gizmo) return;
+    const children = [...(gizmo.children || [])];
+    gizmo.dispose();
+    if (this._gizmoInteracting && gizmo.camera) {
+      // Only the transform the drag moves; cloning would also copy the
+      // camera's userData and children, which need not be cloneable.
+      const standIn = new THREE.PerspectiveCamera();
+      standIn.position.copy(gizmo.camera.position);
+      standIn.quaternion.copy(gizmo.camera.quaternion);
+      standIn.up.copy(gizmo.camera.up);
+      gizmo.camera = standIn;
+    }
+    children.forEach((child) => child.traverse?.((node) => {
+      node.geometry?.dispose?.();
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      materials.forEach((material) => {
+        material?.map?.dispose?.();
+        material?.dispose?.();
+      });
+    }));
+    this.gizmo = null;
+    this._gizmoInteracting = false;
+  }
+
   _createGizmo() {
     if (!this.renderer || !this.camera) return;
-    if (this.gizmo) { this.gizmo.dispose(); this.gizmo = null; }
+    this._disposeGizmo();
     const dark = this.isDarkBackground;
     const accent = this.options.accent;
     const size = this.options.gizmoSize;
@@ -1047,9 +1258,7 @@ class Baselode3DScene {
       });
       pinGizmoToZUp(this.gizmo);
       this.gizmo.attachControls(this.controls);
-      this.gizmo.addEventListener('change', () => this.requestRender());
-      // Releasing a drag clears the face highlight without a 'change' event.
-      this.gizmo.addEventListener('end', () => this.requestRender());
+      this._watchGizmo();
     } catch (err) {
       console.warn('Baselode3DScene: cube gizmo unavailable, falling back to sphere', err);
       this.gizmo = new ViewportGizmo(this.camera, this.renderer, {
@@ -1057,9 +1266,7 @@ class Baselode3DScene {
       });
       pinGizmoToZUp(this.gizmo);
       this.gizmo.attachControls(this.controls);
-      this.gizmo.addEventListener('change', () => this.requestRender());
-      // Releasing a drag clears the face highlight without a 'change' event.
-      this.gizmo.addEventListener('end', () => this.requestRender());
+      this._watchGizmo();
     } finally {
       THREE.Object3D.DEFAULT_UP.copy(savedUp);
     }
@@ -1073,7 +1280,11 @@ class Baselode3DScene {
   _attachPointerHandlers() {
     const canvas = this.renderer.domElement;
     this._listen(canvas, 'pointerdown', (e) => {
-      cancelCameraTween(this);
+      if (this._cameraTween) {
+        cancelCameraTween(this);
+        // A walk-mode drag carries on from where the fit left the camera.
+        this._syncWalkHeading();
+      }
       this._lastInteractionMs = nowMs();
       try { canvas.focus({ preventScroll: true }); } catch { /* ignore */ }
       if (this.controlMode !== 'orbit' || !this.controls?.enabled) return;

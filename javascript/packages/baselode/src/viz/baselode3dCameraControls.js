@@ -124,7 +124,44 @@ export function fitDistanceForRadius(camera, radius, padding = 1.15) {
   return (radius * padding) / Math.sin(Math.max(fov / 2, 1e-4));
 }
 
+const finite = (...values) => values.every(Number.isFinite);
+
+/**
+ * In walk mode, the way the camera faces and its orientation, if both are
+ * usable (a camera fed bad coordinates can hold NaN); otherwise null.
+ */
+function walkFacing(state) {
+  if (state.controlMode !== 'fly' || !state.camera.getWorldDirection) return null;
+  const q = state.camera.quaternion;
+  if (!q || !finite(q.x, q.y, q.z, q.w)) return null;
+  const forward = state.camera.getWorldDirection(state.camera.up.clone());
+  if (!finite(forward.x, forward.y, forward.z) || forward.lengthSq() < 0.5) return null;
+  return { forward, orientation: q.clone() };
+}
+
+/**
+ * The orientation to keep for a walk-mode move that runs along the camera's
+ * line of sight (a fit or focus straight ahead): re-aiming it would only
+ * apply the orbit pole nudge and lose a near-vertical view's heading.
+ */
+function keptWalkOrientation(state, position, target) {
+  const facing = walkFacing(state);
+  if (!facing) return null;
+  const dx = target.x - position.x;
+  const dy = target.y - position.y;
+  const dz = target.z - position.z;
+  const length = Math.hypot(dx, dy, dz);
+  if (!(length > 0)) return null;
+  const { forward } = facing;
+  const along = (dx * forward.x + dy * forward.y + dz * forward.z) / length;
+  return along > 1 - 1e-9 ? facing.orientation : null;
+}
+
 function viewDirection(state, fallback = { x: 1, y: 1, z: 1 }) {
+  // Walking moves the camera without moving the orbit target, so in walk
+  // mode the target can lie anywhere, even behind: use where it looks.
+  const facing = walkFacing(state);
+  if (facing) return facing.forward.negate();
   const target = state.controls.target;
   const dir = state.camera.position.clone().sub(target);
   const len = dir.length();
@@ -368,7 +405,11 @@ export function setControlMode(state, mode = 'orbit') {
     if (state.controls) state.controls.enabled = false;
     if (state.flyControls) {
       state.flyControls.enabled = true;
+      // Walk controls re-aim the camera with a pitch clamped short of
+      // vertical; the view keeps the orientation it had.
+      const orientation = state.camera?.quaternion.clone();
       state.flyControls.syncFromCamera?.();
+      if (orientation) state.camera.quaternion.copy(orientation);
       state.flyControls.setSpeedFromBounds?.(state.lastBounds);
     }
   } else {
@@ -422,9 +463,21 @@ export function replaceActiveCamera(state, camera) {
  * @param {Function} [opts.createOrthographic] - (left, right, top, bottom, near, far) => camera
  * @returns {boolean} true if applied
  */
+/**
+ * Whether an active viewing helper owns the camera: a section swaps in its
+ * own camera, aligned with its plane (parking the scene's); a slice only
+ * clips and leaves the camera to the scene.
+ * @param {Object} state - Baselode3D scene state
+ * @returns {boolean}
+ */
+export function viewingHelperOwnsCamera(state) {
+  const helper = state._baselodeViewingHelper;
+  return Boolean(helper?.active && helper.saved?.camera);
+}
+
 export function setProjection(state, mode, opts = {}) {
   if (!state.camera || !state.controls) return false;
-  if (state._baselodeViewingHelper?.active) return false; // section helper owns the camera
+  if (viewingHelperOwnsCamera(state)) return false;
   const wantOrtho = mode === 'orthographic';
   const isOrtho = Boolean(state.camera.isOrthographicCamera);
   if (wantOrtho === isOrtho) return true;
@@ -509,24 +562,55 @@ function easeOutCubic(t) {
  * @param {number} [args.durationMs=520]
  * @param {Function} [args.onDone]
  */
-export function animateCameraTo(state, { position, target, durationMs = DEFAULT_TWEEN_MS, onDone } = {}) {
+/**
+ * Where a camera animation starts aiming. In walk mode the orbit target is
+ * left wherever walking left it, possibly behind the camera: start from the
+ * point straight ahead at the destination target's distance instead.
+ */
+function tweenStartTarget(state, target) {
+  const from = state.controls.target.clone();
+  const facing = walkFacing(state);
+  if (!facing) return from;
+  const position = state.camera.position;
+  const distance = Math.hypot(target.x - position.x, target.y - position.y, target.z - position.z) || 1;
+  return from.copy(position).addScaledVector(facing.forward, distance);
+}
+
+/**
+ * Place the camera at once. With `orientation` (a walk-mode move along the
+ * line of sight) the camera keeps it rather than being re-aimed for orbit.
+ */
+function placeCamera(state, position, target, orientation) {
+  state.camera.position.set(position.x, position.y, position.z);
+  state.controls.target.set(target.x, target.y, target.z);
+  if (orientation) {
+    state.camera.up.set(Z_UP.x, Z_UP.y, Z_UP.z);
+    state.camera.quaternion.copy(orientation);
+  } else {
+    applyZUpOrbit(state);
+  }
+}
+
+export function animateCameraTo(state, { position, target, durationMs = DEFAULT_TWEEN_MS, onDone, orientation = null } = {}) {
   if (!state.camera || !state.controls || !position || !target) return;
   const now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
-  if (!(durationMs > 0)) {
-    state.camera.position.set(position.x, position.y, position.z);
-    state.controls.target.set(target.x, target.y, target.z);
-    applyZUpOrbit(state);
+  const from = state.camera.position;
+  // A camera left at NaN by bad coordinates cannot be animated from: jump.
+  if (!(durationMs > 0) || !finite(from.x, from.y, from.z)) {
+    cancelCameraTween(state); // a superseded animation must not reapply itself
+    placeCamera(state, position, target, orientation);
     onDone?.();
     return;
   }
   state._cameraTween = {
     fromPos: state.camera.position.clone(),
-    fromTarget: state.controls.target.clone(),
+    fromTarget: tweenStartTarget(state, target),
     toPos: { x: position.x, y: position.y, z: position.z },
     toTarget: { x: target.x, y: target.y, z: target.z },
     start: now,
     duration: durationMs,
     onDone,
+    orientation,
   };
 }
 
@@ -546,10 +630,11 @@ export function updateCameraTween(state, nowMs) {
   state.camera.position.set(lerp(tw.fromPos.x, tw.toPos.x), lerp(tw.fromPos.y, tw.toPos.y), lerp(tw.fromPos.z, tw.toPos.z));
   state.controls.target.set(lerp(tw.fromTarget.x, tw.toTarget.x), lerp(tw.fromTarget.y, tw.toTarget.y), lerp(tw.fromTarget.z, tw.toTarget.z));
   state.camera.up.set(Z_UP.x, Z_UP.y, Z_UP.z);
-  state.camera.lookAt(state.controls.target.x, state.controls.target.y, state.controls.target.z);
+  if (tw.orientation) state.camera.quaternion.copy(tw.orientation);
+  else state.camera.lookAt(state.controls.target.x, state.controls.target.y, state.controls.target.z);
   if (t >= 1) {
     state._cameraTween = null;
-    applyZUpOrbit(state);
+    if (!tw.orientation) applyZUpOrbit(state);
     tw.onDone?.();
     return false;
   }
@@ -616,16 +701,18 @@ export function unitsPerPixel(state, viewportHeight) {
 // ---------------------------------------------------------------------------
 
 function moveCamera(state, position, target, opts = {}) {
-  // Apply the pole nudge to the destination so animated and immediate moves land identically.
-  const nudged = nudgedPosition(position, target);
+  const orientation = keptWalkOrientation(state, position, target);
+  // Apply the pole nudge to the destination so animated and immediate moves
+  // land identically; a kept walk orientation needs none.
+  const nudged = orientation ? position : nudgedPosition(position, target);
   if (opts.animate && (opts.durationMs === undefined || opts.durationMs > 0)) {
-    animateCameraTo(state, { position: nudged, target, durationMs: opts.durationMs ?? DEFAULT_TWEEN_MS, onDone: opts.onDone });
+    animateCameraTo(state, {
+      position: nudged, target, durationMs: opts.durationMs ?? DEFAULT_TWEEN_MS, onDone: opts.onDone, orientation,
+    });
     return;
   }
   cancelCameraTween(state);
-  state.controls.target.set(target.x, target.y, target.z);
-  state.camera.position.set(nudged.x, nudged.y, nudged.z);
-  applyZUpOrbit(state);
+  placeCamera(state, nudged, target, orientation);
   opts.onDone?.();
 }
 

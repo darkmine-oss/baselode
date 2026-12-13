@@ -2,10 +2,14 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Baselode3DScene from '../viz/baselode3dScene.js';
 import { createRasterOverlay } from '../viz/rasterOverlayScene.js';
 import { getToolUiThemeName, getToolUiThemeStyle } from './theme.js';
+
+// Shared defaults: a new [] on every render would re-apply the content.
+const NO_STRIP_LOGS = [];
+const NO_RASTER_OVERLAYS = [];
 
 export function Baselode3DSceneToolUI({
   id,
@@ -15,105 +19,146 @@ export function Baselode3DSceneToolUI({
   background = 'white',
   controlMode = 'orbit',
   drillholes,
-  stripLogs = [],
+  stripLogs = NO_STRIP_LOGS,
   structuralDiscs,
   blocks,
-  rasterOverlays = [],
+  rasterOverlays = NO_RASTER_OVERLAYS,
   camera,
 }) {
   const containerRef = useRef(null);
-  const sceneRef = useRef(null);
-  const [renderError, setRenderError] = useState('');
+  const [scene, setScene] = useState(null);
+  // Errors per effect, so one recovering clears only its own message.
+  const [errors, setErrors] = useState({});
+  const report = useCallback((source, err) => {
+    if (err) console.error('Baselode 3D Tool UI render error', err);
+    const message = err ? err.message || '3D scene render error' : null;
+    setErrors((current) => (current[source] === message ? current : { ...current, [source]: message }));
+  }, []);
+  const renderError = Object.values(errors).find(Boolean) || '';
 
+  // One scene, and one WebGL context, per mount. Props are applied to it
+  // through its setters below rather than by rebuilding it.
   useEffect(() => {
     const target = containerRef.current;
     if (!target) return undefined;
+    const created = new Baselode3DScene();
+    try {
+      created.init(target);
+    } catch (err) {
+      report('init', err);
+      created.dispose();
+      return undefined;
+    }
+    report('init', null);
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => created.resize())
+      : null;
+    resizeObserver?.observe(target);
+    setScene(created);
+    return () => {
+      resizeObserver?.disconnect();
+      setScene(null);
+      created.dispose();
+    };
+  }, [report]);
 
-    let disposed = false;
-    const scene = new Baselode3DScene();
-    sceneRef.current = scene;
+  useEffect(() => {
+    if (scene) report('background', attempt(() => scene.setBackground(background)));
+  }, [scene, background, report]);
 
-    async function renderScene() {
-      try {
-        setRenderError('');
-        scene.init(target);
-        scene.setBackground(background);
-        scene.setControlMode(controlMode);
+  useEffect(() => {
+    if (scene) report('controlMode', attempt(() => scene.setControlMode(controlMode)));
+  }, [scene, controlMode, report]);
 
-        const holes = drillholes?.holes || [];
-        if (holes.length) {
-          scene.setDrillholes(holes, drillholes?.options || {});
-        }
-
-        if (holes.length && stripLogs.length) {
-          scene.setStripLogs(holes, stripLogs);
-        }
-
-        if (structuralDiscs?.structures?.length) {
-          scene.setStructuralDiscs(
-            structuralDiscs.structures,
-            holes,
-            structuralDiscs.options || {}
-          );
-          if (structuralDiscs.visible !== undefined) {
-            scene.setStructuralDiscsVisible(structuralDiscs.visible);
-          }
-        }
-
+  // Scene content, in the order the camera framing expects: the last of
+  // drillholes or blocks sets the bounds that fitting uses. Each layer is
+  // applied on its own, so one failing still clears or replaces the rest.
+  useEffect(() => {
+    if (!scene) return;
+    const holes = drillholes?.holes || [];
+    const failures = [
+      // The viewport may have changed size in this same render, before the
+      // ResizeObserver reports it: sizes and fits use the current one.
+      attempt(() => scene.resize()),
+      // The selected mesh may be about to be replaced.
+      attempt(() => scene.selectObject(null)),
+      attempt(() => scene.resetBounds()),
+      attempt(() => {
+        if (holes.length) scene.setDrillholes(holes, drillholes?.options || {});
+        else scene.clearDrillholes();
+      }),
+      attempt(() => {
+        if (holes.length && stripLogs.length) scene.setStripLogs(holes, stripLogs);
+        else scene.clearStripLogs();
+      }),
+      attempt(() => {
+        scene.setStructuralDiscs(structuralDiscs?.structures || [], holes, structuralDiscs?.options || {});
+        if (structuralDiscs?.visible !== undefined) scene.setStructuralDiscsVisible(structuralDiscs.visible);
+      }),
+      attempt(() => {
         if (blocks?.data?.length) {
-          scene.setBlocks(
-            blocks.data,
-            blocks.selectedProperty,
-            blocks.stats || {},
-            blocks.options || {}
-          );
+          scene.setBlocks(blocks.data, blocks.selectedProperty, blocks.stats || {}, blocks.options || {});
+        } else {
+          scene.setBlocks(null);
         }
+      }),
+    ];
+    report('content', failures.find(Boolean) || null);
+  }, [scene, drillholes, stripLogs, structuralDiscs, blocks, report]);
 
+  // Camera: applied when its values change (a new object with equal values,
+  // in any key order, does nothing) and re-applied when the content, and so
+  // its bounds, change.
+  const cameraKey = stableKey(camera ?? null);
+  useEffect(() => {
+    if (!scene) return;
+    const view = JSON.parse(cameraKey);
+    report('camera', attempt(() => {
+      scene.resize();
+      // Views and fits are meant for the perspective camera a new scene has.
+      if (scene.getProjection() === 'orthographic') scene.setProjection('perspective');
+      if (view?.viewState) {
+        scene.setViewState(view.viewState);
+      } else if (!scene.lastBounds) {
+        // Nothing to frame (no content, or rasters alone): the starting view.
+        scene.resetView();
+      } else if (view?.fitToBounds !== false) {
+        scene.focusOnLastBounds(view?.focusPadding || 1.2);
+      } else {
+        // Fitting turned off: a fit still animating stops where it is.
+        scene.stopCameraAnimation();
+      }
+    }));
+  }, [scene, cameraKey, drillholes, stripLogs, structuralDiscs, blocks, report]);
+
+  useEffect(() => {
+    if (!scene) return undefined;
+    report('rasters', null);
+    if (!rasterOverlays.length) return undefined;
+    let cancelled = false;
+    const added = [];
+    (async () => {
+      try {
         for (const overlay of rasterOverlays) {
           const layer = await createRasterOverlay(overlay);
-          if (disposed) {
+          if (cancelled) {
             layer.mesh?.geometry?.dispose?.();
             layer.mesh?.material?.dispose?.();
             layer.texture?.dispose?.();
             return;
           }
           scene.addRasterOverlay(layer);
-        }
-
-        if (camera?.viewState) {
-          scene.setViewState(camera.viewState);
-        } else if (camera?.fitToBounds !== false) {
-          scene.focusOnLastBounds(camera?.focusPadding || 1.2);
+          added.push(layer.id);
         }
       } catch (err) {
-        console.error('Baselode 3D Tool UI render error', err);
-        setRenderError(err?.message || '3D scene render error');
+        if (!cancelled) report('rasters', err);
       }
-    }
-
-    void renderScene();
-
-    const resizeObserver = typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver(() => scene.resize())
-      : null;
-    resizeObserver?.observe(target);
-
+    })();
     return () => {
-      disposed = true;
-      resizeObserver?.disconnect();
-      scene.dispose();
-      sceneRef.current = null;
+      cancelled = true;
+      for (const layerId of added) scene.removeRasterOverlay(layerId);
     };
-  }, [
-    background,
-    blocks,
-    camera,
-    controlMode,
-    drillholes,
-    rasterOverlays,
-    stripLogs,
-    structuralDiscs,
-  ]);
+  }, [scene, rasterOverlays, report]);
 
   return (
     <article
@@ -138,4 +183,23 @@ export function Baselode3DSceneToolUI({
       />
     </article>
   );
+}
+
+/** Run `apply`; the error it throws, or null. */
+function attempt(apply) {
+  try {
+    apply();
+    return null;
+  } catch (err) {
+    return err;
+  }
+}
+
+/** JSON with object keys sorted, so equal values give equal keys. */
+function stableKey(value) {
+  return JSON.stringify(value, (key, inner) => (
+    inner && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(Object.keys(inner).sort().map((k) => [k, inner[k]]))
+      : inner
+  ));
 }

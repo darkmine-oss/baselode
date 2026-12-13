@@ -6,6 +6,12 @@ import * as THREE from 'three';
 
 const Z_UP = new THREE.Vector3(0, 0, 1);
 const MAX_PITCH = THREE.MathUtils.degToRad(89);
+// Synced views may be steeper than looking allows, but never exactly
+// vertical, where lookAt() has no heading to work from.
+const MAX_SYNCED_PITCH = Math.PI / 2 - 1e-6;
+
+/** Walking speed, in scene units per second, before any bounds are known. */
+export const DEFAULT_MOVEMENT_SPEED = 50;
 
 /**
  * Compute a Z-up forward vector from an azimuth (radians, clockwise from
@@ -48,7 +54,7 @@ export class WalkControls {
     this.object = camera;
     this.domElement = domElement;
     this.enabled = false;
-    this.movementSpeed = 50;
+    this.movementSpeed = DEFAULT_MOVEMENT_SPEED;
     this.lookSpeed = 0.0032;
     this.sprintMultiplier = 4;
     this.azimuth = 0;
@@ -75,7 +81,13 @@ export class WalkControls {
       const dy = e.clientY - this._last.y;
       this._last = { x: e.clientX, y: e.clientY };
       this.azimuth += dx * this.lookSpeed;
-      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * this.lookSpeed, -MAX_PITCH, MAX_PITCH);
+      // A synced view may be steeper than looking allows: it does not snap
+      // to the limit, and looking can only bring it back within range.
+      this.pitch = THREE.MathUtils.clamp(
+        this.pitch - dy * this.lookSpeed,
+        Math.min(-MAX_PITCH, this.pitch),
+        Math.max(MAX_PITCH, this.pitch),
+      );
       this._applyOrientation();
     };
     this._onPointerUp = (e) => {
@@ -115,13 +127,27 @@ export class WalkControls {
     }
   }
 
-  /** Read azimuth / pitch from the camera's current orientation. */
+  /**
+   * Read azimuth / pitch from the camera's current orientation. The pitch is
+   * kept as it is, even steeper than look input allows (a straight-down
+   * view stays straight down), and the heading of a near-vertical view comes
+   * from the camera's screen-up direction.
+   */
   syncFromCamera() {
     const dir = new THREE.Vector3();
     this.object.getWorldDirection(dir);
-    const { azimuth, pitch } = azimuthPitchFromForward(dir);
-    this.azimuth = azimuth;
-    this.pitch = pitch;
+    const pitch = Math.asin(THREE.MathUtils.clamp(dir.z, -1, 1));
+    let headingX = dir.x;
+    let headingY = dir.y;
+    if (Math.hypot(headingX, headingY) < 1e-6) {
+      // Looking down, screen-up points along the heading; looking up, away.
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.object.quaternion);
+      const sign = dir.z < 0 ? 1 : -1;
+      headingX = up.x * sign;
+      headingY = up.y * sign;
+    }
+    this.azimuth = Math.atan2(headingX, headingY);
+    this.pitch = THREE.MathUtils.clamp(pitch, -MAX_SYNCED_PITCH, MAX_SYNCED_PITCH);
     this._applyOrientation();
   }
 

@@ -103,3 +103,44 @@ describe('createPlotlyDrawLifecycle', () => {
     }
   });
 });
+
+describe('Plotly WebGL context release', () => {
+  function glContext() {
+    let lost = false;
+    const loseContext = vi.fn(() => { lost = true; });
+    return { gl: { isContextLost: () => lost, getExtension: (n) => (n === 'WEBGL_lose_context' ? { loseContext } : null) }, loseContext };
+  }
+
+  function plotWith(...layers) {
+    return { _fullLayout: { _glcanvas: { data: () => layers } } };
+  }
+
+  it('releases the contexts Plotly created, once each, after purging', async () => {
+    const lifecycle = createPlotlyDrawLifecycle();
+    const a = glContext();
+    const b = glContext();
+    // The pick canvas was never initialised: it has no regl and is not probed.
+    const target = plotWith({ regl: { _gl: a.gl } }, { regl: { _gl: b.gl } }, { regl: { _gl: a.gl } }, {});
+    const plotly = { purge: vi.fn(() => { expect(a.loseContext).not.toHaveBeenCalled(); }) };
+    await lifecycle.purgeWhenIdle(target, plotly, lifecycle.begin());
+    expect(plotly.purge).toHaveBeenCalledWith(target);
+    expect(a.loseContext).toHaveBeenCalledTimes(1);
+    expect(b.loseContext).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a plot taken over by a newer render alone', async () => {
+    const lifecycle = createPlotlyDrawLifecycle();
+    const a = glContext();
+    const owner = lifecycle.begin();
+    lifecycle.begin();
+    await lifecycle.purgeWhenIdle(plotWith({ regl: { _gl: a.gl } }), { purge: vi.fn() }, owner);
+    expect(a.loseContext).not.toHaveBeenCalled();
+  });
+
+  it('purges plots without WebGL traces as before', async () => {
+    const lifecycle = createPlotlyDrawLifecycle();
+    const plotly = { purge: vi.fn() };
+    await lifecycle.purgeWhenIdle({}, plotly, lifecycle.begin());
+    expect(plotly.purge).toHaveBeenCalledTimes(1);
+  });
+});

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   animateCameraTo,
   updateCameraTween,
@@ -174,8 +174,15 @@ describe('projection and clip planes', () => {
 
   it('refuses to change projection while a section helper owns the camera', () => {
     const state = makeState();
-    state._baselodeViewingHelper = { active: true };
+    // A SectionHelper parks the scene's camera while it shows its own.
+    state._baselodeViewingHelper = { active: true, saved: { camera: new THREE.PerspectiveCamera() } };
     expect(setProjection(state, 'orthographic', { createOrthographic: () => new THREE.OrthographicCamera() })).toBe(false);
+  });
+
+  it('changes projection while a slice, which only clips, is active', () => {
+    const state = makeState();
+    state._baselodeViewingHelper = { active: true, saved: null };
+    expect(setProjection(state, 'orthographic', { createOrthographic: () => new THREE.OrthographicCamera() })).toBe(true);
   });
 
   it('updateClipPlanes tightens near/far around the scene bounds', () => {
@@ -198,6 +205,86 @@ describe('walk controls', () => {
     const back = azimuthPitchFromForward(f);
     expect(THREE.MathUtils.radToDeg(back.azimuth)).toBeCloseTo(90, 5);
     expect(THREE.MathUtils.radToDeg(back.pitch)).toBeCloseTo(-30, 5);
+  });
+
+  it('keeps a straight-down view through syncing and moving', () => {
+    const el = makeFakeElement();
+    const camera = new THREE.PerspectiveCamera();
+    camera.up.set(0, 0, 1);
+    camera.position.set(0, 0, 10_000);
+    camera.lookAt(0, 0.001, 0); // straight down, screen-up to the north
+    const walk = new WalkControls(camera, el);
+    walk.enabled = true;
+    walk.syncFromCamera();
+    walk._keys.add('right');
+    walk.update(0.1); // a sideways strafe re-applies the orientation
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    expect(forward.z).toBeLessThan(-0.99999);
+    expect(THREE.MathUtils.radToDeg(walk.azimuth)).toBeCloseTo(0, 3); // heading north
+    walk.dispose();
+  });
+
+  it('keeps a straight-down walk view and its heading through a fit', () => {
+    for (const animate of [false, true]) {
+      const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e5);
+      camera.up.set(0, 0, 1);
+      camera.position.set(0, 0, 500);
+      camera.lookAt(0, 0.0001, 0); // straight down, north at the top
+      const before = camera.quaternion.clone();
+      const state = { camera, controls: { target: new THREE.Vector3(), update() {} }, controlMode: 'fly' };
+      fitCameraToBounds(state, { minX: 0, maxX: 1, minY: 0, maxY: 1, minZ: 0, maxZ: 1 }, { animate, durationMs: 300 });
+      if (animate) {
+        const start = state._cameraTween.start;
+        updateCameraTween(state, start + 64);
+        expect(camera.quaternion.angleTo(before)).toBeLessThan(1e-6);
+        updateCameraTween(state, start + 400);
+      }
+      expect(camera.quaternion.angleTo(before)).toBeLessThan(1e-6);
+      expect(camera.position.z).toBeGreaterThan(0.5); // above the cube
+    }
+  });
+
+  it('recovers a walk camera left at NaN by bad coordinates', () => {
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e5);
+    camera.up.set(0, 0, 1);
+    camera.position.set(NaN, NaN, NaN);
+    camera.quaternion.set(NaN, NaN, NaN, NaN);
+    const state = { camera, controls: { target: new THREE.Vector3(NaN, NaN, NaN), update() {} }, controlMode: 'fly' };
+    fitCameraToBounds(state, { minX: 0, maxX: 10, minY: 0, maxY: 10, minZ: 0, maxZ: 10 }, { animate: true });
+    const p = camera.position; const q = camera.quaternion;
+    expect([p.x, p.y, p.z, q.x, q.y, q.z, q.w].every(Number.isFinite)).toBe(true);
+  });
+
+  it('drops a superseded animation when recovering a NaN camera', () => {
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e5);
+    camera.up.set(0, 0, 1);
+    const onDone = vi.fn();
+    const state = { camera, controls: { target: new THREE.Vector3(), update() {} } };
+    camera.position.set(10, 10, 10);
+    animateCameraTo(state, { position: { x: NaN, y: NaN, z: NaN }, target: { x: 0, y: 0, z: 0 }, durationMs: 300, onDone });
+    updateCameraTween(state, state._cameraTween.start + 50); // the camera is now NaN
+    animateCameraTo(state, { position: { x: 5, y: 5, z: 5 }, target: { x: 0, y: 0, z: 0 }, durationMs: 300 });
+    expect(state._cameraTween).toBe(null);
+    updateCameraTween(state, 1e12);
+    expect(camera.position.toArray()).toEqual([5, 5, 5]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('starts a walk-mode fit facing the way the camera faces', () => {
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e5);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0, 50, 0);
+    camera.lookAt(0, 100, 0); // walked past the orbit target, facing north
+    const state = { camera, controls: { target: new THREE.Vector3(), update() {} }, controlMode: 'fly' };
+    animateCameraTo(state, { position: { x: 0, y: 150, z: 0 }, target: { x: 0, y: 200, z: 0 }, durationMs: 300 });
+    const start = state._cameraTween.start;
+    for (const t of [0, 16, 64, 150]) {
+      updateCameraTween(state, start + t);
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      expect(forward.y).toBeGreaterThan(0.99);
+    }
   });
 
   it('moves along the look direction without rolling and scales speed with the scene', () => {
