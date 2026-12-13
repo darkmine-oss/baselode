@@ -373,7 +373,7 @@ describe('Baselode3DScene.dispose', async () => {
     const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
     scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
     scene.controls = { enabled: true, target: new THREE.Vector3(), update() {} };
-    scene.flyControls = { enabled: false, syncFromCamera() {}, setSpeedFromBounds() {} };
+    scene.flyControls = { enabled: false, syncFromCamera: vi.fn(), setSpeedFromBounds() {} };
     const gizmo = new THREE.EventDispatcher();
     gizmo.animating = false;
     // As attachControls does: the gizmo toggles orbit input itself.
@@ -383,9 +383,25 @@ describe('Baselode3DScene.dispose', async () => {
     scene._watchGizmo();
     gizmo.dispatchEvent({ type: 'start' }); // drag starts
     scene.setControlMode('fly');
+    scene.flyControls.syncFromCamera.mockClear();
     gizmo.dispatchEvent({ type: 'end' }); // pointer released
     expect(scene.controls.enabled).toBe(false);
+    expect(scene.flyControls.syncFromCamera).toHaveBeenCalledTimes(1);
     expect(scene._gizmoInteracting).toBe(false);
+  });
+
+  it('detaches a gizmo replaced mid-drag from the scene camera', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.camera.position.set(10, 0, 5);
+    const gizmo = new THREE.Object3D();
+    gizmo.camera = scene.camera;
+    gizmo.dispose = () => {};
+    scene.gizmo = gizmo;
+    scene._disposeGizmo();
+    // The drag's document pointermove handler, still live after dispose():
+    gizmo.camera.position.set(-50, 20, 1);
+    expect(scene.camera.position.toArray()).toEqual([10, 0, 5]);
   });
 
   it('forgets a cancelled gizmo turn when the background changes later', () => {

@@ -1133,8 +1133,12 @@ class Baselode3DScene {
       if (this.gizmo === gizmo) {
         this._gizmoInteracting = false;
         // The gizmo's own end listener (attached first) re-enables orbit
-        // input; walk mode, entered mid-drag, keeps it off.
-        if (this.controls && this.controlMode === 'fly') this.controls.enabled = false;
+        // input; walk mode, entered mid-drag, keeps it off and takes the
+        // heading the drag left the camera at.
+        if (this.controlMode === 'fly') {
+          if (this.controls) this.controls.enabled = false;
+          this._syncWalkHeading();
+        }
       }
       this.requestRender();
     });
@@ -1143,7 +1147,10 @@ class Baselode3DScene {
   /**
    * Dispose the gizmo and everything it drew with. three-viewport-gizmo
    * 2.2's dispose() removes children while iterating over them, so it
-   * misses about half; the rest are disposed here.
+   * misses about half; the rest are disposed here. It also leaves a drag
+   * in progress listening on the document until release, moving
+   * `gizmo.camera`: that becomes a detached copy, so the drag no longer
+   * moves the scene's camera, which outlives the gizmo.
    * @private
    */
   _disposeGizmo() {
@@ -1151,6 +1158,7 @@ class Baselode3DScene {
     if (!gizmo) return;
     const children = [...(gizmo.children || [])];
     gizmo.dispose();
+    if (gizmo.camera?.clone) gizmo.camera = gizmo.camera.clone();
     children.forEach((child) => child.traverse?.((node) => {
       node.geometry?.dispose?.();
       const materials = Array.isArray(node.material) ? node.material : [node.material];
