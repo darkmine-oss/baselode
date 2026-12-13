@@ -33,10 +33,11 @@ describe('hole labels', () => {
       font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textBaseline: '',
       measureText: (text) => ({ width: String(text).length * 6 }),
       scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {},
-      closePath() {}, fill() {}, stroke() {}, fillText() {},
+      closePath() {}, fill() {}, stroke() {},
+      fillText() { canvases += 1; }, // one label drawn
     };
     vi.stubGlobal('document', {
-      createElement: () => { canvases += 1; return { width: 0, height: 0, getContext: () => context }; },
+      createElement: () => ({ width: 0, height: 0, getContext: () => context }),
     });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -121,6 +122,52 @@ describe('hole labels', () => {
     expect(group.children.filter((s) => s.visible)).toHaveLength(1);
     updateLabelSprites(group, camera, 800);
     expect(group.children.filter((s) => s.visible)).toHaveLength(1024);
+  });
+
+  it('measures a label with its anchor off screen before counting it', () => {
+    // 800 px over -100..100 world units: an 18 px label is 4.5 units high.
+    // "ABCDEFGHIJ" measures 6 px a character (70 px with padding, 15 units
+    // wide): at x = 109 its left edge is at 101.5, wholly off screen (a
+    // length-based estimate reached 99.7); at x = 100.4 it is partly on.
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(0, 0, 500);
+    const at = (x) => buildHoleLabels([
+      { id: 'ABCDEFGHIJ', index: 0, collar: new THREE.Vector3(x, 0, 0) },
+      { id: 'on', index: 1, collar: new THREE.Vector3(95, 95, 0) },
+    ], [], { lift: 0 });
+    const edge = at(109);
+    updateLabelSprites(edge, camera, 800, { maxLabels: 1 });
+    expect(edge.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['on']);
+    const partly = at(100.4);
+    updateLabelSprites(partly, camera, 800, { maxLabels: 1 });
+    expect(partly.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['ABCDEFGHIJ']);
+  });
+
+  it('shows only labels that three.js would draw', () => {
+    // Every label shown passes three.js's own sprite culling at its drawn
+    // scale, so none takes a slot that the renderer then drops.
+    const group = buildHoleLabels(gridHoles(400, 37), [], { lift: 5 });
+    group.position.set(50, -20, 0);
+    const views = [
+      [new THREE.PerspectiveCamera(40, 1.5, 1, 1e6), [300, -200, 120], [200, 300, 0]],
+      [new THREE.PerspectiveCamera(60, 0.8, 1, 1e6), [-50, -50, 30], [500, 500, 0]],
+      [new THREE.OrthographicCamera(-150, 150, 100, -100, 1, 1e6), [400, 300, 500], [400, 300, 0]],
+    ];
+    let shownTotal = 0;
+    for (const [camera, from, to] of views) {
+      camera.position.set(...from);
+      camera.lookAt(...to);
+      updateLabelSprites(group, camera, 600);
+      group.updateMatrixWorld(true);
+      camera.updateMatrixWorld();
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
+      const shown = group.children.filter((s) => s.visible);
+      shownTotal += shown.length;
+      expect(shown.filter((s) => !frustum.intersectsSprite(s)).map((s) => s.userData.holeId)).toEqual([]);
+    }
+    expect(shownTotal).toBeGreaterThan(0);
   });
 
   it('shows labels nearer than the cutoff before labels tied at it', () => {

@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { holeBaseColor } from './drillholeColorTexture.js';
-import { applySpritePixelSize, createTextTexture, disposeSprite } from './sceneSprites.js';
+import { applySpritePixelSize, createTextTexture, disposeSprite, measureTextLabelAspect, spriteScaleForPixels } from './sceneSprites.js';
 
 /**
  * Collar markers, hole-id labels and collar drop lines for the drillhole
@@ -232,15 +232,36 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const viewAspect = camera.isOrthographicCamera
     ? Math.abs((camera.right - camera.left) / (camera.top - camera.bottom)) || 1
     : camera.aspect || 1;
-  const fontSize = labelGroup.userData.labelStyle?.fontSize ?? 11;
-  // Section and slice planes, moved into the group's space.
-  const toLocal = new THREE.Matrix4().copy(labelGroup.matrixWorld).invert();
-  const planes = (opts.clippingPlanes || []).map((plane) => plane.clone().applyMatrix4(toLocal));
-  const clippedAway = (p) => {
+  const labelStyle = labelGroup.userData.labelStyle || {};
+  const aspectOf = (sprite) => {
+    if (sprite.userData.aspect === undefined) {
+      sprite.userData.aspect = measureTextLabelAspect(sprite.userData.labelText, labelStyle) ?? undefined;
+    }
+    return sprite.userData.aspect ?? 1;
+  };
+  // three.js draws a sprite only if a sphere of 0.7071 times its largest
+  // world scale (its pixel size, and 1 on z) meets the view frustum; a
+  // label counts only if the renderer would draw it.
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+  );
+  const pixelScale = spriteScaleForPixels(camera, viewportHeight, px);
+  const groupScale = labelGroup.matrixWorld.getMaxScaleOnAxis();
+  const world = new THREE.Vector3();
+  const sphereMeets = (radius) => frustum.planes.every((plane) => plane.distanceToPoint(world) >= -radius);
+  const drawnByRenderer = (sprite) => {
+    const least = Math.SQRT1_2 * Math.max(pixelScale, 1) * groupScale;
+    if (sphereMeets(least)) return true;
+    const radius = Math.SQRT1_2 * Math.max(pixelScale * aspectOf(sprite), pixelScale, 1) * groupScale;
+    return radius > least && sphereMeets(radius);
+  };
+  // Section and slice planes (world space): three.js discards what they cut.
+  const planes = opts.clippingPlanes || [];
+  const clippedAway = () => {
     if (!planes.length) return false;
     return opts.clipIntersection
-      ? planes.every((plane) => plane.distanceToPoint(p) < 0)
-      : planes.some((plane) => plane.distanceToPoint(p) < 0);
+      ? planes.every((plane) => plane.distanceToPoint(world) < 0)
+      : planes.some((plane) => plane.distanceToPoint(world) < 0);
   };
   const sprites = labelGroup.children;
   const n = sprites.length;
@@ -258,14 +279,16 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     const x = (m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12]) / w;
     const y = (m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]) / w;
     const z = (m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]) / w;
-    // Before its text is drawn, a label's width is estimated generously
-    // from its length so a label partly on screen is never left out.
+    // In view: part of the label's box is on screen (an anchor off screen
+    // needs its measured text width), the renderer would draw it, and no
+    // section cuts its anchor away.
     const sprite = sprites[i];
-    const aspect = sprite.userData.aspect
-      ?? (String(sprite.userData.labelText ?? '').length * 0.7 * fontSize + 10) / (fontSize + 10);
-    const halfWidth = (halfHeight * aspect) / viewAspect;
-    const inView = w > 0 && Math.abs(x) <= 1 + halfWidth && Math.abs(y) <= 1 + halfHeight
-      && z >= -1 && z <= 1 && !clippedAway(p);
+    let inView = w > 0 && z >= -1 && z <= 1 && Math.abs(y) <= 1 + halfHeight;
+    if (inView && Math.abs(x) > 1) inView = Math.abs(x) <= 1 + (halfHeight * aspectOf(sprite)) / viewAspect;
+    if (inView) {
+      world.copy(p).applyMatrix4(labelGroup.matrixWorld);
+      inView = drawnByRenderer(sprite) && !clippedAway();
+    }
     const o = !inView ? 0 : !fades ? 1 : d <= fadeStart ? 1 : d >= fadeEnd ? 0 : 1 - (d - fadeStart) / (fadeEnd - fadeStart);
     distance[i] = d;
     opacity[i] = o;
