@@ -17,9 +17,13 @@ import { applySpritePixelSize, createTextTexture, disposeSprite, measureTextLabe
 /** The most hole labels shown, and label textures kept, at one time. */
 export const MAX_HOLE_LABEL_TEXTURES = 1024;
 
-// A width-to-height bound for labels not yet measured (about 190
-// characters), used only to skip measuring labels that cannot be in view.
-const WIDEST_LABEL_ASPECT = 64;
+// An upper bound on a label's width-to-height ratio before it is measured,
+// from its length: no glyph of the label font is wider than 1.5 em.
+function widestLabelAspect(text, style) {
+  const fontSize = style.fontSize ?? 12;
+  const padding = style.padding ?? 5;
+  return (String(text ?? '').length * 1.5 * fontSize + 2 * padding + 1) / (fontSize + 2 * padding);
+}
 
 // Shared by every label sprite that has no texture yet; such sprites are
 // never visible, so this material is never drawn.
@@ -272,22 +276,29 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const surelyCutAway = (reach) => (intersection
     ? planes.every((plane) => plane.distanceToPoint(world) < -reach)
     : planes.some((plane) => plane.distanceToPoint(world) < -reach));
+  // ...and acceptance without clipping: the whole label is on the kept side.
+  const surelyKept = (reach) => (intersection
+    ? planes.some((plane) => plane.distanceToPoint(world) > reach)
+    : planes.every((plane) => plane.distanceToPoint(world) > reach));
+  // Unprojecting the label's corners can move a point on a plane a rounding
+  // error behind it; three.js keeps points on the plane.
+  const onKeptSide = (plane, point) => plane.distanceToPoint(point) >= -1e-6 * Math.max(1, Math.abs(plane.constant));
   const corner = new THREE.Vector3();
   const onScreenPartSurvives = (x, y, z, halfWidth) => {
     const x0 = Math.max(-1, x - halfWidth);
     const x1 = Math.min(1, x + halfWidth);
     const y0 = Math.max(-1, y - halfHeight);
     const y1 = Math.min(1, y + halfHeight);
-    if (x0 > x1 || y0 > y1) return false;
+    if (x0 >= x1 || y0 >= y1) return false;
     let polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
       .map(([cx, cy]) => corner.set(cx, cy, z).unproject(camera).clone());
     if (intersection) {
       // Cut only where every plane cuts: kept if a corner is on the kept
       // side of some plane (the label's part on screen is convex).
-      return polygon.some((point) => planes.some((plane) => plane.distanceToPoint(point) >= 0));
+      return polygon.some((point) => planes.some((plane) => onKeptSide(plane, point)));
     }
     for (const plane of planes) {
-      polygon = clipPolygon(polygon, plane);
+      polygon = clipPolygon(polygon, plane, onKeptSide);
       if (!polygon.length) return false;
     }
     return true;
@@ -313,20 +324,23 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     // draw it, and sections leave some of that part. Text is measured only
     // for labels that pass every test that needs no width: faded-out labels,
     // labels far off screen and labels far behind a section never are.
+    // A label must cover some of the screen, not just touch its edge.
     const sprite = sprites[i];
-    const known = sprite.userData.aspect;
-    let inView = faded > 0.02 && w > 0 && z >= -1 && z <= 1 && Math.abs(y) <= 1 + halfHeight
-      && Math.abs(x) <= 1 + halfWidthPerAspect * (known ?? WIDEST_LABEL_ASPECT);
+    const widest = sprite.userData.aspect ?? widestLabelAspect(sprite.userData.labelText, labelStyle);
+    let inView = faded > 0.02 && w > 0 && z >= -1 && z <= 1 && Math.abs(y) < 1 + halfHeight
+      && Math.abs(x) < 1 + halfWidthPerAspect * widest;
+    let crossesPlane = false;
     if (inView) {
       world.copy(p).applyMatrix4(labelGroup.matrixWorld);
       if (planes.length) {
-        const reach = halfWorldHeight(w) * Math.hypot(1, known ?? WIDEST_LABEL_ASPECT);
+        const reach = halfWorldHeight(w) * Math.hypot(1, widest);
         inView = !surelyCutAway(reach);
+        crossesPlane = inView && !surelyKept(reach);
       }
     }
-    if (inView && Math.abs(x) > 1) inView = Math.abs(x) <= 1 + halfWidthPerAspect * aspectOf(sprite);
+    if (inView && Math.abs(x) >= 1) inView = Math.abs(x) < 1 + halfWidthPerAspect * aspectOf(sprite);
     if (inView) inView = drawnByRenderer(sprite);
-    if (inView && planes.length) inView = onScreenPartSurvives(x, y, z, halfWidthPerAspect * aspectOf(sprite));
+    if (inView && crossesPlane) inView = onScreenPartSurvives(x, y, z, halfWidthPerAspect * aspectOf(sprite));
     const o = inView ? faded : 0;
     distance[i] = d;
     opacity[i] = o;
@@ -384,15 +398,19 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
 
 // The part of a convex polygon on the kept side of a plane
 // (Sutherland-Hodgman); three.js keeps points with distance >= 0.
-function clipPolygon(points, plane) {
+function clipPolygon(points, plane, kept) {
   const out = [];
   for (let i = 0; i < points.length; i += 1) {
     const a = points[i];
     const b = points[(i + 1) % points.length];
-    const da = plane.distanceToPoint(a);
-    const db = plane.distanceToPoint(b);
-    if (da >= 0) out.push(a);
-    if ((da >= 0) !== (db >= 0)) out.push(a.clone().lerp(b, da / (da - db)));
+    const ka = kept(plane, a);
+    const kb = kept(plane, b);
+    if (ka) out.push(a);
+    if (ka !== kb) {
+      const da = plane.distanceToPoint(a);
+      const db = plane.distanceToPoint(b);
+      out.push(a.clone().lerp(b, da / (da - db)));
+    }
   }
   return out;
 }

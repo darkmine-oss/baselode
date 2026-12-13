@@ -260,6 +260,54 @@ describe('hole labels', () => {
     expect(peak).toBeLessThanOrEqual(10);
   });
 
+  it('keeps a label lying on a section plane', () => {
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 0.01, 1e7);
+    camera.up.set(0, 0, 1);
+    camera.position.set(-141.01, 0, 0);
+    camera.lookAt(0, 0, 0);
+    const group = buildHoleLabels([{ id: 'on-plane', index: 0, collar: new THREE.Vector3(0, 0, 0) }], [], { lift: 0 });
+    updateLabelSprites(group, camera, 800, { clippingPlanes: [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0)] });
+    expect(group.children[0].visible).toBe(true);
+  });
+
+  it('clips only labels that may cross a section plane', () => {
+    const group = buildHoleLabels(gridHoles(400, 5), [], { lift: 0 });
+    const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);
+    camera.position.set(50, 50, 500);
+    const unproject = vi.spyOn(THREE.Vector3.prototype, 'unproject');
+    try {
+      // Every label is well inside the kept half-space.
+      updateLabelSprites(group, camera, 800, { clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, 1), 1000)] });
+      expect(unproject).not.toHaveBeenCalled();
+    } finally {
+      unproject.mockRestore();
+    }
+    expect(group.children.filter((s) => s.visible)).toHaveLength(400);
+  });
+
+  it('bounds an unmeasured label by its length, however long', () => {
+    // 250 characters at 6 px each: 1510 px wide, 377.5 units here; anchored
+    // at x = 250, its left part is on screen.
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(0, 0, 500);
+    const group = buildHoleLabels([{ id: 'L'.repeat(250), index: 0, collar: new THREE.Vector3(250, 0, 0) }], [], { lift: 0 });
+    updateLabelSprites(group, camera, 800);
+    expect(group.children[0].visible).toBe(true);
+  });
+
+  it('does not count a label that only touches the screen edge', () => {
+    // An 18 px label (4.5 units) centred at y = 102.25 ends exactly at the
+    // top edge.
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(0, 0, 500);
+    const group = buildHoleLabels([
+      { id: 'edge', index: 0, collar: new THREE.Vector3(0, 102.25, 0) },
+      { id: 'on', index: 1, collar: new THREE.Vector3(90, 90, 0) },
+    ], [], { lift: 0 });
+    updateLabelSprites(group, camera, 800, { maxLabels: 1 });
+    expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['on']);
+  });
+
   it('shows labels nearer than the cutoff before labels tied at it', () => {
     const holes = [10, -10, 0].map((x, index) => ({ id: `X${x}`, index, collar: new THREE.Vector3(x, 0, 0) }));
     const group = buildHoleLabels(holes, [], { lift: 5 });
