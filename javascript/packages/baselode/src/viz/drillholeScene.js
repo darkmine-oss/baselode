@@ -12,7 +12,10 @@ import {
   buildDrillholeColorLayer,
   buildHoleTextureData,
   createHoleTexture,
-  createIntervalTexture,
+  createIntervalTextures,
+  createRectangularIntervalTextures,
+  holeTextureWidth,
+  packIntervalLayer,
   createRampTexture,
   getCategoryHexColor,
   normalizeHoleKey,
@@ -267,9 +270,16 @@ export function setDrillholes(sceneCtx, holes, options = {}) {
   uniforms.uHoleCount.value = Math.max(1, built.holes.length);
   if (sceneCtx._ghostColor) uniforms.uGhostColor.value.copy(sceneCtx._ghostColor);
 
-  const holeTexData = buildHoleTextureData(built.holes, {});
-  const holeTexture = createHoleTexture(holeTexData, built.holes.length);
+  // Packed textures address texels by value, which needs high-precision
+  // fragment floats; without them keep one texture row per layer (as before).
+  const packedTextures = usesPackedTextures(sceneCtx);
+  const holeTexWidth = packedTextures
+    ? holeTextureWidth(sceneCtx.renderer?.capabilities?.maxTextureSize)
+    : Math.max(1, built.holes.length);
+  const holeTexData = buildHoleTextureData(built.holes, { width: holeTexWidth });
+  const holeTexture = createHoleTexture(holeTexData, built.holes.length, holeTexWidth);
   uniforms.uHoleTex.value = holeTexture;
+  if (packedTextures) uniforms.uHoleTexSize.value.set(holeTexture.image.width, holeTexture.image.height);
 
   const material = createDrillholeTubeMaterial(uniforms);
   let mesh = null;
@@ -300,8 +310,14 @@ export function setDrillholes(sceneCtx, holes, options = {}) {
     group,
     colorLayer: null,
     colorOptions: null,
-    textures: { interval: null, ramp: null, prevInterval: null, prevRamp: null, hole: holeTexture },
+    textures: {
+      interval: null, layout: null, ramp: null,
+      prevInterval: null, prevLayout: null, prevRamp: null,
+      hole: holeTexture,
+    },
     holeTexData,
+    holeTexWidth,
+    packedTextures,
     visibleIds: null,
     selectedIndex: -1,
     crossfade: null,
@@ -735,7 +751,7 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
   const layer = sceneCtx.drillholeLayer;
   if (!layer) return;
   const mode = resolveColorMode(opts);
-  const colorLayer = buildDrillholeColorLayer(layer.holes, {
+  const layerOptions = {
     mode,
     variable: opts.selectedAssayVariable,
     intervalsByHole: opts.assayIntervalsByHole,
@@ -746,43 +762,84 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
     categoryColorMap: opts.categoryColorMap,
     categoryOrder: opts.categoryOrder || undefined,
     depthTexels: opts.depthTexels || undefined,
-  });
+  };
+  const colorLayer = buildDrillholeColorLayer(layer.holes, layerOptions);
+
+  // Pack before the crossfade clock starts: on large scenes packing takes a
+  // noticeable part of the fade.
+  const packed = layer.packedTextures
+    ? packIntervalLayer(colorLayer, {
+      maxTextureSize: sceneCtx.renderer?.capabilities?.maxTextureSize,
+      holeTextureWidth: layer.holeTexWidth,
+      // A layer too large for the GPU is painted again at the coarser width.
+      rebuild: (width) => buildDrillholeColorLayer(layer.holes, { ...layerOptions, depthTexels: width, exactDepthTexels: true }),
+    })
+    : null;
+  // A layer too large for the GPU is drawn at a coarser depth resolution;
+  // both levels of detail use that reduced layer so they agree.
+  const drawnLayer = packed?.layer ?? colorLayer;
+  if (packed?.lossy) {
+    console.warn(
+      `Baselode drillholes: colour depth resolution reduced from ${colorLayer.width} to ${drawnLayer.width} texels per hole to fit the GPU texture limit`,
+    );
+  }
+  // Packing saves nothing for some layers; those keep one row per hole.
+  const packedLayer = packed && !packed.rectangular ? packed : null;
+  const textures = packedLayer ? createIntervalTextures(packedLayer) : createRectangularIntervalTextures(colorLayer);
 
   const u = layer.uniforms;
   const t = layer.textures;
   if (crossfade && (t.interval || u.uMode.value !== 0)) {
     disposePrevTextures(layer);
     t.prevInterval = t.interval;
+    t.prevLayout = t.layout;
     t.prevRamp = t.ramp;
     u.uIntervalTexPrev.value = t.prevInterval;
+    u.uIntervalPackedPrev.value = u.uIntervalPacked.value;
+    u.uIntervalTexSizePrev.value.copy(u.uIntervalTexSize.value);
+    u.uIntervalLayoutPrev.value = t.prevLayout;
     u.uRampTexPrev.value = t.prevRamp;
     u.uModePrev.value = u.uMode.value;
     u.uMix.value = 0;
     layer.crossfade = { start: nowMs(), duration: COLOR_CROSSFADE_MS };
   } else {
+    disposePrevTextures(layer); // a fade still running is cut short
     t.interval?.dispose?.();
+    t.layout?.dispose?.();
     t.ramp?.dispose?.();
     u.uMix.value = 1;
     layer.crossfade = null;
   }
-  t.interval = createIntervalTexture(colorLayer);
+  t.interval = textures?.intervals ?? null;
+  t.layout = textures?.layout ?? null;
   t.ramp = createRampTexture(colorLayer);
   u.uIntervalTex.value = t.interval;
+  u.uIntervalPacked.value = packedLayer ? 1 : 0;
+  if (packedLayer) u.uIntervalTexSize.value.set(packedLayer.width, packedLayer.height);
+  u.uIntervalLayout.value = t.layout;
   u.uRampTex.value = t.ramp;
   u.uMode.value = mode === 'none' ? 0 : 1;
-  layer.colorLayer = colorLayer;
+  layer.colorLayer = drawnLayer;
   layer.colorOptions = { ...opts };
   layer.linesDirty = true;
+}
+
+function usesPackedTextures(sceneCtx) {
+  const precision = sceneCtx.renderer?.capabilities?.precision;
+  return precision === undefined || precision === 'highp';
 }
 
 function disposePrevTextures(layer) {
   const t = layer.textures;
   const u = layer.uniforms;
   t.prevInterval?.dispose?.();
+  t.prevLayout?.dispose?.();
   t.prevRamp?.dispose?.();
   t.prevInterval = null;
+  t.prevLayout = null;
   t.prevRamp = null;
   u.uIntervalTexPrev.value = null;
+  u.uIntervalLayoutPrev.value = null;
   u.uRampTexPrev.value = null;
   u.uMix.value = 1;
 }

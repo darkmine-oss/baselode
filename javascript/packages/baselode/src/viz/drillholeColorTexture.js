@@ -11,8 +11,41 @@ export const NO_DATA_COLOR = '#9ca3af';
 export const PRESENCE_COLOR = '#ff8c42';
 /** Default number of texels per hole row in the interval texture */
 export const DEFAULT_DEPTH_TEXELS = 1024;
+// The finest depth resolution: below 2^23 the shader's 32-bit float texel
+// arithmetic (including its half-texel margins) is exact.
+export const MAX_DEPTH_TEXELS = 4194304;
 /** Width of the colour ramp texture */
 export const RAMP_WIDTH = 256;
+/**
+ * Rows of the per-hole GPU textures wrap at this width, so their height
+ * grows with the hole count / 4096 rather than reaching the GPU's maximum
+ * texture size (often 4096-16384) at that many holes.
+ */
+export const PACKED_TEXTURE_WIDTH = 4096;
+
+/**
+ * Size of a 2D texture holding `count` texels in rows of up to `maxWidth`.
+ * @param {number} count
+ * @param {number} [maxWidth]
+ * @returns {{width: number, height: number}}
+ */
+export function packedTextureSize(count, maxWidth = PACKED_TEXTURE_WIDTH) {
+  const n = Math.max(1, count);
+  const width = Math.min(n, Math.max(1, Math.floor(maxWidth)));
+  return { width, height: Math.ceil(n / width) };
+}
+
+/**
+ * Width of the per-hole textures (hole data and interval layout): hole i
+ * is texel (i % width, floor(i / width)) in both. At most
+ * PACKED_TEXTURE_WIDTH, and never wider than the GPU allows.
+ * @param {number} [maxTextureSize] - the GPU's limit
+ * @returns {number}
+ */
+export function holeTextureWidth(maxTextureSize) {
+  const limit = Math.floor(maxTextureSize);
+  return limit >= 1 ? Math.min(PACKED_TEXTURE_WIDTH, limit) : PACKED_TEXTURE_WIDTH;
+}
 
 /**
  * Produce a deterministic float in [0, 1) from an input string (FNV-1a hash)
@@ -129,13 +162,21 @@ export function hexToRgbBytes(hex) {
  * @param {number} [options.bins] - bin count for binned numeric modes (default palette length)
  * @param {object|null} [options.categoryColorMap] - { category: hex }
  * @param {string[]} [options.categoryOrder] - explicit category ordering
- * @param {number} [options.depthTexels=1024]
+ * @param {number} [options.depthTexels=1024] - texels per hole, 16 to
+ *   MAX_DEPTH_TEXELS (4,194,304; a finer request is reduced to it, with a warning)
+ * @param {boolean} [options.exactDepthTexels=false] - paint at `depthTexels`
+ *   even below 16 (to downsample a layer too large for the GPU; see
+ *   packIntervalLayer's `rebuild`)
  * @param {string} [options.variable] - label for the legend
  * @returns {object} colour layer descriptor
  */
 export function buildDrillholeColorLayer(holesMeta, options = {}) {
   const mode = options.mode || 'none';
-  const width = Math.max(16, Math.floor(options.depthTexels || DEFAULT_DEPTH_TEXELS));
+  const requested = Math.max(options.exactDepthTexels ? 1 : 16, Math.floor(options.depthTexels || DEFAULT_DEPTH_TEXELS));
+  const width = Math.min(requested, MAX_DEPTH_TEXELS);
+  if (width < requested) {
+    console.warn(`Baselode drillholes: colour depth resolution reduced from ${requested} to ${width} texels per hole, the finest the GPU lookup addresses exactly`);
+  }
   const height = Math.max(1, holesMeta.length);
   const palette = Array.isArray(options.palette) && options.palette.length ? options.palette : ASSAY_COLOR_PALETTE_10;
 
@@ -274,13 +315,202 @@ export function buildDrillholeColorLayer(holesMeta, options = {}) {
 }
 
 /**
- * Create the GPU texture for a colour layer's interval data.
+ * Pack a colour layer's interval rows for the GPU. Each hole's row is stored
+ * at the coarsest stride at which it is still exact (the stride divides the
+ * row width and every change of value falls on a multiple of it), so a hole
+ * with one value takes one texel and a hole with no data takes none; rows are laid
+ * end to end in a texture `maxTextureSize` wide at most. A layout entry per
+ * hole (start column, start row, texel count, stride) locates its row; a
+ * hole's texel for normalised depth `md` is the full row's texel
+ * `floor(md * layer.width)` divided by the stride, so the lookup rounds
+ * exactly as the full row's does.
+ *
+ * Values are half floats when every value picks the same ramp texel as at
+ * full precision on a stepped ramp, else 32-bit floats (always for a
+ * continuous ramp, whose filtering shows sub-texel differences).
+ *
+ * Only if the packed rows still exceed `maxTextureSize` rows is the layer
+ * itself downsampled to a coarser depth resolution, which is lossy: the
+ * returned `layer` is then a reduced copy (`downsampledFrom` gives the
+ * original width) and is what every level of detail should draw.
+ *
+ * When the layer fits the GPU as it is (one texture row per hole) and the
+ * packed texture plus its layout would not take fewer bytes, nothing is
+ * packed: the result has `rectangular: true`, `layout: null`, and `data`
+ * is the layer's own buffer, for {@link createRectangularIntervalTextures}.
+ *
  * @param {object} layer - from buildDrillholeColorLayer
- * @returns {THREE.DataTexture|null}
+ * @param {object} [opts]
+ * @param {number} [opts.maxTextureSize=4096] - the GPU's limit
+ * @param {number} [opts.holeTextureWidth] - width of the per-hole textures
+ *   (default {@link holeTextureWidth} of `maxTextureSize`)
+ * @param {function(number): object} [opts.rebuild] - builds the layer again
+ *   at a given depth resolution (buildDrillholeColorLayer with that
+ *   `depthTexels`), so a downsample paints the intervals exactly as at that
+ *   resolution; without it the layer's own texels are reduced (each reduced
+ *   texel takes the first texel with data that it spans)
+ * @returns {{layer: object, data: Float32Array|Uint16Array, width: number,
+ *   height: number, halfFloat: boolean, layout: Float32Array,
+ *   layoutWidth: number, layoutHeight: number, texels: Uint32Array,
+ *   lossy: boolean, rectangular: boolean}|null}
  */
-export function createIntervalTexture(layer) {
+export function packIntervalLayer(layer, opts = {}) {
   if (!layer?.intervalData) return null;
-  const tex = new THREE.DataTexture(layer.intervalData, layer.width, layer.height, THREE.RedFormat, THREE.FloatType);
+  const maxSize = Math.max(1, Math.floor(opts.maxTextureSize || PACKED_TEXTURE_WIDTH));
+  let source = layer;
+  let { texels, total } = exactRowTexels(source);
+  let size = packedTextureSize(total, maxSize);
+  for (let width = layer.width; size.height > maxSize && width > 1;) {
+    // Each coarser resolution comes from the original intervals (or the
+    // original layer), so the rounding of repeated halvings does not compound.
+    width = Math.ceil(width / 2);
+    const rebuilt = opts.rebuild ? opts.rebuild(width) : null;
+    source = rebuilt?.intervalData && rebuilt.width === width && rebuilt.height === layer.height
+      ? { ...rebuilt, downsampledFrom: layer.width }
+      : downsampleColorLayer(layer, width, layer.width);
+    ({ texels, total } = exactRowTexels(source));
+    size = packedTextureSize(total, maxSize);
+  }
+  // The narrowest width that still needs only this many rows: no more
+  // padding than one partial row.
+  if (size.height <= maxSize) size = { width: Math.max(1, Math.ceil(total / size.height)), height: size.height };
+
+  const full = source.width;
+  const holes = source.height;
+  const rows = source.intervalData;
+  const layoutSize = packedTextureSize(holes, opts.holeTextureWidth || holeTextureWidth(maxSize));
+  const layoutBytes = layoutSize.width * layoutSize.height * 16; // RGBA float
+  // The rows as they are: one 32-bit float texture row per hole.
+  const fitsAsRows = source === layer && full <= maxSize && holes <= maxSize;
+  const rowsBytes = full * holes * 4;
+  const rectangular = () => ({
+    layer, data: rows, width: full, height: holes, halfFloat: false,
+    layout: null, layoutWidth: 0, layoutHeight: 0,
+    texels: new Uint32Array(holes).fill(full), lossy: false, rectangular: true,
+  });
+  // Not smaller even at the cheapest storage this layer could get (32-bit
+  // floats for a continuous ramp, else half floats): keep the rows as they
+  // are, without building the packing first.
+  const leastBytesPerTexel = source.rampContinuous ? 4 : 2;
+  if (fitsAsRows && size.width * size.height * leastBytesPerTexel + layoutBytes >= rowsBytes) return rectangular();
+
+  // Every row at full width with no padding: the packed texels are the
+  // layer's own buffer in order, so share it rather than copy it.
+  const sameAsSource = rows instanceof Float32Array && total === full * holes && size.width * size.height === total;
+  let data = sameAsSource ? rows : new Float32Array(size.width * size.height);
+  const layout = new Float32Array(layoutSize.width * layoutSize.height * 4);
+  let offset = 0;
+  for (let h = 0; h < holes; h += 1) {
+    const count = texels[h];
+    layout[h * 4] = offset % size.width;
+    layout[h * 4 + 1] = Math.floor(offset / size.width);
+    layout[h * 4 + 2] = count;
+    if (count === 0) continue;
+    layout[h * 4 + 3] = full / count;
+    if (!sameAsSource) {
+      const base = h * full;
+      const stride = full / count;
+      for (let i = 0; i < count; i += 1) data[offset + i] = rows[base + i * stride];
+    }
+    offset += count;
+  }
+  const half = source.rampContinuous ? null : toHalfFloatIfExact(data, offset);
+  const halfFloat = half !== null;
+  if (halfFloat) data = half;
+  if (fitsAsRows && data.byteLength + layoutBytes >= rowsBytes) return rectangular();
+  return {
+    layer: source, data, width: size.width, height: size.height, halfFloat,
+    layout, layoutWidth: layoutSize.width, layoutHeight: layoutSize.height,
+    texels, lossy: source !== layer, rectangular: false,
+  };
+}
+
+// Texels each hole needs at its coarsest exact stride: the greatest common
+// divisor of the row width and every position where the value changes, so
+// full / stride is a whole count and every change falls on a texel edge. A
+// row of one value takes one texel; a row with no data takes none.
+function exactRowTexels(layer) {
+  const full = layer.width;
+  const holes = layer.height;
+  const rows = layer.intervalData;
+  const texels = new Uint32Array(holes);
+  let total = 0;
+  for (let h = 0; h < holes; h += 1) {
+    const base = h * full;
+    let stride = full;
+    for (let x = 1; x < full && stride > 1; x += 1) {
+      if (rows[base + x] !== rows[base + x - 1]) stride = greatestCommonDivisor(stride, x);
+    }
+    if (stride === full && rows[base] < 0) continue; // no data anywhere: no texels
+    texels[h] = full / stride;
+    total += texels[h];
+  }
+  return { texels, total };
+}
+
+function greatestCommonDivisor(a, b) {
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+
+// A copy of the layer at a coarser depth resolution. Texel x spans source
+// texels floor(x * width / newWidth) up to ceil((x + 1) * width / newWidth),
+// integer indices, and takes the first of them that has data (no data only
+// if none has), so - as when an interval is painted at the coarser width,
+// covering every texel it touches - no interval disappears.
+function downsampleColorLayer(layer, newWidth, originalWidth) {
+  const full = layer.width;
+  const holes = layer.height;
+  const rows = layer.intervalData;
+  const data = new Float32Array(newWidth * holes);
+  for (let h = 0; h < holes; h += 1) {
+    const base = h * full;
+    for (let x = 0; x < newWidth; x += 1) {
+      const start = Math.floor((x * full) / newWidth);
+      const end = Math.min(full, Math.ceil(((x + 1) * full) / newWidth));
+      let value = rows[base + start];
+      for (let i = start + 1; value < 0 && i < end; i += 1) value = rows[base + i];
+      data[h * newWidth + x] = value;
+    }
+  }
+  return { ...layer, width: newWidth, intervalData: data, downsampledFrom: originalWidth };
+}
+
+/**
+ * GPU textures for packed interval rows (see {@link packIntervalLayer}).
+ * @param {object} packed - from packIntervalLayer
+ * @returns {{intervals: THREE.DataTexture, layout: THREE.DataTexture}|null}
+ */
+export function createIntervalTextures(packed) {
+  if (!packed) return null;
+  const intervals = nearestDataTexture(new THREE.DataTexture(
+    packed.data, packed.width, packed.height, THREE.RedFormat,
+    packed.halfFloat ? THREE.HalfFloatType : THREE.FloatType,
+  ));
+  const layout = nearestDataTexture(new THREE.DataTexture(
+    packed.layout, packed.layoutWidth, packed.layoutHeight, THREE.RGBAFormat, THREE.FloatType,
+  ));
+  return { intervals, layout };
+}
+
+/**
+ * The layer's interval rows as one texture row per hole (the original,
+ * unpacked layout), for renderers without high-precision fragment floats,
+ * which cannot address packed texels exactly.
+ * @param {object} layer - from buildDrillholeColorLayer
+ * @returns {{intervals: THREE.DataTexture, layout: null}|null}
+ */
+export function createRectangularIntervalTextures(layer) {
+  if (!layer?.intervalData) return null;
+  return {
+    intervals: nearestDataTexture(new THREE.DataTexture(
+      layer.intervalData, layer.width, layer.height, THREE.RedFormat, THREE.FloatType,
+    )),
+    layout: null,
+  };
+}
+
+function nearestDataTexture(tex) {
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
   tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -289,6 +519,33 @@ export function createIntervalTexture(layer) {
   tex.flipY = false;
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * The first `count` values as half floats, or null as soon as one would
+ * change colour: on a stepped ramp a value must keep its ramp texel (and
+ * sign) after the round trip. (A continuous ramp is linearly filtered, so
+ * any change of value can change its colour: callers keep 32-bit floats.)
+ */
+function toHalfFloatIfExact(values, count) {
+  const { toHalfFloat, fromHalfFloat } = THREE.DataUtils;
+  const rampTexel = (t) => Math.min(RAMP_WIDTH - 1, Math.max(0, Math.floor(t * RAMP_WIDTH)));
+  const half = new Uint16Array(values.length);
+  let previous = NaN;
+  let previousHalf = 0;
+  for (let i = 0; i < count; i += 1) {
+    const v = values[i];
+    if (v !== previous) { // runs of one value convert once
+      const h = toHalfFloat(v);
+      const back = fromHalfFloat(h);
+      if ((v < 0) !== (back < 0)) return null;
+      if (v >= 0 && rampTexel(v) !== rampTexel(back)) return null;
+      previous = v;
+      previousHalf = h;
+    }
+    half[i] = previousHalf;
+  }
+  return half;
 }
 
 /**
@@ -316,11 +573,13 @@ export function createRampTexture(layer) {
  * @param {object} [opts]
  * @param {Set<string>|null} [opts.visibleIds] - null means everything visible
  * @param {Map<string,string>|object|null} [opts.baseColors] - optional explicit hex per hole id
+ * @param {number} [opts.width] - texture width, from {@link holeTextureWidth}
  * @returns {Float32Array}
  */
 export function buildHoleTextureData(holesMeta, opts = {}) {
-  const count = Math.max(1, holesMeta.length);
-  const data = new Float32Array(count * 4);
+  // Hole i is texel i of a packed texture (see holeTextureWidth).
+  const { width, height } = packedTextureSize(holesMeta.length, opts.width || PACKED_TEXTURE_WIDTH);
+  const data = new Float32Array(width * height * 4);
   const visible = opts.visibleIds instanceof Set ? opts.visibleIds : null;
   holesMeta.forEach((hole, i) => {
     const custom = opts.baseColors instanceof Map ? opts.baseColors.get(hole.id) : opts.baseColors?.[hole.id];
@@ -334,20 +593,14 @@ export function buildHoleTextureData(holesMeta, opts = {}) {
 }
 
 /**
- * Create the per-hole GPU texture.
+ * Create the per-hole GPU texture: hole i at texel (i % width, i / width).
  * @param {Float32Array} data - from buildHoleTextureData
  * @param {number} count - hole count
+ * @param {number} [textureWidth] - the width buildHoleTextureData used
  */
-export function createHoleTexture(data, count) {
-  const tex = new THREE.DataTexture(data, Math.max(1, count), 1, THREE.RGBAFormat, THREE.FloatType);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.generateMipmaps = false;
-  tex.flipY = false;
-  tex.needsUpdate = true;
-  return tex;
+export function createHoleTexture(data, count, textureWidth = PACKED_TEXTURE_WIDTH) {
+  const { width, height } = packedTextureSize(count, textureWidth);
+  return nearestDataTexture(new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType));
 }
 
 /**
