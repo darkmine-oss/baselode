@@ -156,6 +156,20 @@ describe('File-based assay parsers', () => {
     expect(await parseAssayHoleIds(CSV)).toEqual(['DH1', 'DH2', 'DH3']);
   });
 
+  it('classifies CSV text with the non-value fields current when asked', async () => {
+    const { ASSAY_NON_VALUE_FIELDS } = await import('../src/data/assayFieldSets.js');
+    const text = 'hole_id,from,to,lab_id\nDH1,0,1,L1\n';
+    const before = parseAssayHoleIdsWithAssays(text);
+    ASSAY_NON_VALUE_FIELDS.add('lab_id');
+    try {
+      const after = parseAssayHoleIdsWithAssays(text);
+      expect(await before).toEqual([{ holeId: 'DH1' }]);
+      expect(await after).toEqual([]);
+    } finally {
+      ASSAY_NON_VALUE_FIELDS.delete('lab_id');
+    }
+  });
+
   it('rebuilds the assay hole IDs when the non-value fields change', async () => {
     const { ASSAY_NON_VALUE_FIELDS } = await import('../src/data/assayFieldSets.js');
     const file = new File(['hole_id,from,to,lab_id,au\nDH1,0,1,L1,\nDH2,0,1,L2,0.5\n'], 'lab.csv');

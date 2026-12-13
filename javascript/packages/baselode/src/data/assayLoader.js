@@ -205,6 +205,11 @@ const PAPA_ASSAY_OPTIONS = {
 // Hole IDs "with assays" depend on which fields count as non-values; that
 // set is exported and can change, so cached metadata records the policy it
 // was built with.
+/** A copy of `value` that does not share storage with the string it came from. */
+function detachedString(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
 function nonValuePolicyKey(fields = ASSAY_NON_VALUE_FIELDS) {
   return [...fields].sort().join('\u0000');
 }
@@ -261,6 +266,12 @@ class AssayFileScanner {
   }
 
   _enqueue(holeId, list = null) {
+    if (!this.cacheable) {
+      // One-off sources cannot share a pass: read now, under the current
+      // non-value fields.
+      const batch = { wanted: new Set(holeId === null ? [] : [holeId]), lists: new Set(holeId === null ? [list] : []) };
+      return this._scan(batch);
+    }
     let batch = this.next;
     if (!batch) {
       batch = { wanted: new Set(), lists: new Set() };
@@ -311,9 +322,21 @@ class AssayFileScanner {
         complete: () => {
           let metadata = cached;
           if (needMetadata) {
+            // Kept IDs get their own storage: parsed strings can be slices
+            // of whole CSV chunks, which caching them would keep alive.
+            const own = this.cacheable ? new Map() : null;
+            const detach = (id) => {
+              if (!own) return id;
+              let copy = own.get(id);
+              if (copy === undefined) {
+                copy = detachedString(id);
+                own.set(id, copy);
+              }
+              return copy;
+            };
             metadata = {
-              holeIds: collectIds ? Array.from(holeIds) : null,
-              holeIdsWithAssays: collectWithAssays ? Array.from(withAssays.keys()) : null,
+              holeIds: collectIds ? Array.from(holeIds, detach) : null,
+              holeIdsWithAssays: collectWithAssays ? Array.from(withAssays.keys(), detach) : null,
               policy,
             };
             // Only complete metadata of a remembered source is kept.
