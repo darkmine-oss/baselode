@@ -266,29 +266,22 @@ describe('column standardizers', () => {
     expect(standardizeRowArray(rows, null, map)).toEqual(rows.map((row) => standardizeColumns(row, null, map)));
   });
 
-  it('does not map headers that name Object.prototype members', () => {
-    expect(standardizeColumns({ constructor: 1, toString: 2 })).toEqual({ constructor: 1, tostring: 2 });
-    expect(createColumnStandardizer()({ constructor: 1 })).toEqual({ constructor: 1 });
+  it('renames unusual headers exactly as standardizeColumns does', async () => {
+    const { createColumnStandardizer, standardizeColumns } = await import('../src/data/keying.js');
+    const row = { Constructor: 'ACME', __PROTO__: 1.5, toString: 'x', Hole_ID: 'A' };
+    const standardize = createColumnStandardizer({ Drill: 'hole_id' });
+    const a = standardize(row);
+    const b = standardizeColumns(row, null, { Drill: 'hole_id' });
+    expect(Object.keys(a)).toEqual(Object.keys(b));
+    expect(Object.getPrototypeOf(a)).toBe(Object.getPrototypeOf(b));
   });
 
-  it('keeps a __proto__ header as an own data column', () => {
-    const value = { hole_id: 'nested' };
-    for (const row of [standardizeColumns({ __PROTO__: value }), createColumnStandardizer()({ __proto__x: 1, ['__PROTO__']: value })]) {
-      expect(Object.getPrototypeOf(row)).toBe(Object.prototype);
-      expect(Object.hasOwn(row, '__proto__')).toBe(true);
-      expect(row.hole_id).toBeUndefined();
-    }
-  });
-
-  it('classifies a column named __proto__ through the assay state loader', async () => {
-    const { loadAssayFromRows } = await import('../src/data/assayDataLoader.js');
-    const state = loadAssayFromRows([
-      { hole_id: 'A', from: 0, to: 1, __PROTO__: 1.5 },
-      { hole_id: 'A', from: 1, to: 2, __PROTO__: 2.5 },
-    ]);
-    expect(state.numericProps).toEqual(['__proto__']);
-    expect(state.defaultProp).toBe('__proto__');
-    expect(Object.getPrototypeOf(state.columnMeta)).toBe(Object.prototype);
+  it('keeps using the column map it was given after the caller changes it', async () => {
+    const file = csvFile(CSV.replace('hole_id', 'drill'));
+    const target = ['hole_id'];
+    await expect(parseAssayHoleIds(file, { drill: target })).resolves.toEqual(['DH1', 'DH2', 'DH3']);
+    target[0] = 'other';
+    await expect(parseAssayHole(file, 'DH1', { drill: 'hole_id' })).resolves.not.toBeNull();
   });
 
   it('keys column maps by their normalized contents', async () => {

@@ -4,7 +4,7 @@
  */
 import Papa from 'papaparse';
 import { ASSAY_NON_VALUE_FIELDS } from './assayFieldSets.js';
-import { columnMapKey, createColumnStandardizer } from './keying.js';
+import { columnMapKey, createColumnStandardizer, snapshotColumnMap } from './keying.js';
 import { withDataErrorContext } from './dataErrorUtils.js';
 import { HOLE_ID, FROM, TO, PROJECT_ID } from './datamodel.js';
 
@@ -211,13 +211,14 @@ function detachedString(value) {
 }
 
 function nonValuePolicyKey(fields = ASSAY_NON_VALUE_FIELDS) {
-  return [...fields].sort().join('\u0000');
+  return JSON.stringify([...fields].sort());
 }
 
 class AssayFileScanner {
   constructor(file, sourceColumnMap, cacheable) {
     this.file = file;
-    this.sourceColumnMap = sourceColumnMap ? { ...sourceColumnMap } : null;
+    // Normalized once: the cache key and every pass use the same mappings.
+    this.sourceColumnMap = snapshotColumnMap(sourceColumnMap);
     // Whether this scanner is remembered for its source, so metadata
     // collected in a pass can serve later requests.
     this.cacheable = cacheable;

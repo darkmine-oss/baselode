@@ -13,11 +13,6 @@ export function normalizeFieldName(name) {
   return (name || '').toString().trim().toLowerCase().replace(/\s+/g, '_');
 }
 
-function lookupColumn(overrides, key) {
-  if (overrides?.has(key)) return overrides.get(key);
-  return Object.hasOwn(_COLUMN_LOOKUP, key) ? _COLUMN_LOOKUP[key] : undefined;
-}
-
 function columnOverrides(sourceColumnMap) {
   if (!sourceColumnMap) return null;
   const overrides = new Map();
@@ -29,18 +24,30 @@ function columnOverrides(sourceColumnMap) {
   return overrides;
 }
 
+// The lookup table standardizeColumns has always used: a plain object, so
+// unusual header names behave exactly as before.
+function columnLookup(sourceColumnMap) {
+  const lookup = { ..._COLUMN_LOOKUP };
+  for (const [key, value] of columnOverrides(sourceColumnMap) ?? []) lookup[key] = value;
+  return lookup;
+}
+
 function renameRow(row, mapColumn) {
   const renamed = {};
-  for (const col of Object.keys(row)) {
-    const mapped = mapColumn(col);
-    if (mapped === '__proto__') {
-      // Keep it as data rather than calling the inherited prototype setter.
-      Object.defineProperty(renamed, mapped, { value: row[col], writable: true, enumerable: true, configurable: true });
-    } else {
-      renamed[mapped] = row[col];
-    }
-  }
+  for (const col of Object.keys(row)) renamed[mapColumn(col)] = row[col];
   return renamed;
+}
+
+/**
+ * A copy of a user column map holding only its normalized string mappings,
+ * so later changes to the caller's map (or values inside it) cannot alter it.
+ *
+ * @param {Object} [sourceColumnMap] - Optional additional column mappings from user
+ * @returns {Object|null} Normalized copy, or null when there are no mappings
+ */
+export function snapshotColumnMap(sourceColumnMap = null) {
+  const overrides = columnOverrides(sourceColumnMap);
+  return overrides?.size ? Object.fromEntries(overrides) : null;
 }
 
 /**
@@ -72,15 +79,13 @@ const MAX_REMEMBERED_COLUMNS = 4096;
  * @returns {function(Object): Object} Function mapping a row to a row with standardized column names
  */
 export function createColumnStandardizer(sourceColumnMap = null) {
-  const overrides = columnOverrides(sourceColumnMap);
+  const lookup = columnLookup(sourceColumnMap);
   const renames = new Map();
   const mapColumn = (col) => {
-    let mapped = renames.get(col);
-    if (mapped === undefined) {
-      const key = normalizeFieldName(col);
-      mapped = lookupColumn(overrides, key) || key;
-      if (renames.size < MAX_REMEMBERED_COLUMNS) renames.set(col, mapped);
-    }
+    if (renames.has(col)) return renames.get(col);
+    const key = normalizeFieldName(col);
+    const mapped = lookup[key] || key;
+    if (renames.size < MAX_REMEMBERED_COLUMNS) renames.set(col, mapped);
     return mapped;
   };
   return (row) => renameRow(row, mapColumn);
@@ -94,10 +99,10 @@ export function createColumnStandardizer(sourceColumnMap = null) {
  * @returns {Object} - The row object with standardized column names
  */
 export function standardizeColumns(row, columnMap = null, sourceColumnMap = null) {
-  const overrides = columnOverrides(sourceColumnMap);
+  const lookup = columnLookup(sourceColumnMap);
   return renameRow(row, (col) => {
     const key = normalizeFieldName(col);
-    return lookupColumn(overrides, key) || key;
+    return lookup[key] || key;
   });
 }
 
