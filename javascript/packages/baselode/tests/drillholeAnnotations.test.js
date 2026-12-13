@@ -26,16 +26,20 @@ function drawnTextures(group) {
 }
 
 describe('hole labels', () => {
-  let canvases;
+  // One 2D context for every canvas: sceneSprites keeps its measuring
+  // context between tests, so the counters live here and reset per test.
+  let canvases; // labels drawn
+  let measured; // label widths measured
+  const context = {
+    font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textBaseline: '',
+    measureText: (text) => { measured += 1; return { width: String(text).length * 6 }; },
+    scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {},
+    closePath() {}, fill() {}, stroke() {},
+    fillText() { canvases += 1; },
+  };
   beforeEach(() => {
     canvases = 0;
-    const context = {
-      font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textBaseline: '',
-      measureText: (text) => ({ width: String(text).length * 6 }),
-      scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {},
-      closePath() {}, fill() {}, stroke() {},
-      fillText() { canvases += 1; }, // one label drawn
-    };
+    measured = 0;
     vi.stubGlobal('document', {
       createElement: () => ({ width: 0, height: 0, getContext: () => context }),
     });
@@ -168,6 +172,44 @@ describe('hole labels', () => {
       expect(shown.filter((s) => !frustum.intersectsSprite(s)).map((s) => s.userData.holeId)).toEqual([]);
     }
     expect(shownTotal).toBeGreaterThan(0);
+  });
+
+  it('never measures labels that have faded out', () => {
+    // 2000 labels beside the view, all beyond fadeEnd.
+    const holes = Array.from({ length: 2000 }, (_, i) => ({ id: `F${i}`, index: i, collar: new THREE.Vector3(5000 + i, 0, 0) }));
+    const group = buildHoleLabels(holes, [], { lift: 0 });
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e6);
+    camera.position.set(0, -10, 0);
+    camera.lookAt(0, 0, 0);
+    updateLabelSprites(group, camera, 800, { fadeStart: 100, fadeEnd: 200 });
+    expect(measured).toBe(0);
+    // Without fading the same labels are measured (they are beside the view).
+    updateLabelSprites(group, camera, 800);
+    expect(measured).toBeGreaterThan(0);
+  });
+
+  it('keeps the nearest label at the fade boundary', () => {
+    const holes = [
+      { id: 'near', index: 0, collar: new THREE.Vector3(0, 0, -1) },
+      { id: 'far', index: 1, collar: new THREE.Vector3(0, 0, -3172) },
+    ];
+    const group = buildHoleLabels(holes, [], { lift: 0 });
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 1e6);
+    updateLabelSprites(group, camera, 800, { fadeStart: 1800, fadeEnd: 3200, maxLabels: 1 });
+    expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['near']);
+  });
+
+  it('sizes labels on screen with the camera zoom', () => {
+    // Perspective zoom 2 doubles an 18 px label to 36 px: an anchor just
+    // above the top edge still shows its lower half.
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e6);
+    camera.zoom = 2;
+    camera.updateProjectionMatrix();
+    camera.position.set(0, 0, 100);
+    const halfView = 100 * Math.tan(THREE.MathUtils.degToRad(20)) / 2;
+    const group = buildHoleLabels([{ id: 'top', index: 0, collar: new THREE.Vector3(0, halfView * 1.03, 0) }], [], { lift: 0 });
+    updateLabelSprites(group, camera, 800);
+    expect(group.children[0].visible).toBe(true);
   });
 
   it('shows labels nearer than the cutoff before labels tied at it', () => {

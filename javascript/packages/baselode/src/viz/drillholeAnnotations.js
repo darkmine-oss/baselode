@@ -228,10 +228,6 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     .multiply(labelGroup.matrixWorld);
   const m = toClip.elements;
-  const halfHeight = px / Math.max(viewportHeight, 1); // in normalised device units
-  const viewAspect = camera.isOrthographicCamera
-    ? Math.abs((camera.right - camera.left) / (camera.top - camera.bottom)) || 1
-    : camera.aspect || 1;
   const labelStyle = labelGroup.userData.labelStyle || {};
   const aspectOf = (sprite) => {
     if (sprite.userData.aspect === undefined) {
@@ -246,6 +242,10 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
   );
   const pixelScale = spriteScaleForPixels(camera, viewportHeight, px);
+  // A label's half size on screen in normalised device units: a screen-sized
+  // sprite's scale times the projection's (zoomed) x and y factors.
+  const halfHeight = 0.5 * pixelScale * Math.abs(camera.projectionMatrix.elements[5]);
+  const halfWidthPerAspect = 0.5 * pixelScale * Math.abs(camera.projectionMatrix.elements[0]);
   const groupScale = labelGroup.matrixWorld.getMaxScaleOnAxis();
   const world = new THREE.Vector3();
   const sphereMeets = (radius) => frustum.planes.every((plane) => plane.distanceToPoint(world) >= -radius);
@@ -267,7 +267,7 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const n = sprites.length;
   let scratch = labelGroup.userData.labelScratch;
   if (!scratch || scratch.distance.length < n) {
-    scratch = { distance: new Float64Array(n), opacity: new Float32Array(n) };
+    scratch = { distance: new Float64Array(n), opacity: new Float64Array(n) };
     labelGroup.userData.labelScratch = scratch;
   }
   const { distance, opacity } = scratch;
@@ -279,17 +279,18 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     const x = (m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12]) / w;
     const y = (m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]) / w;
     const z = (m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]) / w;
+    const faded = !fades ? 1 : d <= fadeStart ? 1 : d >= fadeEnd ? 0 : 1 - (d - fadeStart) / (fadeEnd - fadeStart);
     // In view: part of the label's box is on screen (an anchor off screen
     // needs its measured text width), the renderer would draw it, and no
-    // section cuts its anchor away.
+    // section cuts its anchor away. Faded-out labels are never measured.
     const sprite = sprites[i];
-    let inView = w > 0 && z >= -1 && z <= 1 && Math.abs(y) <= 1 + halfHeight;
-    if (inView && Math.abs(x) > 1) inView = Math.abs(x) <= 1 + (halfHeight * aspectOf(sprite)) / viewAspect;
+    let inView = faded > 0.02 && w > 0 && z >= -1 && z <= 1 && Math.abs(y) <= 1 + halfHeight;
+    if (inView && Math.abs(x) > 1) inView = Math.abs(x) <= 1 + halfWidthPerAspect * aspectOf(sprite);
     if (inView) {
       world.copy(p).applyMatrix4(labelGroup.matrixWorld);
       inView = drawnByRenderer(sprite) && !clippedAway();
     }
-    const o = !inView ? 0 : !fades ? 1 : d <= fadeStart ? 1 : d >= fadeEnd ? 0 : 1 - (d - fadeStart) / (fadeEnd - fadeStart);
+    const o = inView ? faded : 0;
     distance[i] = d;
     opacity[i] = o;
     if (o > 0.02) candidates += 1;
