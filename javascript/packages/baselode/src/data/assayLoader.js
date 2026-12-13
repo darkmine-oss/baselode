@@ -4,7 +4,7 @@
  */
 import Papa from 'papaparse';
 import { ASSAY_NON_VALUE_FIELDS } from './assayFieldSets.js';
-import { createColumnStandardizer } from './keying.js';
+import { columnMapKey, createColumnStandardizer } from './keying.js';
 import { withDataErrorContext } from './dataErrorUtils.js';
 import { HOLE_ID, FROM, TO, PROJECT_ID } from './datamodel.js';
 
@@ -198,12 +198,14 @@ const PAPA_ASSAY_OPTIONS = {
  *   Requests made while a parse is running share the next one.
  * - The hole ID lists, which are small, are kept after the first parse, so
  *   later metadata requests do not read the file.
+ * A scanner reads with a snapshot of the column map it was created for, so
+ * later changes to the caller's object do not mix mappings.
  * @private
  */
 class AssayFileScanner {
   constructor(file, sourceColumnMap) {
     this.file = file;
-    this.sourceColumnMap = sourceColumnMap;
+    this.sourceColumnMap = sourceColumnMap ? { ...sourceColumnMap } : null;
     this.metadata = null;
     this.next = null;
     this.running = Promise.resolve();
@@ -215,9 +217,21 @@ class AssayFileScanner {
     return this._enqueue(null).then((result) => result.metadata);
   }
 
-  /** @returns {Promise<Array<Object>|undefined>} Intervals of the hole, in file order */
+  /**
+   * @returns {Promise<Array<Object>|undefined>} Intervals of the hole, in file
+   * order. Each caller gets its own copy of parsed values, as when every
+   * request read the file itself (dynamic typing can produce Date objects).
+   */
   readHoleIntervals(holeId) {
-    return this._enqueue(holeId).then((result) => result.intervalsByHole.get(holeId));
+    return this._enqueue(holeId).then((result) => {
+      const intervals = result.intervalsByHole.get(holeId);
+      if (!intervals || !result.handedOut) return intervals;
+      if (!result.handedOut.has(holeId)) {
+        result.handedOut.add(holeId);
+        return intervals;
+      }
+      return structuredClone(intervals);
+    });
   }
 
   _enqueue(holeId) {
@@ -227,9 +241,14 @@ class AssayFileScanner {
       this.next = batch;
       batch.promise = this.running.then(() => {
         if (this.next === batch) this.next = null;
+        // A metadata request queued behind the pass that produced it.
+        if (!batch.wanted.size && this.metadata) {
+          return { metadata: this.metadata, intervalsByHole: new Map(), handedOut: null };
+        }
         return this._scan(batch.wanted);
       });
-      this.running = batch.promise.catch(() => {});
+      // Sequence passes without keeping the last one's intervals alive.
+      this.running = batch.promise.then(() => {}, () => {});
     }
     if (holeId !== null) batch.wanted.add(holeId);
     return batch.promise;
@@ -259,7 +278,7 @@ class AssayFileScanner {
               holeIdsWithAssays: Array.from(withAssays.keys()),
             };
           }
-          resolve({ metadata: this.metadata, intervalsByHole });
+          resolve({ metadata: this.metadata, intervalsByHole, handedOut: new Set() });
         },
         error: reject,
       });
@@ -268,6 +287,9 @@ class AssayFileScanner {
 }
 
 const scannersBySource = new WeakMap();
+// Distinct column maps remembered per file; the least recently used is
+// dropped beyond this.
+const MAX_COLUMN_MAPS_PER_FILE = 8;
 
 function assayFileScanner(file, sourceColumnMap) {
   // Only objects (File, Blob) can be remembered; other inputs Papa accepts
@@ -280,11 +302,19 @@ function assayFileScanner(file, sourceColumnMap) {
     byColumnMap = new Map();
     scannersBySource.set(file, byColumnMap);
   }
-  let scanner = byColumnMap.get(sourceColumnMap);
-  if (!scanner) {
+  // Keyed by the mappings' contents, so equal maps share passes and a
+  // changed map gets its own.
+  const key = columnMapKey(sourceColumnMap);
+  let scanner = byColumnMap.get(key);
+  if (scanner) {
+    byColumnMap.delete(key);
+  } else {
     scanner = new AssayFileScanner(file, sourceColumnMap);
-    byColumnMap.set(sourceColumnMap, scanner);
+    if (byColumnMap.size >= MAX_COLUMN_MAPS_PER_FILE) {
+      byColumnMap.delete(byColumnMap.keys().next().value);
+    }
   }
+  byColumnMap.set(key, scanner);
   return scanner;
 }
 

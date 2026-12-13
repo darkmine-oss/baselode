@@ -32,9 +32,29 @@ function columnOverrides(sourceColumnMap) {
 function renameRow(row, mapColumn) {
   const renamed = {};
   for (const col of Object.keys(row)) {
-    renamed[mapColumn(col)] = row[col];
+    const mapped = mapColumn(col);
+    if (mapped === '__proto__') {
+      // Keep it as data rather than calling the inherited prototype setter.
+      Object.defineProperty(renamed, mapped, { value: row[col], writable: true, enumerable: true, configurable: true });
+    } else {
+      renamed[mapped] = row[col];
+    }
   }
   return renamed;
+}
+
+/**
+ * A stable key for the effective contents of a user column map: maps with
+ * the same normalized mappings get the same key, and null or empty maps get
+ * ''.
+ *
+ * @param {Object} [sourceColumnMap] - Optional additional column mappings from user
+ * @returns {string} Key describing the mappings
+ */
+export function columnMapKey(sourceColumnMap = null) {
+  const overrides = columnOverrides(sourceColumnMap);
+  if (!overrides?.size) return '';
+  return JSON.stringify([...overrides.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 // Bound on remembered header renames, so a standardizer fed rows with

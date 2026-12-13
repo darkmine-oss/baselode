@@ -8,6 +8,7 @@ import {
   parseAssayHole,
   parseAssayHoleFromRows,
   parseAssayHoleIds,
+  parseAssayHoleIdsFromRows,
   parseAssayHoleIdsWithAssays,
   parseAssayHoleIdsWithAssaysFromRows,
   parseAssaysCSV,
@@ -100,6 +101,48 @@ describe('File-based assay parsers', () => {
     expect(mapped).toEqual(parseAssayHoleFromRows(ROWS, 'DH1', null, map));
   });
 
+  it('shares passes between equal column maps and follows a changed map', async () => {
+    const file = csvFile();
+    const map = { Lith: 'rock' };
+    const [a, b] = await Promise.all([
+      parseAssayHole(file, 'DH1', null, map),
+      parseAssayHole(file, 'DH1', null, { lith: 'Rock' }),
+    ]);
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    expect(a).toEqual(b);
+
+    map.Lith = 'unit';
+    const [ids, hole] = await Promise.all([parseAssayHoleIds(file, map), parseAssayHole(file, 'DH1', null, map)]);
+    expect(parseSpy).toHaveBeenCalledTimes(2);
+    expect(ids).toEqual(['DH1', 'DH2', 'DH3']);
+    expect(hole.points[0].unit).toBe('BIF');
+
+    const renamedId = { 'Hole ID': 'other', Lith: 'hole_id' };
+    expect(await parseAssayHoleIds(file, renamedId)).toEqual(parseAssayHoleIdsFromRows(ROWS, renamedId));
+    expect(await parseAssayHoleIds(file, renamedId)).toContain('BIF');
+  });
+
+  it('does not read the file again for a metadata request queued behind its pass', async () => {
+    const file = csvFile();
+    const hole = parseAssayHole(file, 'DH1');
+    await Promise.resolve();
+    await Promise.resolve();
+    const ids = parseAssayHoleIds(file);
+    await expect(ids).resolves.toEqual(['DH1', 'DH2', 'DH3']);
+    await hole;
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives concurrent requests for one hole independent values', async () => {
+    const file = new File(['hole_id,from,to,sampled\nDH1,0,1,2024-01-02T00:00:00Z\n'], 'dated.csv');
+    const [a, b] = await Promise.all([parseAssayHole(file, 'DH1'), parseAssayHole(file, 'DH1')]);
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    expect(a.points[0].sampled).toBeInstanceOf(Date);
+    expect(a).toEqual(b);
+    a.points[0].sampled.setUTCFullYear(1999);
+    expect(b.points[0].sampled.getUTCFullYear()).toBe(2024);
+  });
+
   it('reports a failed pass with context and reads the file again next time', async () => {
     const file = csvFile();
     parseSpy.mockImplementationOnce((_input, config) => config.error(new Error('read failed')));
@@ -139,5 +182,22 @@ describe('column standardizers', () => {
   it('does not map headers that name Object.prototype members', () => {
     expect(standardizeColumns({ constructor: 1, toString: 2 })).toEqual({ constructor: 1, tostring: 2 });
     expect(createColumnStandardizer()({ constructor: 1 })).toEqual({ constructor: 1 });
+  });
+
+  it('keeps a __proto__ header as an own data column', () => {
+    const value = { hole_id: 'nested' };
+    for (const row of [standardizeColumns({ __PROTO__: value }), createColumnStandardizer()({ __proto__x: 1, ['__PROTO__']: value })]) {
+      expect(Object.getPrototypeOf(row)).toBe(Object.prototype);
+      expect(Object.hasOwn(row, '__proto__')).toBe(true);
+      expect(row.hole_id).toBeUndefined();
+    }
+  });
+
+  it('keys column maps by their normalized contents', async () => {
+    const { columnMapKey } = await import('../src/data/keying.js');
+    expect(columnMapKey(null)).toBe('');
+    expect(columnMapKey({})).toBe('');
+    expect(columnMapKey({ 'Au PPM': 'Gold', Lith: 'rock' })).toBe(columnMapKey({ lith: 'Rock', 'au ppm': 'gold' }));
+    expect(columnMapKey({ Lith: 'rock' })).not.toBe(columnMapKey({ Lith: 'unit' }));
   });
 });
