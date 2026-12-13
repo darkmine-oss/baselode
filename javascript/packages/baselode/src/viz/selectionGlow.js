@@ -74,6 +74,8 @@ export function initSelectionGlow(sceneCtx) {
       const outputPass = new OutputPass();
       composer.addPass(outputPass);
       sceneCtx._outputPass = outputPass;
+      // A selection drawn before the pass arrived lacks its colour conversion.
+      sceneCtx.requestRender?.();
     })
     .catch(() => { /* older three: composer output stays untransformed */ });
 }

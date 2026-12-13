@@ -55,7 +55,11 @@ export class SectionHelper {
   setPosition(position) {
     if (!Number.isFinite(position)) return this;
     this.position = position;
-    if (this.plane) this.plane.constant = -position;
+    if (this.plane) {
+      this.plane.constant = -position;
+      // Moving the plane can clip geometry without a visible camera change.
+      requestRender(this.ctx);
+    }
     this._setSectionViewPosition();
     return this;
   }

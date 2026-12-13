@@ -383,6 +383,10 @@ class Baselode3DScene {
     const viewportHeight = this.container?.clientHeight || 1;
     _updateDrillholeFrame(this, { dt: delta, viewportHeight });
     this._updateAnchorsFrame(delta, viewportHeight, tweening, now);
+    // Consume the invalidation before drawing, so a requestRender() raised
+    // while drawing (for example from an onAfterRender callback) gets the
+    // next frame.
+    this._needsRender = false;
     this.renderer.clear();
     const useComposer = this._composer && this._outlinePass && this._outlinePass.selectedObjects?.length > 0;
     if (useComposer) {
@@ -392,7 +396,6 @@ class Baselode3DScene {
     }
     if (this.gizmo) this.gizmo.render();
 
-    this._needsRender = false;
     this._lastRenderMs = now;
     this._renderCount += 1;
     this._recordRenderedCamera();
@@ -402,6 +405,10 @@ class Baselode3DScene {
   /** @private */
   _shouldRender(now, tweening) {
     if (!this.renderer || !this.scene || !this.camera) return false;
+    // A hidden (zero-sized) viewport shows nothing; a pending invalidation
+    // waits for resize().
+    const canvas = this.renderer.domElement;
+    if (canvas && (canvas.width === 0 || canvas.height === 0)) return false;
     if (this.options.renderMode === 'continuous') return true;
     if (this._needsRender || tweening || this._cameraChangedSinceRender()) return true;
     if (this.drillholeLayer?.crossfade || this.gizmo?.animating || this._pivotAnimating(now, tweening)) return true;
@@ -415,15 +422,25 @@ class Baselode3DScene {
     if (camera !== this._renderedCamera) return true;
     const s = this._renderedCameraState;
     const { position: p, quaternion: q } = camera;
-    const tol = CAMERA_POSITION_VIEW_FRACTION * this._viewHeightUnits();
+    const tol = this._cameraPositionTolerance();
     if (Math.abs(s[0] - p.x) > tol || Math.abs(s[1] - p.y) > tol || Math.abs(s[2] - p.z) > tol) return true;
     if (Math.abs(s[3] - q.x) > CAMERA_ROTATION_ATOL || Math.abs(s[4] - q.y) > CAMERA_ROTATION_ATOL
       || Math.abs(s[5] - q.z) > CAMERA_ROTATION_ATOL || Math.abs(s[6] - q.w) > CAMERA_ROTATION_ATOL) return true;
     const m = camera.projectionMatrix.elements;
     for (let i = 0; i < 16; i += 1) {
-      if (s[7 + i] !== m[i]) return true;
+      // NaN (from a zero-sized viewport's aspect) is unchanged, not moved.
+      if (s[7 + i] !== m[i] && !(Number.isNaN(s[7 + i]) && Number.isNaN(m[i]))) return true;
     }
     return false;
+  }
+
+  /** @private */
+  _cameraPositionTolerance() {
+    // Walk mode moves the camera only on input, without OrbitControls' noise,
+    // and the orbit target says nothing about how near the geometry is, so
+    // any movement is drawn.
+    if (this.controlMode === 'fly') return 0;
+    return CAMERA_POSITION_VIEW_FRACTION * this._viewHeightUnits();
   }
 
   /** World units spanned by the viewport height at the orbit target. @private */
@@ -975,6 +992,11 @@ class Baselode3DScene {
     // The viewport gizmo highlights faces on hover inside its own element,
     // and clicks can change the selection glow.
     this._listen(this.container, 'pointermove', (e) => { if (e.target !== canvas) this.requestRender(); });
+    // Leaving the gizmo for the canvas clears its hover highlight without a
+    // 'change' event.
+    this._listen(this.container, 'pointerout', (e) => { if (e.target !== canvas) this.requestRender(); });
+    // A restored WebGL context starts blank.
+    this._listen(canvas, 'webglcontextrestored', () => this.requestRender());
     this._listen(canvas, 'click', () => this.requestRender());
     // Right-click is the rotate button; keep the browser menu out of the way.
     this._listen(canvas, 'contextmenu', (e) => e.preventDefault());

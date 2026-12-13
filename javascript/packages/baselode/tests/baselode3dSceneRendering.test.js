@@ -126,6 +126,54 @@ describe('Baselode3DScene on-demand rendering', () => {
   });
 });
 
+describe('Baselode3DScene on-demand rendering edge cases', () => {
+  it('keeps a render request raised while drawing for the next frame', () => {
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    let requests = 2;
+    scene.renderer.render.mockImplementation(() => {
+      if (requests > 0) { requests -= 1; scene.requestRender(); }
+    });
+    for (let t = 0; t < 160; t += 16) scene._tick(t, 0.016);
+    expect(drawCount(scene)).toBe(3);
+  });
+
+  it('does not draw into a hidden viewport, and draws once it is shown', () => {
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    scene.renderer.domElement = { width: 0, height: 0 };
+    scene.camera.aspect = 0 / 0;
+    scene.camera.updateProjectionMatrix();
+    for (let t = 0; t < 160; t += 16) expect(scene._tick(t, 0.016)).toBe(false);
+    scene.renderer.domElement = { width: 300, height: 200 };
+    expect(scene._tick(160, 0.016)).toBe(true);
+    // A NaN projection that stays NaN is not a camera change.
+    expect(scene._tick(176, 0.016)).toBe(false);
+  });
+
+  it('draws any camera movement in walk mode', () => {
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    scene.controls = { target: new THREE.Vector3(10_000, 0, 0), update: () => false };
+    scene.controlMode = 'fly';
+    scene._tick(0, 0.016);
+    scene.camera.position.x += 1e-4;
+    expect(scene._tick(16, 0.016)).toBe(true);
+    scene.controlMode = 'orbit';
+    scene.camera.position.x += 1e-4;
+    expect(scene._tick(32, 0.016)).toBe(false);
+  });
+
+  it('draws when a section plane moves', async () => {
+    const { SectionHelper } = await import('../src/viz/sectionSliceHelpers.js');
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    const helper = new SectionHelper(scene);
+    helper.plane = new THREE.Plane(new THREE.Vector3(1, 0, 0), -1);
+    helper._setSectionViewPosition = () => {};
+    scene._tick(0, 0.016);
+    helper.setPosition(1.01);
+    expect(helper.plane.constant).toBe(-1.01);
+    expect(scene._tick(16, 0.016)).toBe(true);
+  });
+});
+
 describe('HUD state comparison', () => {
   it('treats snapshots with equal values as equal', () => {
     const a = { azimuthDeg: 12, bounds: { minX: 0, maxX: 1 }, footprint: [{ x: 1, y: 2 }, null] };
@@ -134,5 +182,13 @@ describe('HUD state comparison', () => {
     expect(hudStateEqual(a, { ...a, footprint: [{ x: 1, y: 3 }, null] })).toBe(false);
     expect(hudStateEqual(null, a)).toBe(false);
     expect(hudStateEqual({ v: Number.NaN }, { v: Number.NaN })).toBe(true);
+  });
+
+  it('ignores floating-point noise in camera values but not visible changes', () => {
+    const a = { camera: { x: 412_345.6, y: 7_012_345.6, z: 0.3 }, azimuthDeg: 45 };
+    const noisy = { camera: { x: 412_345.6 + 6e-11, y: 7_012_345.6 - 1e-9, z: 0.3 + 1e-14 }, azimuthDeg: 45 + 1e-13 };
+    expect(hudStateEqual(a, noisy)).toBe(true);
+    expect(hudStateEqual(a, { ...a, camera: { ...a.camera, x: 412_345.65 } })).toBe(false);
+    expect(hudStateEqual(a, { ...a, camera: { ...a.camera, z: 0.30001 } })).toBe(false);
   });
 });

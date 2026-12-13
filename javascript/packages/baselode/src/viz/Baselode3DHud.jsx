@@ -26,12 +26,21 @@ function fmtCoord(v) {
   return v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
+// Numbers closer than this (relative, with a floor of 1) are the same for the
+// HUD: OrbitControls re-derives the camera pose every frame with
+// floating-point noise, and the HUD shows coordinates to 0.1.
+const HUD_NUMBER_RTOL = 1e-9;
+
 /**
  * Structural equality for HUD snapshots (plain objects, arrays and
- * primitives), so an unchanged view does not re-render the HUD.
+ * primitives), so an unchanged view does not re-render the HUD. Numbers that
+ * differ only by floating-point noise are equal.
  */
 export function hudStateEqual(a, b) {
   if (Object.is(a, b)) return true;
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Math.abs(a - b) <= HUD_NUMBER_RTOL * Math.max(1, Math.abs(a), Math.abs(b));
+  }
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   const keys = Object.keys(a);
