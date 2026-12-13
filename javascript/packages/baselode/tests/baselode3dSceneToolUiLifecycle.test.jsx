@@ -154,6 +154,15 @@ describe('Baselode3DSceneToolUI scene lifecycle', () => {
     expect(scene.calls).toEqual([]);
   });
 
+  it('stops a running fit when fitting is turned off', async () => {
+    const drillholes = { holes };
+    const renderer = await render({ drillholes, camera: { fitToBounds: true } });
+    const [scene] = instances;
+    scene.calls.length = 0;
+    await update(renderer, { drillholes, camera: { fitToBounds: false } });
+    expect(names(scene)).toEqual(['stopCameraAnimation']);
+  });
+
   it('treats camera values with reordered keys as equal', async () => {
     const drillholes = { holes };
     const renderer = await render({ drillholes, camera: { fitToBounds: true, focusPadding: 1.5 } });
@@ -225,13 +234,34 @@ describe('Baselode3DScene.dispose', async () => {
     expect(scene._cameraTween).toBe(null);
   });
 
-  it('resets the view to the starting pose', () => {
+  it('resets the view to the starting pose and projection, and syncs walk mode', () => {
     const scene = new RealScene({ gizmo: false, environment: false, pivotIndicator: false, keyboard: false });
     scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
     scene.camera.up.set(0, 0, 1);
     scene.camera.position.set(1000, 0, 5);
+    scene.setProjection = vi.fn(function setProjection() {
+      scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+      return true;
+    });
+    scene.flyControls = { enabled: true, syncFromCamera: vi.fn() };
+    scene.camera = new THREE.OrthographicCamera(-500, 500, 500, -500, 0.1, 1e5);
     scene.resetView();
+    expect(scene.setProjection).toHaveBeenCalledWith('perspective');
+    expect(scene.camera.isPerspectiveCamera).toBe(true);
     expect(scene.camera.position.toArray()).toEqual([50, 50, 50]);
+    expect(scene.flyControls.syncFromCamera).toHaveBeenCalled();
+  });
+
+  it('re-enables orbit input when the background replaces the gizmo', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.scene = new THREE.Scene();
+    scene._createGizmo = vi.fn();
+    scene.controls = { enabled: false }; // disabled by a gizmo turn in progress
+    scene.controlMode = 'orbit';
+    scene.isDarkBackground = false;
+    scene.setBackground('black');
+    expect(scene._createGizmo).toHaveBeenCalled();
+    expect(scene.controls.enabled).toBe(true);
   });
 
   it('releases the WebGL context once, however often it is called', () => {

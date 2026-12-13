@@ -821,13 +821,23 @@ class Baselode3DScene {
     if (this.anchors) this.anchors.gridInfo = null;
   }
 
-  /** Put the camera back where init() starts it, looking at the origin. */
+  /**
+   * Put the camera back where init() starts it: perspective projection,
+   * looking at the origin. Walk mode stays on, facing the new direction.
+   */
   resetView() {
     if (!this.camera) return;
     cancelCameraTween(this);
+    if (this.camera.isOrthographicCamera) this.setProjection('perspective');
     this.camera.position.set(...DEFAULT_CAMERA_POSITION);
     this.controls?.target.set(0, 0, 0);
     this.camera.lookAt(0, 0, 0);
+    if (this.flyControls?.enabled) this.flyControls.syncFromCamera?.();
+  }
+
+  /** Stop a camera animation in progress (such as a fit), where it is. */
+  stopCameraAnimation() {
+    cancelCameraTween(this);
   }
 
   focusOnLastBounds(padding = 1.2, opts = {}) { focusOnLastBounds(this, padding, { animate: true, ...opts }); }
@@ -902,7 +912,12 @@ class Baselode3DScene {
     _setDrillholeGhostColor(this, c);
     if (this.scene.fog) this.scene.fog.color.copy(c);
     if (wasDark !== this.isDarkBackground) {
-      if (this.options.gizmo) this._createGizmo();
+      if (this.options.gizmo) {
+        this._createGizmo();
+        // A gizmo replaced mid-turn never re-enables the orbit controls it
+        // disabled: restore what the control mode wants.
+        if (this.controls) this.controls.enabled = this.controlMode !== 'fly';
+      }
       _rebuildDrillholeAnnotations(this);
       this._rebuildAnchors();
     }

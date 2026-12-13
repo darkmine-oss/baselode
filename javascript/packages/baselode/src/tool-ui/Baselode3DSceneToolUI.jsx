@@ -118,6 +118,9 @@ export function Baselode3DSceneToolUI({
         scene.resetView();
       } else if (view?.fitToBounds !== false) {
         scene.focusOnLastBounds(view?.focusPadding || 1.2);
+      } else {
+        // Fitting turned off: a fit still animating stops where it is.
+        scene.stopCameraAnimation();
       }
     }));
   }, [scene, cameraKey, drillholes, stripLogs, structuralDiscs, blocks, report]);
