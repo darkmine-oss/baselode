@@ -46,8 +46,10 @@ function useHudState(scene, hz = 10) {
     let last = 0;
     // Compared here rather than in a setState updater, so an unchanged
     // snapshot queues no React update at all.
-    let lastState = null;
-    let lastHover = null;
+    // Unset until the first poll, so a new scene's first values always land.
+    const unset = {};
+    let lastState = unset;
+    let lastHover = unset;
     const interval = 1000 / hz;
     const tick = (t) => {
       frame = requestAnimationFrame(tick);

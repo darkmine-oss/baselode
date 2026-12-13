@@ -137,6 +137,7 @@ function PolygonBlocks() {
       const edgeLines = mesh.children[0];
       if (edgeLines) edgeLines.visible = mesh.userData.id === selectedBlock?.id;
     });
+    sceneRef.current?.requestRender?.();
   }, [selectedBlock]);
 
   useEffect(() => {

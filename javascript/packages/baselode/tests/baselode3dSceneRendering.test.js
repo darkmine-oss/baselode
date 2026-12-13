@@ -258,6 +258,53 @@ describe('Baselode3DScene with OrbitControls', () => {
   });
 });
 
+describe('Baselode3DScene with OrbitControls (programmatic and orthographic)', () => {
+  it('finishes a small programmatic pan from a settled view', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -0.5, 0.01), new THREE.Vector3(0, 0, 0));
+    scene.container = { clientHeight: 800 };
+    scene.controls.domElement = { clientHeight: 800 }; // pan() reads its height
+    for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
+    expect(scene._controlsAwake).toBe(false);
+    const start = scene.controls.target.clone();
+    scene.pan(14, 0);
+    for (let t = 500; t < 3_000; t += 16) scene._tick(t, 0.016);
+    const panned = scene.controls.target.distanceTo(start);
+    // OrbitControls pans by distance-to-target-scaled units; the full pan
+    // is (14 / 800) of the view height at the target.
+    const full = (2 * 0.5 * Math.tan((28 * Math.PI) / 360) * 14) / 800;
+    expect(panned).toBeGreaterThan(full * 0.95);
+    expect(scene._controlsAwake).toBe(false);
+  });
+
+  it('sleeps on a settled orthographic view at high zoom', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(412_345, 7_012_345 - 1, 5_000), new THREE.Vector3(412_345, 7_012_345, 0));
+    const ortho = new THREE.OrthographicCamera(-500, 500, 500, -500, 0.1, 1e6);
+    ortho.up.set(0, 0, 1);
+    ortho.position.copy(scene.camera.position);
+    ortho.zoom = 500;
+    ortho.updateProjectionMatrix();
+    scene.camera = ortho;
+    scene.controls.object = ortho;
+    scene.container = { clientHeight: 1000 };
+    scene._controlsAwake = true;
+    for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
+    const draws = drawCount(scene);
+    for (let t = 500; t < 5_000; t += 16) scene._tick(t, 0.016);
+    expect(drawCount(scene)).toBe(draws);
+  });
+
+  it('draws a camera changed while drawing on the next frame', () => {
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    let moveOnce = true;
+    scene.renderer.render = vi.fn(() => {
+      if (moveOnce) { moveOnce = false; scene.camera.position.x += 1; }
+    });
+    expect(scene._tick(0, 0.016)).toBe(true);
+    expect(scene._tick(16, 0.016)).toBe(true);
+    expect(scene._tick(32, 0.016)).toBe(false);
+  });
+});
+
 describe('HUD state comparison', () => {
   it('treats snapshots with equal values as equal', () => {
     const a = { azimuthDeg: 12, bounds: { minX: 0, maxX: 1 }, footprint: [{ x: 1, y: 2 }, null] };

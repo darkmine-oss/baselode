@@ -220,6 +220,9 @@ export function pan(state, dx = 0, dy = 0) {
   if (typeof state.controls.pan === 'function') {
     state.controls.pan(dx, dy);
     state.controls.update();
+    // Finish the damped pan even when the first step is below the
+    // controls' own change threshold.
+    state._controlsAwake = true;
   }
 }
 
@@ -236,6 +239,7 @@ export function dolly(state, scale = 1.1) {
     state.controls.dollyIn(1 / scale);
   }
   state.controls.update();
+  state._controlsAwake = true;
 }
 
 /**

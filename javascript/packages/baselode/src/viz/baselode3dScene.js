@@ -391,6 +391,9 @@ class Baselode3DScene {
     // while drawing (for example from an onAfterRender callback) gets the
     // next frame.
     this._needsRender = false;
+    // Recorded before drawing: a camera changed by a render callback is then
+    // drawn on the next frame.
+    this._recordRenderedCamera();
     this.renderer.clear();
     const useComposer = this._composer && this._outlinePass && this._outlinePass.selectedObjects?.length > 0;
     if (useComposer) {
@@ -402,7 +405,6 @@ class Baselode3DScene {
 
     this._lastRenderMs = now;
     this._renderCount += 1;
-    this._recordRenderedCamera();
     return true;
   }
 
@@ -437,11 +439,20 @@ class Baselode3DScene {
     if (!(pixel > 0)) return 0;
     const p = camera.position;
     const q = camera.quaternion;
-    const positionStep = Math.hypot(p.x - pose[0], p.y - pose[1], p.z - pose[2]);
     const targetStep = Math.hypot(target.x - pose[7], target.y - pose[8], target.z - pose[9]);
-    const dot = Math.min(1, Math.abs(q.x * pose[3] + q.y * pose[4] + q.z * pose[5] + q.w * pose[6]));
-    const turnStep = 2 * Math.acos(dot) * p.distanceTo(target);
-    return Math.max(positionStep, targetStep, turnStep) / pixel;
+    // An orthographic image does not move with the camera's standoff.
+    const positionStep = camera.isOrthographicCamera
+      ? 0
+      : Math.hypot(p.x - pose[0], p.y - pose[1], p.z - pose[2]);
+    // Turn angle from the (sign-independent) quaternion difference, which
+    // stays accurate for tiny angles; a turn moves the view by about
+    // angle x viewport height pixels.
+    const d = Math.min(
+      Math.hypot(q.x - pose[3], q.y - pose[4], q.z - pose[5], q.w - pose[6]),
+      Math.hypot(q.x + pose[3], q.y + pose[4], q.z + pose[5], q.w + pose[6]),
+    );
+    const turnPixels = 2 * d * height;
+    return Math.max(Math.max(positionStep, targetStep) / pixel, turnPixels);
   }
 
   /** @private */
