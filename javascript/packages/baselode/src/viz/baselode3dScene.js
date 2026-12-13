@@ -202,6 +202,7 @@ class Baselode3DScene {
     // Camera position (3), quaternion (4), projection matrix (16) and orbit
     // target (3) at the last drawn frame.
     this._renderedCameraState = new Float64Array(26);
+    this._layerBox = new THREE.Box3();
   }
 
   /**
@@ -424,8 +425,10 @@ class Baselode3DScene {
     const { position: p, quaternion: q } = camera;
     const tol = this._cameraPositionTolerance();
     if (Math.abs(s[0] - p.x) > tol || Math.abs(s[1] - p.y) > tol || Math.abs(s[2] - p.z) > tol) return true;
-    if (Math.abs(s[3] - q.x) > CAMERA_ROTATION_ATOL || Math.abs(s[4] - q.y) > CAMERA_ROTATION_ATOL
-      || Math.abs(s[5] - q.z) > CAMERA_ROTATION_ATOL || Math.abs(s[6] - q.w) > CAMERA_ROTATION_ATOL) return true;
+    // Walk mode has no damping noise: any rotation is drawn.
+    const rtol = this.controlMode === 'fly' ? 0 : CAMERA_ROTATION_ATOL;
+    if (Math.abs(s[3] - q.x) > rtol || Math.abs(s[4] - q.y) > rtol
+      || Math.abs(s[5] - q.z) > rtol || Math.abs(s[6] - q.w) > rtol) return true;
     const m = camera.projectionMatrix.elements;
     for (let i = 0; i < 16; i += 1) {
       // NaN (from a zero-sized viewport's aspect) is unchanged, not moved.
@@ -455,14 +458,17 @@ class Baselode3DScene {
     // mistaken for sub-pixel.
     const target = this.controls?.target;
     let distance = target ? camera.position.distanceTo(target) : 1;
+    const p = camera.position;
     const b = this.lastBounds;
     if (b) {
-      const p = camera.position;
-      const dx = Math.max(b.minX - p.x, 0, p.x - b.maxX);
-      const dy = Math.max(b.minY - p.y, 0, p.y - b.maxY);
-      const dz = Math.max(b.minZ - p.z, 0, p.z - b.maxZ);
-      const toBounds = Math.hypot(dx, dy, dz);
-      if (Number.isFinite(toBounds)) distance = Math.min(distance, toBounds);
+      distance = Math.min(distance, distanceToBox(p, b.minX, b.maxX, b.minY, b.maxY, b.minZ, b.maxZ));
+    }
+    // Terrain and raster overlays are not in lastBounds.
+    for (const layer of [this.terrain, ...(this.rasterOverlays?.values() ?? [])]) {
+      const box = layerWorldBox(layer?.mesh, this._layerBox);
+      if (box) {
+        distance = Math.min(distance, distanceToBox(p, box.min.x, box.max.x, box.min.y, box.max.y, box.min.z, box.max.z));
+      }
     }
     distance = Math.max(distance, camera.near || 1e-6);
     return 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov || 28) / 2);
@@ -1017,11 +1023,14 @@ class Baselode3DScene {
     this._listen(this.container, 'pointerenter', () => { this._pointerInside = true; });
     this._listen(this.container, 'pointerleave', () => { this._pointerInside = false; this.requestRender(); });
     // The viewport gizmo highlights faces on hover inside its own element,
-    // and clicks can change the selection glow.
-    this._listen(this.container, 'pointermove', (e) => { if (e.target !== canvas) this.requestRender(); });
-    // Leaving the gizmo for the canvas clears its hover highlight without a
-    // 'change' event.
-    this._listen(this.container, 'pointerout', (e) => { if (e.target !== canvas) this.requestRender(); });
+    // and leaving it for the canvas clears the highlight without a 'change'
+    // event. Pointer movement over other UI does not redraw.
+    const onGizmoPointer = (e) => {
+      const gizmoEl = this.gizmo?.domElement || this.gizmo?._domElement;
+      if (gizmoEl?.contains?.(e.target)) this.requestRender();
+    };
+    this._listen(this.container, 'pointermove', onGizmoPointer);
+    this._listen(this.container, 'pointerout', onGizmoPointer);
     // A restored WebGL context starts blank.
     this._listen(canvas, 'webglcontextrestored', () => this.requestRender());
     this._listen(canvas, 'click', () => this.requestRender());
@@ -1200,6 +1209,23 @@ function pinGizmoToZUp(gizmo) {
 
 function _getDrillholeSelected(scene) {
   return _getSelectedDrillhole(scene);
+}
+
+function distanceToBox(p, minX, maxX, minY, maxY, minZ, maxZ) {
+  const d = Math.hypot(
+    Math.max(minX - p.x, 0, p.x - maxX),
+    Math.max(minY - p.y, 0, p.y - maxY),
+    Math.max(minZ - p.z, 0, p.z - maxZ),
+  );
+  return Number.isFinite(d) ? d : Infinity;
+}
+
+/** World-space bounding box of a visible layer mesh, or null. */
+function layerWorldBox(mesh, out) {
+  if (!mesh?.visible || !mesh.geometry) return null;
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+  if (!mesh.geometry.boundingBox) return null;
+  return out.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
 }
 
 function nowMs() {

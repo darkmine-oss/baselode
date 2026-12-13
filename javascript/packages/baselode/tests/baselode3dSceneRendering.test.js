@@ -183,6 +183,29 @@ describe('Baselode3DScene on-demand rendering edge cases', () => {
     expect(scene._tick(32, 0.016)).toBe(true);
   });
 
+  it('counts terrain and raster overlays as foreground geometry', () => {
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    scene.camera.position.set(0, 0, 0);
+    scene.camera.lookAt(0, 1000, 0);
+    scene.controls = { target: new THREE.Vector3(0, 1000, 0), update: () => false };
+    scene._tick(0, 0.016);
+    scene.camera.position.x += 0.002;
+    expect(scene._tick(16, 0.016)).toBe(false);
+    const raster = new THREE.Mesh(new THREE.PlaneGeometry(10, 10));
+    raster.position.set(0, 1, 0);
+    raster.updateMatrixWorld();
+    scene.rasterOverlays.set('r', { id: 'r', mesh: raster });
+    expect(scene._tick(32, 0.016)).toBe(true);
+  });
+
+  it('draws any rotation in walk mode', () => {
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    scene.controlMode = 'fly';
+    scene._tick(0, 0.016);
+    scene.camera.rotateX(1e-6);
+    expect(scene._tick(16, 0.016)).toBe(true);
+  });
+
   it('draws when a section plane moves', async () => {
     const { SectionHelper } = await import('../src/viz/sectionSliceHelpers.js');
     const scene = makeScene({ idleRenderIntervalMs: 0 });
@@ -218,5 +241,7 @@ describe('HUD state comparison', () => {
     const a = { target: { x: 0, y: 7_012_345.049, z: 0 } };
     const b = { target: { x: 0, y: 7_012_345.053, z: 0 } };
     expect(hudStateEqual(a, b)).toBe(false);
+    // Matches the readout's locale rounding, not binary rounding.
+    expect(hudStateEqual({ y: 7_012_345.349 }, { y: 7_012_345.35 })).toBe(false);
   });
 });

@@ -28,11 +28,9 @@ function fmtCoord(v) {
 
 // Numbers closer than this (relative, with a floor of 1) are the same for the
 // HUD: OrbitControls re-derives the camera pose every frame with
-// floating-point noise. They must also agree at the HUD's display precision
-// (coordinates to 0.1), so a tiny move across a rounding boundary still
-// updates the readout.
+// floating-point noise. They must also format the same as the readout
+// (fmtCoord), so a tiny move across a rounding boundary still updates it.
 const HUD_NUMBER_RTOL = 1e-9;
-const HUD_DISPLAY_STEP = 0.1;
 
 /**
  * Structural equality for HUD snapshots (plain objects, arrays and
@@ -43,7 +41,7 @@ export function hudStateEqual(a, b) {
   if (Object.is(a, b)) return true;
   if (typeof a === 'number' && typeof b === 'number') {
     return Math.abs(a - b) <= HUD_NUMBER_RTOL * Math.max(1, Math.abs(a), Math.abs(b))
-      && Math.round(a / HUD_DISPLAY_STEP) === Math.round(b / HUD_DISPLAY_STEP);
+      && fmtCoord(a) === fmtCoord(b);
   }
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
