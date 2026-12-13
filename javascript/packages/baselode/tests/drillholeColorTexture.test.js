@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { buildDrillholeTubeGeometry } from '../src/viz/drillholeTubeGeometry.js';
 import {
@@ -359,6 +359,21 @@ describe('packIntervalLayer', () => {
     const kept = packIntervalLayer(nearlyFull, { maxTextureSize: 16384 });
     expect(kept.rectangular).toBe(true);
     expect(kept.data).toBe(nearlyFull.intervalData);
+    // A continuous ramp cannot use half floats, so the rows are kept without
+    // first building (and discarding) a packed copy.
+    // Seven full rows of 1024 on a 3000 limit would pack as 2390 x 3, with
+    // padding, so packing would copy the rows.
+    const seven = fullRows(7);
+    const lengths = [];
+    vi.stubGlobal('Float32Array', class extends Float32Array {
+      constructor(...args) { super(...args); lengths.push(this.length); }
+    });
+    try {
+      expect(packIntervalLayer(seven, { maxTextureSize: 3000 }).rectangular).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(lengths.filter((length) => length >= 1000)).toEqual([]);
   });
 
   it('shares the layer buffer when full rows wrap past the GPU row limit', () => {

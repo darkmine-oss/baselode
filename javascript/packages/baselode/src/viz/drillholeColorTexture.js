@@ -368,8 +368,11 @@ export function packIntervalLayer(layer, opts = {}) {
     layout: null, layoutWidth: 0, layoutHeight: 0,
     texels: new Uint32Array(holes).fill(full), lossy: false, rectangular: true,
   });
-  // Not smaller even as half floats: keep the rows as they are.
-  if (fitsAsRows && size.width * size.height * 2 + layoutBytes >= rowsBytes) return rectangular();
+  // Not smaller even at the cheapest storage this layer could get (32-bit
+  // floats for a continuous ramp, else half floats): keep the rows as they
+  // are, without building the packing first.
+  const leastBytesPerTexel = source.rampContinuous ? 4 : 2;
+  if (fitsAsRows && size.width * size.height * leastBytesPerTexel + layoutBytes >= rowsBytes) return rectangular();
 
   // Every row at full width with no padding: the packed texels are the
   // layer's own buffer in order, so share it rather than copy it.
