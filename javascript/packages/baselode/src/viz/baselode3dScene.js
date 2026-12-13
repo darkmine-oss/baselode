@@ -298,6 +298,11 @@ class Baselode3DScene {
     if (this.options.keyboard && typeof this.controls.listenToKeyEvents === 'function') {
       this.controls.listenToKeyEvents(this.renderer.domElement);
     }
+    // A change listener may move the target while the controls update:
+    // update once more on the next frame so camera and target agree.
+    this.controls.addEventListener('change', () => {
+      if (this._updatingControls) this._controlsDirty = true;
+    });
     this.controls.addEventListener('start', () => {
       cancelCameraTween(this);
       this._interacting = true;
@@ -430,7 +435,12 @@ class Baselode3DScene {
     this._controlsDirty = false;
     if (dirty || this.options.renderMode === 'continuous'
       || controls.autoRotate || controls.enableDamping || poseChanged(pose, this.camera, controls.target)) {
-      controls.update();
+      this._updatingControls = true;
+      try {
+        controls.update();
+      } finally {
+        this._updatingControls = false;
+      }
     }
     writePose(pose, this.camera, controls.target);
   }
@@ -448,7 +458,7 @@ class Baselode3DScene {
       const entry = seen.get(id);
       const map = layer.mesh.material?.map;
       if (!entry || entry.id !== map?.id || entry.version !== map?.version
-        || entry.sourceVersion !== map?.source?.version) return true;
+        || entry.sourceVersion !== map?.source?.version || entry.ready !== imageReady(map)) return true;
     }
     return false;
   }
@@ -460,7 +470,7 @@ class Baselode3DScene {
     for (const [id, layer] of this.rasterOverlays ?? []) {
       const map = layer?.mesh?.material?.map;
       // Ids and versions only, so a removed overlay's texture is not kept.
-      seen.set(id, { id: map?.id, version: map?.version, sourceVersion: map?.source?.version });
+      seen.set(id, { id: map?.id, version: map?.version, sourceVersion: map?.source?.version, ready: imageReady(map) });
     }
   }
 
@@ -1240,6 +1250,15 @@ function _getDrillholeSelected(scene) {
 /** Whether a camera value changed. NaN (from a zero-sized viewport's aspect) is unchanged. */
 function changed(previous, current) {
   return previous !== current && !(Number.isNaN(previous) && Number.isNaN(current));
+}
+
+/**
+ * Whether a texture's image can be uploaded: three.js skips an image
+ * element that is still loading, and uploads it once complete.
+ */
+function imageReady(texture) {
+  const image = texture?.image;
+  return !image || image.complete !== false;
 }
 
 /** Whether the camera pose or orbit target differs from `pose`. */

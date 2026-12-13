@@ -349,6 +349,27 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(scene.controls.getDistance()).toBeCloseTo(10, 9);
   });
 
+  it('re-aims the camera when a change listener moves the target', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
+    // As init() registers it.
+    scene.controls.addEventListener('change', () => {
+      if (scene._updatingControls) scene._controlsDirty = true;
+    });
+    idleDraws(scene, 0, 500);
+    const moveTarget = () => {
+      scene.controls.removeEventListener('change', moveTarget);
+      scene.controls.target.set(5, 0, 0);
+    };
+    scene.controls.addEventListener('change', moveTarget);
+    scene.controls.maxDistance = 25;
+    scene.requestRender();
+    idleDraws(scene, 500, 1_000);
+    const forward = new THREE.Vector3();
+    scene.camera.getWorldDirection(forward);
+    const toTarget = scene.controls.target.clone().sub(scene.camera.position).normalize();
+    expect(forward.dot(toTarget)).toBeGreaterThan(1 - 1e-9);
+  });
+
   it('keeps the camera world matrix at the drawn pose', () => {
     const scene = makeOrbitScene(new THREE.Vector3(0, -1e-3, 5_000), new THREE.Vector3(412_345, 7_012_345, 0));
     idleDraws(scene, 0, 500);
@@ -415,6 +436,18 @@ describe('raster overlay textures', () => {
     scene._tick(0, 0.016);
     original.needsUpdate = true; // the loader updates the original and its shared source
     expect(scene._tick(16, 0.016)).toBe(true);
+  });
+
+  it('draws when an image element finishes loading after its upload was requested', async () => {
+    const { scene, add } = await overlayScene();
+    const image = { complete: false, width: 1, height: 1 };
+    const texture = new THREE.Texture(image);
+    texture.needsUpdate = true;
+    add('r', texture);
+    scene._tick(0, 0.016);
+    expect(scene._tick(16, 0.016)).toBe(false);
+    image.complete = true;
+    expect(scene._tick(32, 0.016)).toBe(true);
   });
 
   it('ignores texture updates of a hidden overlay', async () => {
