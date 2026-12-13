@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { Component as ReactComponent } from 'react';
 import { act, create as createTestRenderer } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -75,5 +76,43 @@ describe('lazily loaded Tool UI contracts', () => {
     expect(renderer.root.findByProps({ 'aria-busy': 'true' }).props.style)
       .toEqual({ minHeight: 320 });
     act(() => renderer.unmount());
+  });
+
+  it('retries a failed chunk import on the next render', async () => {
+    const { lazyToolUi } = await import('../src/tool-ui/lazyToolUi.jsx');
+    function Loaded({ label }) {
+      return <p>{label}</p>;
+    }
+    const load = vi.fn()
+      .mockRejectedValueOnce(new Error('chunk failed'))
+      .mockResolvedValue({ Loaded });
+    const Lazy = lazyToolUi(load, 'Loaded', 100);
+    class Boundary extends ReactComponent {
+      constructor(props) {
+        super(props);
+        this.state = { error: null };
+      }
+
+      static getDerivedStateFromError(error) {
+        return { error };
+      }
+
+      render() {
+        return this.state.error ? <p>failed</p> : this.props.children;
+      }
+    }
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const first = await render(<Boundary><Lazy label="one" /></Boundary>);
+    expect(first.root.findByType('p').children).toEqual(['failed']);
+
+    // A new result mounts a fresh boundary: the import is attempted again.
+    const second = await render(<Boundary><Lazy label="two" /></Boundary>);
+    expect(second.root.findByType(Loaded).props.label).toBe('two');
+    expect(load).toHaveBeenCalledTimes(2);
+
+    // A successful load is reused.
+    await render(<Lazy label="three" />);
+    expect(load).toHaveBeenCalledTimes(2);
+    consoleError.mockRestore();
   });
 });

@@ -12,15 +12,32 @@ import { Suspense, lazy } from 'react';
  * wrapper owns its Suspense boundary, so callers render it like any other
  * component, and reserves the component's height while the chunk loads.
  *
+ * React caches a lazy component's rejected import, so a failed chunk
+ * download is forgotten: the next render (for example after an error
+ * boundary resets for a new tool result) tries the import again. A
+ * successful load is kept.
+ *
  * @param {Function} load - Returns a promise for the component's module
  * @param {string} exportName - Named export holding the component
  * @param {number} defaultHeight - Height reserved when `props.height` is unset
  * @param {number} [minHeight=0] - Smallest height the loaded component takes
  * @returns {Function} React component taking the wrapped component's props
  */
-function lazyToolUi(load, exportName, defaultHeight, minHeight = 0) {
-  const Impl = lazy(() => load().then((module) => ({ default: module[exportName] })));
+export function lazyToolUi(load, exportName, defaultHeight, minHeight = 0) {
+  let Impl = null;
+  function createImpl() {
+    const component = lazy(() => load().then(
+      (module) => ({ default: module[exportName] }),
+      (error) => {
+        if (Impl === component) Impl = null;
+        throw error;
+      },
+    ));
+    return component;
+  }
   function LazyToolUi(props) {
+    if (!Impl) Impl = createImpl();
+    const Loaded = Impl;
     return (
       <Suspense
         fallback={(
@@ -31,7 +48,7 @@ function lazyToolUi(load, exportName, defaultHeight, minHeight = 0) {
           />
         )}
       >
-        <Impl {...props} />
+        <Loaded {...props} />
       </Suspense>
     );
   }

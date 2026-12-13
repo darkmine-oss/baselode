@@ -958,7 +958,7 @@ framework other than assistant-ui.
 
 In that registry the 3D scene and geophysics raster components load on first render, so an app that only renders 2D plot results never downloads three.js. They suspend inside their own `Suspense` boundary and reserve their `height` while loading. Import `Baselode3DSceneToolUI` or `BaselodeGeophysicsRasterToolUI` directly to load them up front.
 
-Import the registry from `baselode/tool-ui/registry` when an app renders results only through it. That entry leaves out the direct component exports, so no bundler or native ES module loader fetches three.js before a 3D result is rendered; `baselode/tool-ui` re-exports `Baselode3DSceneToolUI`, which some bundlers and unbundled loaders fetch eagerly.
+Import the registry from `baselode/tool-ui/registry` when an app renders results only through it. That entry leaves out the direct component exports, so three.js is fetched only when a 3D result is rendered, provided the app keeps dynamic imports as separate chunks: native ES modules, or a bundler with code splitting (Vite and Rollup by default; esbuild with `splitting: true`). A single-file bundle inlines three.js. `baselode/tool-ui` re-exports `Baselode3DSceneToolUI`, which some bundlers and unbundled loaders fetch eagerly.
 
 Numeric tracks accept any of the numeric chart types (including `filled-line`,
 `step-line`, `heat-strip` and the multi-property `two-curve` / `composition`)
