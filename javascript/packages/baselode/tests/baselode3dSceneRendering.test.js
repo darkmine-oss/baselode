@@ -202,9 +202,8 @@ function makeOrbitScene(position, target) {
   scene.controls.target.copy(target);
   scene.controls.enableDamping = true;
   scene.controls.dampingFactor = 0.09;
-  scene.controls.addEventListener('start', () => { scene._interacting = true; scene._controlsAwake = true; });
+  scene.controls.addEventListener('start', () => { scene._interacting = true; });
   scene.controls.addEventListener('end', () => { scene._interacting = false; });
-  scene.controls.addEventListener('change', () => { scene._controlsAwake = true; });
   scene.controls.update();
   return scene;
 }
@@ -233,10 +232,11 @@ describe('Baselode3DScene with OrbitControls', () => {
     let lastDraw = 0;
     for (; t < 5_000; t += 16) if (scene._tick(t, 0.016)) lastDraw = t;
     expect(lastDraw).toBeGreaterThan(0);
-    expect(lastDraw).toBeLessThan(1_000);
-    expect(scene._controlsAwake).toBe(false);
-    // The whole turn is applied: the coast is cut short only by a sub-pixel step.
-    expect(Math.abs(Math.abs(azimuth() - before) - 0.05)).toBeLessThan(1e-4);
+    expect(lastDraw).toBeLessThan(1_500);
+    // The coast stops once invisible: the turn falls short by under half a
+    // pixel (400 px viewport, 28 degree field of view).
+    const halfPixel = (0.5 * (28 * Math.PI) / 180) / 400;
+    expect(Math.abs(Math.abs(azimuth() - before) - 0.05)).toBeLessThan(halfPixel);
   });
 
   it('applies a tiny keyboard pan at high zoom in full', () => {
@@ -248,12 +248,10 @@ describe('Baselode3DScene with OrbitControls', () => {
     for (let t = 16; t < 500; t += 16) scene._tick(t, 0.016);
     const startX = scene.controls.target.x;
     const draws = drawCount(scene);
-    scene._controlsAwake = true; // as the canvas keydown listener does
     scene.controls._panLeft(-4e-6, scene.camera.matrix);
     scene.controls.update();
     for (let t = 500; t < 2_000; t += 16) scene._tick(t, 0.016);
     expect(drawCount(scene)).toBeGreaterThan(draws);
-    expect(scene._controlsAwake).toBe(false);
     expect(scene.controls.target.distanceTo(new THREE.Vector3(startX, target.y, target.z))).toBeGreaterThan(3e-6);
   });
 });
@@ -264,7 +262,6 @@ describe('Baselode3DScene with OrbitControls (programmatic and orthographic)', (
     scene.container = { clientHeight: 800 };
     scene.controls.domElement = { clientHeight: 800 }; // pan() reads its height
     for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
-    expect(scene._controlsAwake).toBe(false);
     const start = scene.controls.target.clone();
     scene.pan(14, 0);
     for (let t = 500; t < 3_000; t += 16) scene._tick(t, 0.016);
@@ -273,10 +270,67 @@ describe('Baselode3DScene with OrbitControls (programmatic and orthographic)', (
     // is (14 / 800) of the view height at the target.
     const full = (2 * 0.5 * Math.tan((28 * Math.PI) / 360) * 14) / 800;
     expect(panned).toBeGreaterThan(full * 0.95);
-    expect(scene._controlsAwake).toBe(false);
   });
 
-  it('sleeps on a settled orthographic view at high zoom', () => {
+  it('applies a small programmatic turn that raises no change event, to within half a pixel', () => {
+    const target = new THREE.Vector3(0, 0, 0);
+    const scene = makeOrbitScene(new THREE.Vector3(0, -10, 0.5), target);
+    for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
+    const azimuth = () => Math.atan2(scene.camera.position.y, scene.camera.position.x);
+    const before = azimuth();
+    scene.controls._rotateLeft(0.0005);
+    for (let t = 500; t < 3_000; t += 16) scene._tick(t, 0.016);
+    const halfPixel = (0.5 * (28 * Math.PI) / 180) / 400;
+    expect(Math.abs(azimuth() - before)).toBeGreaterThan(0.0005 - halfPixel);
+    const draws = drawCount(scene);
+    for (let t = 3_000; t < 6_000; t += 16) scene._tick(t, 0.016);
+    expect(drawCount(scene)).toBe(draws);
+  });
+
+  it('stays idle when OrbitControls round-off cycles at high zoom', () => {
+    const target = new THREE.Vector3(412_345, 7_012_360, 0);
+    const scene = makeOrbitScene(new THREE.Vector3(412_345, 7_012_359.9999, 0), target);
+    scene.container = { clientHeight: 1440 };
+    for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
+    const draws = drawCount(scene);
+    for (let t = 500; t < 30_000; t += 16) scene._tick(t, 0.016);
+    expect(drawCount(scene)).toBe(draws);
+  });
+
+  it('ends an orthographic coast without jumping far geometry', () => {
+    const target = new THREE.Vector3(0, 0, 0);
+    const scene = makeOrbitScene(new THREE.Vector3(0, -1, 100), target);
+    const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1e5);
+    ortho.up.set(0, 0, 1);
+    ortho.position.copy(scene.camera.position);
+    scene.camera = ortho;
+    scene.controls.object = ortho;
+    scene.controls.update();
+    scene.container = { clientHeight: 1000 };
+    // Geometry 1,000 m behind the pivot.
+    const far = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+    far.position.set(0, 0, -1_000);
+    scene.scene.add(far);
+    scene.requestRender();
+    for (let t = 0; t < 200; t += 16) scene._tick(t, 0.016);
+    const project = () => far.position.clone().project(ortho).x * 500;
+    scene.controls.dispatchEvent({ type: 'start' });
+    scene.controls._rotateLeft(0.002);
+    scene.controls.dispatchEvent({ type: 'end' });
+    let previous = project();
+    let previousStep = Infinity;
+    for (let t = 200; t < 8_000; t += 16) {
+      scene._tick(t, 0.016);
+      ortho.updateMatrixWorld();
+      const x = project();
+      const step = Math.abs(x - previous);
+      expect(step).toBeLessThanOrEqual(previousStep + 1e-6);
+      if (step > 0) previousStep = step;
+      previous = x;
+    }
+  });
+
+  it('stays idle on a settled orthographic view at high zoom', () => {
     const scene = makeOrbitScene(new THREE.Vector3(412_345, 7_012_345 - 1, 5_000), new THREE.Vector3(412_345, 7_012_345, 0));
     const ortho = new THREE.OrthographicCamera(-500, 500, 500, -500, 0.1, 1e6);
     ortho.up.set(0, 0, 1);
@@ -286,7 +340,7 @@ describe('Baselode3DScene with OrbitControls (programmatic and orthographic)', (
     scene.camera = ortho;
     scene.controls.object = ortho;
     scene.container = { clientHeight: 1000 };
-    scene._controlsAwake = true;
+    scene.controls.update();
     for (let t = 0; t < 500; t += 16) scene._tick(t, 0.016);
     const draws = drawCount(scene);
     for (let t = 500; t < 5_000; t += 16) scene._tick(t, 0.016);
