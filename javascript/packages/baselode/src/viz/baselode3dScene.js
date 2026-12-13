@@ -104,18 +104,7 @@ const HOVER_THROTTLE_MS = 40;
 const DEFAULT_IDLE_RENDER_INTERVAL_MS = 0;
 // How long the orbit pivot marker stays lit after an interaction ends.
 const PIVOT_LINGER_MS = 450;
-// OrbitControls re-derives the camera pose on every update. A change within
-// this many units of floating-point precision (of the largest coordinate or
-// the orbit distance) is round-off and is undone, so a settled camera keeps
-// its exact pose and never redraws.
-const ORBIT_ROUNDOFF_ULPS = 8;
-// A damped coast ends once its step has decayed to this fraction of the step
-// that started it (about 1.2 s at 60 Hz with the default damping, whatever
-// the speed); the rest of the coast, about 0.1% of the motion, is dropped.
-const ORBIT_COAST_CUTOFF = 1e-3;
-// A step this much larger than the last is new input (key, programmatic or
-// automatic rotation) rather than part of a decaying coast.
-const ORBIT_NEW_INPUT_RATIO = 1.5;
+
 
 /**
  * Baselode 3D Scene Manager
@@ -197,11 +186,8 @@ class Baselode3DScene {
     this._hoverStampMs = 0;
     this._interacting = false;
     this._lastInteractionMs = 0;
+    // Camera pose and orbit target after the last OrbitControls update.
     this._orbitPose = new Float64Array(10);
-    // Relative size of the last OrbitControls step, and of the step that
-    // started the current motion.
-    this._orbitLastStep = 0;
-    this._orbitPeakStep = 0;
     this._pointerInside = false;
     this._pmrem = null;
     this._environment = null;
@@ -277,8 +263,10 @@ class Baselode3DScene {
 
     // Orbit controls
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.09;
+    // No damping: the camera stops when the input does. OrbitControls then
+    // has no pending motion between inputs, so a settled camera is never
+    // updated (see _updateOrbitControls) and never redraws.
+    this.controls.enableDamping = false;
     this.controls.screenSpacePanning = true;
     this.controls.enableZoom = true;
     this.controls.zoomToCursor = true;
@@ -416,65 +404,20 @@ class Baselode3DScene {
   }
 
   /**
-   * Update OrbitControls, undoing round-off and the invisible end of a
-   * damped coast so the camera keeps its exact pose once settled.
+   * Update OrbitControls only when something can have changed: the camera
+   * or target moved since the last update (OrbitControls updates itself on
+   * pointer, wheel and key input), or automatic rotation or damping is on.
+   * A settled camera is left untouched, so OrbitControls' round-off in
+   * re-deriving the pose never moves it.
    * @private
    */
   _updateOrbitControls() {
     const controls = this.controls;
-    const camera = this.camera;
     const pose = this._orbitPose;
-    writePose(pose, camera, controls.target);
-    const zoom = camera.zoom;
-    controls.update();
-    if (camera.zoom !== zoom) return;
-    const step = this._orbitStep(pose);
-    const last = this._orbitLastStep;
-    this._orbitLastStep = step;
-    if (step === 0) {
-      this._restoreOrbitPose(pose);
-      return;
+    if (controls.autoRotate || controls.enableDamping || poseChanged(pose, this.camera, controls.target)) {
+      controls.update();
     }
-    if (this._interacting || step > last * ORBIT_NEW_INPUT_RATIO) this._orbitPeakStep = step;
-    if (this._interacting || step >= this._orbitPeakStep * ORBIT_COAST_CUTOFF) return;
-    this._restoreOrbitPose(pose);
-  }
-
-  /**
-   * Size of the camera's move since `pose`, relative to the orbit distance;
-   * 0 when it is only floating-point round-off.
-   * @private
-   */
-  _orbitStep(pose) {
-    const camera = this.camera;
-    const p = camera.position;
-    const q = camera.quaternion;
-    const t = this.controls.target;
-    const distance = Math.max(p.distanceTo(t), Number.EPSILON);
-    let scale = Math.max(1, distance, Math.abs(p.x), Math.abs(p.y), Math.abs(p.z),
-      Math.abs(t.x), Math.abs(t.y), Math.abs(t.z));
-    for (let i = 0; i < 10; i += 1) if (i < 3 || i > 6) scale = Math.max(scale, Math.abs(pose[i]));
-    const roundoff = ORBIT_ROUNDOFF_ULPS * Number.EPSILON * scale;
-    const targetStep = Math.hypot(t.x - pose[7], t.y - pose[8], t.z - pose[9]);
-    const positionStep = Math.hypot(p.x - pose[0], p.y - pose[1], p.z - pose[2]);
-    // Turn angle from the sign-independent quaternion difference, which
-    // stays accurate for tiny angles; as a distance at the orbit radius.
-    const turnStep = 2 * distance * Math.min(
-      Math.hypot(q.x - pose[3], q.y - pose[4], q.z - pose[5], q.w - pose[6]),
-      Math.hypot(q.x + pose[3], q.y + pose[4], q.z + pose[5], q.w + pose[6]),
-    );
-    const largest = Math.max(targetStep, positionStep, turnStep);
-    return largest <= roundoff ? 0 : largest / distance;
-  }
-
-  /** @private */
-  _restoreOrbitPose(pose) {
-    const camera = this.camera;
-    camera.position.set(pose[0], pose[1], pose[2]);
-    camera.quaternion.set(pose[3], pose[4], pose[5], pose[6]);
-    this.controls.target.set(pose[7], pose[8], pose[9]);
-    // Picking reads the world matrix, which update() moved.
-    camera.updateMatrixWorld();
+    writePose(pose, this.camera, controls.target);
   }
 
   /** @private */
@@ -497,8 +440,8 @@ class Baselode3DScene {
     if (camera !== this._renderedCamera) return true;
     const s = this._renderedCameraState;
     const { position: p, quaternion: q } = camera;
-    // Exact: an invisible OrbitControls step is undone (see
-    // _updateOrbitControls), so any difference is a real move.
+    // Exact: a settled camera is not touched (see _updateOrbitControls), so
+    // any difference is a real move.
     if (changed(s[0], p.x) || changed(s[1], p.y) || changed(s[2], p.z)) return true;
     if (changed(s[3], q.x) || changed(s[4], q.y) || changed(s[5], q.z) || changed(s[6], q.w)) return true;
     const m = camera.projectionMatrix.elements;
@@ -1251,6 +1194,14 @@ function _getDrillholeSelected(scene) {
 /** Whether a camera value changed. NaN (from a zero-sized viewport's aspect) is unchanged. */
 function changed(previous, current) {
   return previous !== current && !(Number.isNaN(previous) && Number.isNaN(current));
+}
+
+/** Whether the camera pose or orbit target differs from `pose`. */
+function poseChanged(pose, camera, target) {
+  const { position: p, quaternion: q } = camera;
+  return pose[0] !== p.x || pose[1] !== p.y || pose[2] !== p.z
+    || pose[3] !== q.x || pose[4] !== q.y || pose[5] !== q.z || pose[6] !== q.w
+    || pose[7] !== target.x || pose[8] !== target.y || pose[9] !== target.z;
 }
 
 /** Camera position, quaternion and orbit target into `out`. */

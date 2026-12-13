@@ -1253,7 +1253,7 @@ scene.dispose();
 
 #### Rendering on demand
 
-The scene draws a frame only when something visible may have changed: the camera moves, an animation runs (camera tween, colour cross-fade, pivot marker fade, gizmo turn), the viewport is resized, or a `Baselode3DScene` method or exported scene-module function such as `setStructuralDiscs(scene, ...)` is called. An untouched scene draws nothing. After an orbit, the camera's damped coast is drawn until its step has decayed to 0.1% of where it started (about 1.2 s at 60 Hz with the default damping), then stops; the remaining 0.1% of the motion is dropped.
+The scene draws a frame only when something visible may have changed: the camera moves, an animation runs (camera tween, colour cross-fade, pivot marker fade, gizmo turn), the viewport is resized, or a `Baselode3DScene` method or exported scene-module function such as `setStructuralDiscs(scene, ...)` is called. An untouched scene draws nothing. Orbit controls have no damping: the camera stops when you let go, and so does drawing. OrbitControls is updated only after the camera or orbit target changes, or while `controls.autoRotate` is on; setting `controls.enableDamping = true` brings the glide back but makes the scene redraw continuously.
 
 Changes made to three.js objects directly, through `scene.scene`, need `scene.requestRender()` to appear. If you cannot call it, set `idleRenderIntervalMs` to redraw periodically.
 
