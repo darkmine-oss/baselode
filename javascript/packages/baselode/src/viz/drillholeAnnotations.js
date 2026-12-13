@@ -262,10 +262,12 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const camPos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
   const world = new THREE.Vector3();
   const sphereMeets = (radius) => frustum.planes.every((plane) => plane.distanceToPoint(world) >= -radius);
-  const drawnByRenderer = (sprite) => {
+  // For a width-to-height ratio (an exact one, or an upper bound to reject
+  // a label before measuring it).
+  const drawnByRenderer = (aspect) => {
     const least = Math.SQRT1_2 * Math.max(pixelScale * groupScale.y, groupScale.z);
     if (sphereMeets(least)) return true;
-    const radius = Math.SQRT1_2 * Math.max(pixelScale * aspectOf(sprite) * groupScale.x, pixelScale * groupScale.y, groupScale.z);
+    const radius = Math.SQRT1_2 * Math.max(pixelScale * aspect * groupScale.x, pixelScale * groupScale.y, groupScale.z);
     return radius > least && sphereMeets(radius);
   };
   // Section and slice planes (world space): three.js discards the
@@ -352,8 +354,10 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     // A label must cover some of the screen, not just touch its edge.
     const sprite = sprites[i];
     const widest = sprite.userData.aspect ?? widestLabelAspect(sprite.userData.labelText, labelStyle);
+    // Labels on camera layers the camera does not render never count.
     let inView = faded > 0.02 && w > 0 && z >= -1 && z <= 1 && Math.abs(y) < 1 + halfHeight
-      && Math.abs(x) < 1 + halfWidthPerAspect * widest;
+      && Math.abs(x) < 1 + halfWidthPerAspect * widest && sprite.layers.test(camera.layers)
+      && drawnByRenderer(widest);
     let crossesPlane = false;
     if (inView && planes.length) {
       const reach = halfWorldDiagonal(w, widest);
@@ -361,7 +365,7 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
       crossesPlane = inView && !surelyKept(reach);
     }
     if (inView && Math.abs(x) >= 1) inView = Math.abs(x) < 1 + halfWidthPerAspect * aspectOf(sprite);
-    if (inView) inView = drawnByRenderer(sprite);
+    if (inView) inView = drawnByRenderer(aspectOf(sprite));
     if (inView && crossesPlane) inView = onScreenPartSurvives(x, y, w, halfWidthPerAspect * aspectOf(sprite));
     const o = inView ? faded : 0;
     distance[i] = d;

@@ -353,6 +353,30 @@ describe('hole labels', () => {
     expect(canvases).toBe(0);
   });
 
+  it('leaves labels on layers the camera does not render out of the limit', () => {
+    const holes = [
+      ...Array.from({ length: 4 }, (_, i) => ({ id: `M${i}`, index: i, collar: new THREE.Vector3(i, 0, 100) })),
+      { id: 'shown', index: 4, collar: new THREE.Vector3(0, 0, 0) },
+    ];
+    const group = buildHoleLabels(holes, [], { lift: 0 });
+    for (const sprite of group.children) if (sprite.userData.holeId !== 'shown') sprite.layers.set(3);
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(0, 0, 500);
+    updateLabelSprites(group, camera, 800, { maxLabels: 4 });
+    expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['shown']);
+    expect(canvases).toBe(1);
+  });
+
+  it('measures no label three.js would cull at its widest', () => {
+    // Just outside a 40 degree view at depth 1000: beyond any short
+    // label's culling sphere.
+    const holes = Array.from({ length: 2000 }, (_, i) => ({ id: `W${i}`, index: i, collar: new THREE.Vector3(370 + (i % 6), 0, -1000) }));
+    const group = buildHoleLabels(holes, [], { lift: 0 });
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e6);
+    updateLabelSprites(group, camera, 800);
+    expect(measured).toBe(0);
+  });
+
   it('clips only labels that may cross a section plane', () => {
     const group = buildHoleLabels(gridHoles(400, 5), [], { lift: 0 });
     const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);
