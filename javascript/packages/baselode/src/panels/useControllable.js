@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * Whether merging `patch` into `current` with object spread would change it:
@@ -73,15 +73,22 @@ export function useControllable({ value, onChange, defaultValue } = {}) {
     );
   }
 
+  // The latest committed controlled value: a setter captured from an older
+  // render must not skip a patch just because it matches that older value.
+  const committedValueRef = useRef(value);
+  useLayoutEffect(() => {
+    committedValueRef.current = value;
+  });
+
   const setState = useCallback((patchOrFn) => {
     if (isControlled) {
       const current = value;
       const patch = typeof patchOrFn === 'function' ? patchOrFn(current) : patchOrFn;
-      // Patches returning null / undefined, or changing nothing, are a
-      // no-op (the current state stays). Same shape as React's `setState`
-      // returning early when the next value is the same reference, and it
-      // keeps the panel from re-plotting on an unchanged state.
-      if (!patchChanges(current, patch)) return;
+      // Patches returning null / undefined are a no-op (the current state
+      // stays), as are patches that change nothing in the current value,
+      // which keeps the panel from re-plotting on an unchanged state.
+      if (patch == null) return;
+      if (current === committedValueRef.current && !patchChanges(current, patch)) return;
       onChange({ ...current, ...patch });
       return;
     }

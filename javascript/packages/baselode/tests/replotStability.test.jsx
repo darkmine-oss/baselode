@@ -66,12 +66,16 @@ describe('strip-log Tool UI redraws', () => {
   });
 
   it('redraws to the controlled range after the parent rejects a zoom', async () => {
+    const ui = () => <BaselodeStripLogToolUI hole={hole} tracks={tracks} depthRange={[1, 5]} onDepthRangeChange={() => {}} />;
     const renderer = await mount({ depthRange: [1, 5], onDepthRangeChange: () => {} });
-    const calls = Plotly.react.mock.calls.length;
-    await act(async () => {
-      renderer.update(<BaselodeStripLogToolUI hole={hole} tracks={tracks} depthRange={[1, 5]} onDepthRangeChange={() => {}} />);
-    });
-    expect(Plotly.react.mock.calls.length).toBeGreaterThan(calls);
+    const [target] = Plotly.react.mock.calls[0];
+    // The user zooms: Plotly changes its own axis, then reports it.
+    target.layout.yaxis = { ...target.layout.yaxis, range: [4, 2] };
+    const relayout = target.on.mock.calls.filter(([name]) => name === 'plotly_relayout').at(-1)[1];
+    await act(async () => { relayout({ 'yaxis.range[0]': 4, 'yaxis.range[1]': 2 }); });
+    // The parent keeps its range.
+    await act(async () => { renderer.update(ui()); });
+    expect(target.layout.yaxis.range).toEqual([5, 1]);
   });
 
   it('calls the latest callbacks after a re-render', async () => {
@@ -107,6 +111,22 @@ describe('panel state', () => {
     expect(onChange).not.toHaveBeenCalled();
     await act(async () => { create(<Probe value={{ prop: 'cu' }} onChange={onChange} patch={{ prop: 'zn' }} seen={[]} />); });
     expect(onChange).toHaveBeenCalledWith({ prop: 'zn' });
+  });
+
+  it('applies a patch from a setter captured before the value changed', async () => {
+    let setter;
+    function Parent() {
+      const [value, setValue] = useState({ prop: 'au' });
+      const [, set] = useControllable({ value, onChange: setValue, defaultValue: {} });
+      if (!setter) setter = set;
+      return <span data-prop={value.prop} />;
+    }
+    let renderer;
+    await act(async () => { renderer = create(<Parent />); });
+    const stale = setter;
+    await act(async () => { stale({ prop: 'cu' }); });
+    await act(async () => { stale({ prop: 'au' }); });
+    expect(renderer.root.findByType('span').props['data-prop']).toBe('au');
   });
 
   it('applies patches that add a key or use a symbol key', async () => {
