@@ -148,6 +148,17 @@ describe('buildHoleTextureData', () => {
 });
 
 // The shader's lookup (drillholeMaterial.js) on the packed textures.
+// floor(a / b) as the shader's baselodeWholeDiv computes it on a GPU whose
+// division is a 32-bit reciprocal multiplication (the least exact case).
+function wholeDiv(a, b) {
+  const f = Math.fround;
+  let q = Math.floor(f(f(a + 0.5) * f(1 / b)));
+  const r = f(a - f(q * b));
+  if (r < 0) q -= 1;
+  else if (r >= b) q += 1;
+  return q;
+}
+
 // The packed lookup as the shader does it, in 32-bit floats.
 function packedValue(packed, hole, md) {
   const f = Math.fround;
@@ -155,8 +166,9 @@ function packedValue(packed, hole, md) {
   if (count < 0.5) return -1;
   const full = f(count * stride);
   const fullTexel = Math.min(full - 1, Math.max(0, Math.floor(f(f(md) * full))));
-  const at = column + Math.min(count - 1, Math.floor(f(f(fullTexel + 0.5) / stride)));
-  const raw = packed.data[(row + Math.floor(at / packed.width)) * packed.width + (at % packed.width)];
+  const at = column + Math.min(count - 1, wholeDiv(fullTexel, stride));
+  const wraps = wholeDiv(at, packed.width);
+  const raw = packed.data[(row + wraps) * packed.width + (at - wraps * packed.width)];
   return packed.halfFloat ? THREE.DataUtils.fromHalfFloat(raw) : raw;
 }
 const rampTexel = (t) => Math.min(RAMP_WIDTH - 1, Math.max(0, Math.floor(t * RAMP_WIDTH)));
@@ -440,6 +452,18 @@ describe('packIntervalLayer', () => {
     }
     expect(mismatches.slice(0, 5)).toEqual([]);
     expect(rampTexel(packedValue(packed, 0, f(0.84)))).toBe(rampTexel(layer.intervalData[Math.floor(f(f(0.84) * 1200))]));
+  });
+
+  it('divides whole texel numbers exactly with a reciprocal-multiplying GPU', () => {
+    // Without the remainder correction, 4,209,659 / 16,380 rounds to 257.
+    const f = Math.fround;
+    expect(Math.floor(f(f(4209659 + 0.5) * f(1 / 16380)))).toBe(257);
+    expect(wholeDiv(4209659, 16380)).toBe(256);
+    for (const b of [1, 3, 48, 1000, 16380, 16384]) {
+      for (let a = Math.max(0, 4194304 + 16384 - 5 * b); a < 4194304 + 16384; a += 1 + (a % 7)) {
+        if (wholeDiv(a, b) !== Math.floor(a / b)) throw new Error(`${a} / ${b}`);
+      }
+    }
   });
 
   it('caps the depth resolution where the GPU lookup stays exact', () => {

@@ -134,11 +134,21 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
         varying BASELODE_DATA float vHole;
         varying BASELODE_DATA float vMdNorm;
 
+        // floor(a / b) for whole numbers below 2^23, exactly: the half keeps
+        // floor() off exact multiples, and the remainder corrects a GPU whose
+        // division (a reciprocal multiplication) lands one out.
+        BASELODE_DATA float baselodeWholeDiv(BASELODE_DATA float a, BASELODE_DATA float b) {
+          BASELODE_DATA float q = floor((a + 0.5) / b);
+          BASELODE_DATA float r = a - q * b;
+          if (r < 0.0) q -= 1.0;
+          else if (r >= b) q += 1.0;
+          return q;
+        }
+
         // Centre of texel (column, row), wrapping column at the width.
-        // GLSL ES 1.0 (no texelFetch), so WebGL 1 renderers still compile it;
-        // the half texel keeps floor() off an exact multiple of the width.
+        // GLSL ES 1.0 (no texelFetch), so WebGL 1 renderers still compile it.
         BASELODE_DATA vec2 baselodeTexelUv(BASELODE_DATA float column, BASELODE_DATA float row, BASELODE_DATA vec2 size) {
-          BASELODE_DATA float wraps = floor((column + 0.5) / size.x);
+          BASELODE_DATA float wraps = baselodeWholeDiv(column, size.x);
           return (vec2(column - wraps * size.x, row + wraps) + 0.5) / size;
         }
 
@@ -146,7 +156,7 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
         // row starts at (column, row) of the texture and wraps at its width
         // (see packIntervalLayer). The full row's texel is found first, as
         // the rectangular lookup rounds it, then divided by the hole's
-        // stride; the half texel keeps that floor() off exact multiples.
+        // stride.
         vec3 baselodeLayerColor(BASELODE_DATA sampler2D intervals, float isPacked, BASELODE_DATA vec2 size, BASELODE_DATA sampler2D holeRows, sampler2D ramp, float mode, vec3 base, BASELODE_DATA vec2 holeUv, BASELODE_DATA float legacyRow, BASELODE_DATA float md) {
           if (mode < 0.5) return base;
           BASELODE_DATA float t;
@@ -155,7 +165,7 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
             if (row.z < 0.5) return uNoDataColor;
             BASELODE_DATA float full = row.z * row.w;
             BASELODE_DATA float fullTexel = clamp(floor(md * full), 0.0, full - 1.0);
-            BASELODE_DATA float column = row.x + min(floor((fullTexel + 0.5) / row.w), row.z - 1.0);
+            BASELODE_DATA float column = row.x + min(baselodeWholeDiv(fullTexel, row.w), row.z - 1.0);
             t = texture2D(intervals, baselodeTexelUv(column, row.y, size)).r;
           } else {
             t = texture2D(intervals, vec2(md, legacyRow)).r;
