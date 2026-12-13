@@ -20,7 +20,7 @@ function makeScene(options = {}) {
   scene.camera.position.set(10, 10, 10);
   scene.camera.lookAt(0, 0, 0);
   scene.renderer = { clear: vi.fn(), render: vi.fn() };
-  scene.container = { clientHeight: 400 };
+  scene.container = { clientWidth: 400, clientHeight: 400 };
   return scene;
 }
 
@@ -422,6 +422,22 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(scene.camera.position.distanceTo(settled)).toBeLessThan(1e-9); // no held motion jumps in
   });
 
+  it('applies zoom limits to a replacement camera', async () => {
+    const { replaceActiveCamera } = await import('../src/viz/baselode3dCameraControls.js');
+    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
+    idleDraws(scene, 0, 500);
+    scene.controls.maxZoom = 2;
+    const ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 1000);
+    ortho.up.set(0, 0, 1);
+    ortho.position.copy(scene.camera.position);
+    ortho.quaternion.copy(scene.camera.quaternion);
+    ortho.zoom = 8;
+    ortho.updateProjectionMatrix();
+    replaceActiveCamera(scene, ortho);
+    scene._tick(500, 0.016);
+    expect(scene.camera.zoom).toBe(2);
+  });
+
   it('keeps the camera world matrix at the drawn pose', () => {
     const scene = makeOrbitScene(new THREE.Vector3(0, -1e-3, 5_000), new THREE.Vector3(412_345, 7_012_345, 0));
     idleDraws(scene, 0, 500);
@@ -439,6 +455,20 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(scene._tick(0, 0.016)).toBe(true);
     expect(scene._tick(16, 0.016)).toBe(true);
     expect(scene._tick(32, 0.016)).toBe(false);
+  });
+});
+
+describe('hidden viewport', () => {
+  it('keeps changes made while hidden pending until shown', () => {
+    const scene = makeScene({ idleRenderIntervalMs: 0 });
+    scene._tick(0, 0.016);
+    scene.container = { clientWidth: 0, clientHeight: 0 }; // display: none
+    scene.requestRender();
+    expect(scene._tick(16, 0.016)).toBe(false);
+    expect(scene._tick(32, 0.016)).toBe(false);
+    scene.container = { clientWidth: 400, clientHeight: 400 };
+    expect(scene._tick(48, 0.016)).toBe(true);
+    expect(scene._tick(64, 0.016)).toBe(false);
   });
 });
 

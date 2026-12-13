@@ -444,7 +444,11 @@ class Baselode3DScene {
     // still held, rather than on some later frame.
     const dampingWasOn = this._dampingWasOn;
     this._dampingWasOn = controls.enableDamping;
-    if (dirty || dampingWasOn || this.options.renderMode === 'continuous'
+    // A replaced camera, or a changed orthographic zoom, has not had the
+    // controls' limits applied.
+    const camera = controls.object ?? this.camera;
+    const cameraChanged = camera !== this._orbitCamera || camera?.zoom !== this._orbitZoom;
+    if (dirty || dampingWasOn || cameraChanged || this.options.renderMode === 'continuous'
       || controls.autoRotate || controls.enableDamping || poseChanged(pose, this.camera, controls.target)) {
       this._updatingControls = true;
       this._changedDuringUpdate = false;
@@ -461,6 +465,8 @@ class Baselode3DScene {
       this._changedDuringUpdate = false;
     }
     writePose(pose, this.camera, controls.target);
+    this._orbitCamera = controls.object ?? this.camera;
+    this._orbitZoom = this._orbitCamera?.zoom;
   }
 
   /**
@@ -492,13 +498,25 @@ class Baselode3DScene {
     }
   }
 
-  /** @private */
+  /**
+   * Whether to draw this frame. A hidden viewport (zero-sized canvas or
+   * container, as with `display: none`) draws nothing, and what is pending
+   * stays pending until it is shown, so sizes derived from the viewport
+   * height are computed for the visible view.
+   * @private
+   */
   _shouldRender(now, tweening) {
     if (!this.renderer || !this.scene || !this.camera) return false;
-    // A hidden (zero-sized) viewport shows nothing; a pending invalidation
-    // waits for resize().
     const canvas = this.renderer.domElement;
     if (canvas && (canvas.width === 0 || canvas.height === 0)) return false;
+    if (!this._wantsRender(now, tweening)) return false;
+    // Layout is read only when a frame is due.
+    const container = this.container;
+    return !(container && (container.clientWidth === 0 || container.clientHeight === 0));
+  }
+
+  /** @private */
+  _wantsRender(now, tweening) {
     if (this.options.renderMode === 'continuous') return true;
     if (this._needsRender || tweening || this._cameraChangedSinceRender()) return true;
     if (this.drillholeLayer?.crossfade || this.gizmo?.animating || this._pivotAnimating(now, tweening)) return true;
