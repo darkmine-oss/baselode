@@ -377,6 +377,41 @@ describe('hole labels', () => {
     expect(measured).toBe(0);
   });
 
+  it('measures labels only as far as it needs to', () => {
+    // 2000 labels well inside the view, 10 shown: only drawn labels need
+    // their width.
+    const group = buildHoleLabels(gridHoles(2000, 2), [], { lift: 0 });
+    const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);
+    camera.position.set(45, 45, 1000);
+    updateLabelSprites(group, camera, 800, { maxLabels: 10 });
+    expect(group.children.filter((s) => s.visible)).toHaveLength(10);
+    expect(measured).toBeLessThanOrEqual(20);
+  });
+
+  it('shows a label with frustum culling off by its screen bounds alone', () => {
+    // three.js would cull its tiny (screen-sized) sphere at x = 370, but the
+    // label reaches about 115 units left, into the view (edge at 364).
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e6);
+    const group = buildHoleLabels([{ id: 'L'.repeat(40), index: 0, collar: new THREE.Vector3(370, 0, -1000) }], [], { lift: 0 });
+    updateLabelSprites(group, camera, 800);
+    expect(group.children[0].visible).toBe(false);
+    group.children[0].frustumCulled = false;
+    updateLabelSprites(group, camera, 800);
+    expect(group.children[0].visible).toBe(true);
+  });
+
+  it('updates a cloned label group', () => {
+    const group = buildHoleLabels(gridHoles(20), [], { lift: 5 });
+    const clone = group.clone();
+    const camera = new THREE.OrthographicCamera(-300, 300, 300, -300, 1, 1e6);
+    camera.position.set(200, 150, 1000);
+    updateLabelSprites(clone, camera, 800);
+    updateLabelSprites(group, camera, 800);
+    const shown = (g) => g.children.filter((s) => s.visible).map((s) => s.userData.holeId);
+    expect(shown(clone)).toHaveLength(20);
+    expect(shown(clone)).toEqual(shown(group));
+  });
+
   it('clips only labels that may cross a section plane', () => {
     const group = buildHoleLabels(gridHoles(400, 5), [], { lift: 0 });
     const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);

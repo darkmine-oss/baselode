@@ -129,7 +129,6 @@ export function buildHoleLabels(holesMeta, singlePointHoles = [], opts = {}) {
   ];
   if (typeof document === 'undefined') return group; // no canvas to draw text
   group.userData.labelStyle = { fontSize: 11, ...style };
-  group.userData.labelTextures = new Set(); // sprites holding a texture, least recently shown first
   entries.forEach((e) => {
     const sprite = new THREE.Sprite(UNDRAWN_LABEL_MATERIAL);
     sprite.visible = false;
@@ -142,6 +141,19 @@ export function buildHoleLabels(holesMeta, singlePointHoles = [], opts = {}) {
     group.add(sprite);
   });
   return group;
+}
+
+// Per label group, runtime state that must not be cloned or serialised
+// with userData: the sprites holding a texture (least recently shown
+// first) and per-frame scratch arrays.
+const labelGroupState = new WeakMap();
+function labelState(group) {
+  let state = labelGroupState.get(group);
+  if (!state) {
+    state = { textures: new Set(), distance: new Float64Array(0), opacity: new Float64Array(0) };
+    labelGroupState.set(group, state);
+  }
+  return state;
 }
 
 // Give a label sprite its own texture and material; false when the text
@@ -264,9 +276,13 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const sphereMeets = (radius) => frustum.planes.every((plane) => plane.distanceToPoint(world) >= -radius);
   // For a width-to-height ratio (an exact one, or an upper bound to reject
   // a label before measuring it).
-  const drawnByRenderer = (aspect) => {
+  // Measured only if the smallest sphere misses; a sprite with
+  // frustumCulled off is always drawn.
+  const drawnByRenderer = (sprite, aspect) => {
+    if (!sprite.frustumCulled) return true;
     const least = Math.SQRT1_2 * Math.max(pixelScale * groupScale.y, groupScale.z);
     if (sphereMeets(least)) return true;
+    if (typeof aspect === 'function') aspect = aspect();
     const radius = Math.SQRT1_2 * Math.max(pixelScale * aspect * groupScale.x, pixelScale * groupScale.y, groupScale.z);
     return radius > least && sphereMeets(radius);
   };
@@ -331,12 +347,12 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   };
   const sprites = labelGroup.children;
   const n = sprites.length;
-  let scratch = labelGroup.userData.labelScratch;
-  if (!scratch || scratch.distance.length < n) {
-    scratch = { distance: new Float64Array(n), opacity: new Float64Array(n) };
-    labelGroup.userData.labelScratch = scratch;
+  const state = labelState(labelGroup);
+  if (state.distance.length < n) {
+    state.distance = new Float64Array(n);
+    state.opacity = new Float64Array(n);
   }
-  const { distance, opacity } = scratch;
+  const { distance, opacity } = state;
   let candidates = 0;
   for (let i = 0; i < n; i += 1) {
     const p = sprites[i].position;
@@ -357,7 +373,7 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     // Labels on camera layers the camera does not render never count.
     let inView = faded > 0.02 && w > 0 && z >= -1 && z <= 1 && Math.abs(y) < 1 + halfHeight
       && Math.abs(x) < 1 + halfWidthPerAspect * widest && sprite.layers.test(camera.layers)
-      && drawnByRenderer(widest);
+      && drawnByRenderer(sprite, widest);
     let crossesPlane = false;
     if (inView && planes.length) {
       const reach = halfWorldDiagonal(w, widest);
@@ -365,7 +381,7 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
       crossesPlane = inView && !surelyKept(reach);
     }
     if (inView && Math.abs(x) >= 1) inView = Math.abs(x) < 1 + halfWidthPerAspect * aspectOf(sprite);
-    if (inView) inView = drawnByRenderer(aspectOf(sprite));
+    if (inView) inView = drawnByRenderer(sprite, () => aspectOf(sprite));
     if (inView && crossesPlane) inView = onScreenPartSurvives(x, y, w, halfWidthPerAspect * aspectOf(sprite));
     const o = inView ? faded : 0;
     distance[i] = d;
@@ -400,8 +416,7 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     chosen.add(sprites[i]);
     if (sprites[i].material === UNDRAWN_LABEL_MATERIAL) undrawn += 1;
   }
-  const drawn = labelGroup.userData.labelTextures || new Set();
-  labelGroup.userData.labelTextures = drawn;
+  const drawn = state.textures;
   // Keep textures for labels just hidden, up to the limit, so orbiting back
   // does not redraw them; release the least recently shown beyond it.
   for (const sprite of drawn) {
@@ -455,7 +470,7 @@ function polygonArea(points) {
  */
 export function disposeAnnotationGroup(obj) {
   if (!obj) return;
-  obj.userData?.labelTextures?.clear?.();
+  labelGroupState.get(obj)?.textures.clear();
   obj.traverse((child) => {
     if (child.isSprite) { releaseLabel(child); return; }
     child.geometry?.dispose?.();
