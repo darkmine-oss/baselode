@@ -406,7 +406,9 @@ class Baselode3DScene {
    * @returns {boolean} Whether a frame was drawn
    */
   _tick(now, delta) {
+    const tweenWasActive = Boolean(this._cameraTween);
     const tweening = updateCameraTween(this, now);
+    if (tweenWasActive && !this._cameraTween) this._syncWalkHeading(); // a fit just ended
     if (this.controlMode === 'fly' && this.flyControls?.enabled) {
       this.flyControls.update(delta);
     } else if (this.controls && !tweening) {
@@ -777,7 +779,12 @@ class Baselode3DScene {
   }
 
   getViewState() { return getViewState(this); }
-  setViewState(viewState) { return setViewState(this, viewState); }
+  setViewState(viewState) {
+    this._takeCamera();
+    const applied = setViewState(this, viewState);
+    this._syncWalkHeading();
+    return applied;
+  }
 
   _buildViewSignature(viewState) { return buildViewSignature(viewState); }
   _emitViewChangeIfNeeded() { emitViewChangeIfNeeded(this); }
@@ -827,11 +834,30 @@ class Baselode3DScene {
    */
   resetView() {
     if (!this.camera) return;
-    cancelCameraTween(this);
+    this._takeCamera();
     if (this.camera.isOrthographicCamera) this.setProjection('perspective');
     this.camera.position.set(...DEFAULT_CAMERA_POSITION);
     this.controls?.target.set(0, 0, 0);
     this.camera.lookAt(0, 0, 0);
+    this._syncWalkHeading();
+  }
+
+  /**
+   * A camera move made in code takes over from a camera animation or a
+   * viewport-gizmo turn still in progress (the gizmo turns the camera
+   * itself and disables orbit input until it ends).
+   * @private
+   */
+  _takeCamera() {
+    cancelCameraTween(this);
+    if (this.gizmo?.animating) {
+      this.gizmo.animating = false;
+      if (this.controls) this.controls.enabled = this.controlMode !== 'fly';
+    }
+  }
+
+  /** Point walk controls the way the camera now faces. @private */
+  _syncWalkHeading() {
     if (this.flyControls?.enabled) this.flyControls.syncFromCamera?.();
   }
 
@@ -840,7 +866,11 @@ class Baselode3DScene {
     cancelCameraTween(this);
   }
 
-  focusOnLastBounds(padding = 1.2, opts = {}) { focusOnLastBounds(this, padding, { animate: true, ...opts }); }
+  focusOnLastBounds(padding = 1.2, opts = {}) {
+    this._takeCamera();
+    focusOnLastBounds(this, padding, { animate: true, ...opts });
+    if (!this._cameraTween) this._syncWalkHeading();
+  }
 
   /** Frame everything (animated). */
   fitAll(opts = {}) { focusOnLastBounds(this, 1.15, { animate: true, ...opts }); }

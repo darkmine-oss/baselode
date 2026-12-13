@@ -111,6 +111,8 @@ export function Baselode3DSceneToolUI({
     if (!scene) return;
     const view = JSON.parse(cameraKey);
     report('camera', attempt(() => {
+      // Views and fits are meant for the perspective camera a new scene has.
+      if (scene.getProjection() === 'orthographic') scene.setProjection('perspective');
       if (view?.viewState) {
         scene.setViewState(view.viewState);
       } else if (!scene.lastBounds) {

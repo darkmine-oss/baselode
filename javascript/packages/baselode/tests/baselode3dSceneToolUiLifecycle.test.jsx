@@ -27,6 +27,15 @@ vi.mock('../src/viz/baselode3dScene.js', () => ({
       this.disposed = true;
     }
 
+    getProjection() {
+      return this.projection || 'perspective';
+    }
+
+    setProjection(mode) {
+      this.calls.push(['setProjection', mode]);
+      this.projection = mode;
+    }
+
     // Bounds as the real scene keeps them: set by drillholes or blocks.
     resetBounds() {
       this.calls.push(['resetBounds']);
@@ -154,6 +163,16 @@ describe('Baselode3DSceneToolUI scene lifecycle', () => {
     expect(scene.calls).toEqual([]);
   });
 
+  it('applies views and fits to the perspective camera', async () => {
+    const drillholes = { holes };
+    const renderer = await render({ drillholes });
+    const [scene] = instances;
+    scene.projection = 'orthographic'; // the user pressed 5
+    scene.calls.length = 0;
+    await update(renderer, { drillholes, camera: { viewState: { zoom: 2 } } });
+    expect(scene.calls).toEqual([['setProjection', 'perspective'], ['setViewState', { zoom: 2 }]]);
+  });
+
   it('stops a running fit when fitting is turned off', async () => {
     const drillholes = { holes };
     const renderer = await render({ drillholes, camera: { fitToBounds: true } });
@@ -249,6 +268,20 @@ describe('Baselode3DScene.dispose', async () => {
     expect(scene.setProjection).toHaveBeenCalledWith('perspective');
     expect(scene.camera.isPerspectiveCamera).toBe(true);
     expect(scene.camera.position.toArray()).toEqual([50, 50, 50]);
+    expect(scene.flyControls.syncFromCamera).toHaveBeenCalled();
+  });
+
+  it('takes the camera over from a gizmo turn and syncs walk mode when a view is set', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.camera.up.set(0, 0, 1);
+    scene.controls = { enabled: false, target: new THREE.Vector3(), update() {} };
+    scene.controlMode = 'orbit';
+    scene.gizmo = { animating: true, dispose() {} };
+    scene.flyControls = { enabled: true, syncFromCamera: vi.fn() };
+    scene.setViewState({ camera: { x: 10, y: 0, z: 5 }, target: { x: 0, y: 0, z: 0 } });
+    expect(scene.gizmo.animating).toBe(false);
+    expect(scene.controls.enabled).toBe(true);
     expect(scene.flyControls.syncFromCamera).toHaveBeenCalled();
   });
 
