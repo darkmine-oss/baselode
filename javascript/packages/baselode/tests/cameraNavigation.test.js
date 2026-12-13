@@ -218,6 +218,37 @@ describe('walk controls', () => {
     walk.dispose();
   });
 
+  it('keeps a straight-down walk view and its heading through a fit', () => {
+    for (const animate of [false, true]) {
+      const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e5);
+      camera.up.set(0, 0, 1);
+      camera.position.set(0, 0, 500);
+      camera.lookAt(0, 0.0001, 0); // straight down, north at the top
+      const before = camera.quaternion.clone();
+      const state = { camera, controls: { target: new THREE.Vector3(), update() {} }, controlMode: 'fly' };
+      fitCameraToBounds(state, { minX: 0, maxX: 1, minY: 0, maxY: 1, minZ: 0, maxZ: 1 }, { animate, durationMs: 300 });
+      if (animate) {
+        const start = state._cameraTween.start;
+        updateCameraTween(state, start + 64);
+        expect(camera.quaternion.angleTo(before)).toBeLessThan(1e-6);
+        updateCameraTween(state, start + 400);
+      }
+      expect(camera.quaternion.angleTo(before)).toBeLessThan(1e-6);
+      expect(camera.position.z).toBeGreaterThan(0.5); // above the cube
+    }
+  });
+
+  it('recovers a walk camera left at NaN by bad coordinates', () => {
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e5);
+    camera.up.set(0, 0, 1);
+    camera.position.set(NaN, NaN, NaN);
+    camera.quaternion.set(NaN, NaN, NaN, NaN);
+    const state = { camera, controls: { target: new THREE.Vector3(NaN, NaN, NaN), update() {} }, controlMode: 'fly' };
+    fitCameraToBounds(state, { minX: 0, maxX: 10, minY: 0, maxY: 10, minZ: 0, maxZ: 10 }, { animate: true });
+    const p = camera.position; const q = camera.quaternion;
+    expect([p.x, p.y, p.z, q.x, q.y, q.z, q.w].every(Number.isFinite)).toBe(true);
+  });
+
   it('starts a walk-mode fit facing the way the camera faces', () => {
     const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e5);
     camera.up.set(0, 0, 1);

@@ -1174,7 +1174,15 @@ class Baselode3DScene {
     if (!gizmo) return;
     const children = [...(gizmo.children || [])];
     gizmo.dispose();
-    if (gizmo.camera?.clone) gizmo.camera = gizmo.camera.clone();
+    if (this._gizmoInteracting && gizmo.camera) {
+      // Only the transform the drag moves; cloning would also copy the
+      // camera's userData and children, which need not be cloneable.
+      const standIn = new THREE.PerspectiveCamera();
+      standIn.position.copy(gizmo.camera.position);
+      standIn.quaternion.copy(gizmo.camera.quaternion);
+      standIn.up.copy(gizmo.camera.up);
+      gizmo.camera = standIn;
+    }
     children.forEach((child) => child.traverse?.((node) => {
       node.geometry?.dispose?.();
       const materials = Array.isArray(node.material) ? node.material : [node.material];

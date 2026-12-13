@@ -398,6 +398,7 @@ describe('Baselode3DScene.dispose', async () => {
     gizmo.camera = scene.camera;
     gizmo.dispose = () => {};
     scene.gizmo = gizmo;
+    scene._gizmoInteracting = true; // a drag in progress
     scene._disposeGizmo();
     // The drag's document pointermove handler, still live after dispose():
     gizmo.camera.position.set(-50, 20, 1);
@@ -479,6 +480,20 @@ describe('Baselode3DScene.dispose', async () => {
     scene.gizmo = new THREE.EventDispatcher();
     old.dispatchEvent({ type: 'start' }); // its surviving document listener
     expect(scene._gizmoInteracting).toBeFalsy();
+  });
+
+  it('disposes a gizmo whatever the camera userData holds', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.camera.userData.self = scene.camera.userData; // not JSON-cloneable
+    scene.camera.userData.big = 1n;
+    const gizmo = new THREE.Object3D();
+    gizmo.camera = scene.camera;
+    gizmo.dispose = () => {};
+    scene.gizmo = gizmo;
+    scene._gizmoInteracting = true;
+    expect(() => scene._disposeGizmo()).not.toThrow();
+    expect(gizmo.camera).not.toBe(scene.camera);
   });
 
   it('forgets a cancelled gizmo turn when the background changes later', () => {
