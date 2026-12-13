@@ -772,7 +772,7 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
       maxTextureSize: sceneCtx.renderer?.capabilities?.maxTextureSize,
       holeTextureWidth: layer.holeTexWidth,
       // A layer too large for the GPU is painted again at the coarser width.
-      rebuild: (width) => buildDrillholeColorLayer(layer.holes, { ...layerOptions, depthTexels: width }),
+      rebuild: (width) => buildDrillholeColorLayer(layer.holes, { ...layerOptions, depthTexels: width, exactDepthTexels: true }),
     })
     : null;
   // A layer too large for the GPU is drawn at a coarser depth resolution;

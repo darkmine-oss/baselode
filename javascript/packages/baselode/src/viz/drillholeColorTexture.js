@@ -164,12 +164,15 @@ export function hexToRgbBytes(hex) {
  * @param {string[]} [options.categoryOrder] - explicit category ordering
  * @param {number} [options.depthTexels=1024] - texels per hole, 16 to
  *   MAX_DEPTH_TEXELS (4,194,304; a finer request is reduced to it, with a warning)
+ * @param {boolean} [options.exactDepthTexels=false] - paint at `depthTexels`
+ *   even below 16 (to downsample a layer too large for the GPU; see
+ *   packIntervalLayer's `rebuild`)
  * @param {string} [options.variable] - label for the legend
  * @returns {object} colour layer descriptor
  */
 export function buildDrillholeColorLayer(holesMeta, options = {}) {
   const mode = options.mode || 'none';
-  const requested = Math.max(16, Math.floor(options.depthTexels || DEFAULT_DEPTH_TEXELS));
+  const requested = Math.max(options.exactDepthTexels ? 1 : 16, Math.floor(options.depthTexels || DEFAULT_DEPTH_TEXELS));
   const width = Math.min(requested, MAX_DEPTH_TEXELS);
   if (width < requested) {
     console.warn(`Baselode drillholes: colour depth resolution reduced from ${requested} to ${width} texels per hole, the finest the GPU lookup addresses exactly`);

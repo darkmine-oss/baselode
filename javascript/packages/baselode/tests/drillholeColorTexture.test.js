@@ -508,6 +508,25 @@ describe('packIntervalLayer', () => {
     expectPackedMatchesLayer(packed);
   });
 
+  it('repaints below 16 texels per hole when the GPU needs it', () => {
+    // 2048 holes on a 64-texel GPU (4096 texels) leave 2 texels per hole.
+    const holesMeta = manyHoles(2048);
+    const options = {
+      mode: 'categorical',
+      intervalsByHole: Object.fromEntries(holesMeta.map((h, i) => [h.id, [
+        { from: 0, to: 99.95, value: 'A' },
+        { from: 99.95, to: 100, value: i % 2 ? 'B' : 'C' },
+      ]])),
+    };
+    const layer = buildDrillholeColorLayer(holesMeta, options);
+    const rebuild = (depthTexels) => buildDrillholeColorLayer(holesMeta, { ...options, depthTexels, exactDepthTexels: true });
+    const packed = packIntervalLayer(layer, { maxTextureSize: 64, rebuild });
+    expect(packed.layer.width).toBeLessThan(16);
+    expect(Array.from(packed.layer.intervalData)).toEqual(Array.from(rebuild(packed.layer.width).intervalData));
+    expect(new Set(packed.layer.intervalData).size).toBe(3); // A, B and C all kept
+    expect(buildDrillholeColorLayer(holesMeta, { ...options, depthTexels: 4 }).width).toBe(16); // public minimum
+  });
+
   it('samples every downsampled resolution from the original layer', () => {
     // 1025 texels deep, reduced twice (1025 -> 513 -> 257): texel x of the
     // result spans original texels floor(x * 1025 / 257) onwards.
