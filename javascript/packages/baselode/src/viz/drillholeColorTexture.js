@@ -347,9 +347,12 @@ export function packIntervalLayer(layer, opts = {}) {
   const full = source.width;
   const holes = source.height;
   const rows = source.intervalData;
-  // Every row at full width with no padding: the packed texels are the
-  // layer's own buffer, so share it rather than copy it.
-  const sameAsSource = rows instanceof Float32Array && total === full * holes && size.width * size.height === total;
+  // Every row at full width: lay the rows out as they are (one texture row
+  // per hole) when that fits, so the texture shares the layer's own buffer
+  // rather than a padded copy of it.
+  const fullRows = total === full * holes;
+  if (fullRows && full <= maxSize && holes <= maxSize) size = { width: full, height: holes };
+  const sameAsSource = rows instanceof Float32Array && fullRows && size.width * size.height === total;
   let data = sameAsSource ? rows : new Float32Array(size.width * size.height);
   const layoutSize = packedTextureSize(holes, opts.holeTextureWidth || holeTextureWidth(maxSize));
   const layout = new Float32Array(layoutSize.width * layoutSize.height * 4);
@@ -475,13 +478,19 @@ function toHalfFloatIfExact(values, count) {
   const { toHalfFloat, fromHalfFloat } = THREE.DataUtils;
   const rampTexel = (t) => Math.min(RAMP_WIDTH - 1, Math.max(0, Math.floor(t * RAMP_WIDTH)));
   const half = new Uint16Array(values.length);
+  let previous = NaN;
+  let previousHalf = 0;
   for (let i = 0; i < count; i += 1) {
     const v = values[i];
-    const h = toHalfFloat(v);
-    const back = fromHalfFloat(h);
-    if ((v < 0) !== (back < 0)) return null;
-    if (v >= 0 && rampTexel(v) !== rampTexel(back)) return null;
-    half[i] = h;
+    if (v !== previous) { // runs of one value convert once
+      const h = toHalfFloat(v);
+      const back = fromHalfFloat(h);
+      if ((v < 0) !== (back < 0)) return null;
+      if (v >= 0 && rampTexel(v) !== rampTexel(back)) return null;
+      previous = v;
+      previousHalf = h;
+    }
+    half[i] = previousHalf;
   }
   return half;
 }

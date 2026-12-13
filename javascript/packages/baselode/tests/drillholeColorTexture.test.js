@@ -338,7 +338,18 @@ describe('packIntervalLayer', () => {
     expect(Array.from(packed.texels)).toEqual([1024, 1024, 1024, 1024]);
     expect(packed.halfFloat).toBe(false);
     expect(packed.data).toBe(layer.intervalData);
-    expect(packIntervalLayer(layer, { maxTextureSize: 1000 }).data).not.toBe(layer.intervalData); // padded
+    expect(packIntervalLayer(layer, { maxTextureSize: 1000 }).data).not.toBe(layer.intervalData); // rows too wide
+    // Five full rows would pad a 4096-wide packing; they keep one row each.
+    const five = buildDrillholeColorLayer(manyHoles(5), {
+      mode: 'numeric', scaleMode: 'linear', continuous: true,
+      // each row changes at an odd texel, so every row needs all 1024
+      intervalsByHole: Object.fromEntries(manyHoles(5).map((h, i) => [h.id, [{ from: ((2 * i + 1) * 100) / 1024 + 0.01, to: 50, value: i + 1 }]])),
+    });
+    expect(Array.from(packIntervalLayer(five).texels)).toEqual([1024, 1024, 1024, 1024, 1024]);
+    const rectangular = packIntervalLayer(five, { maxTextureSize: 4096 });
+    expect([rectangular.width, rectangular.height]).toEqual([1024, 5]);
+    expect(rectangular.data).toBe(five.intervalData);
+    expectPackedMatchesLayer(rectangular);
   });
 
   it('keeps the per-hole layout within the GPU texture limit', () => {
