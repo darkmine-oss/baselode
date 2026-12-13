@@ -106,11 +106,20 @@ describe('panel state', () => {
     await act(async () => { create(<Probe patch={(current) => (current.prop ? {} : { prop: 'x' })} seen={seen} />); });
     await act(async () => { create(<Probe patch={{ prop: 'au' }} seen={seen} />); });
     expect(new Set(seen).size).toBe(2);
-    const onChange = vi.fn();
-    await act(async () => { create(<Probe value={{ prop: 'cu' }} onChange={onChange} patch={{ prop: 'cu' }} seen={[]} />); });
-    expect(onChange).not.toHaveBeenCalled();
-    await act(async () => { create(<Probe value={{ prop: 'cu' }} onChange={onChange} patch={{ prop: 'zn' }} seen={[]} />); });
-    expect(onChange).toHaveBeenCalledWith({ prop: 'zn' });
+  });
+
+  it('passes every controlled patch to the owner, including reversals in one batch', async () => {
+    let setter;
+    function Parent() {
+      const [value, setValue] = useState({ prop: 'au' });
+      const [, set] = useControllable({ value, onChange: setValue, defaultValue: {} });
+      setter = set;
+      return <span data-prop={value.prop} />;
+    }
+    let renderer;
+    await act(async () => { renderer = create(<Parent />); });
+    await act(async () => { setter({ prop: 'cu' }); setter({ prop: 'au' }); });
+    expect(renderer.root.findByType('span').props['data-prop']).toBe('au');
   });
 
   it('applies a patch from a setter captured before the value changed', async () => {
@@ -129,13 +138,14 @@ describe('panel state', () => {
     expect(renderer.root.findByType('span').props['data-prop']).toBe('au');
   });
 
-  it('applies patches that add a key or use a symbol key', async () => {
-    const onChange = vi.fn();
+  it('applies uncontrolled patches that add a key or use a symbol key', async () => {
     const sym = Symbol('k');
-    await act(async () => { create(<Probe value={{ prop: 'cu' }} onChange={onChange} patch={{ extra: undefined }} seen={[]} />); });
-    expect(onChange).toHaveBeenCalledTimes(1);
-    await act(async () => { create(<Probe value={{ prop: 'cu', [sym]: 1 }} onChange={onChange} patch={{ [sym]: 2 }} seen={[]} />); });
-    expect(onChange).toHaveBeenCalledTimes(2);
+    const seen = [];
+    await act(async () => { create(<Probe patch={{ extra: undefined }} seen={seen} />); });
+    expect(Object.hasOwn(seen.at(-1), 'extra')).toBe(true);
+    const seen2 = [];
+    await act(async () => { create(<Probe patch={{ [sym]: 2 }} seen={seen2} />); });
+    expect(seen2.at(-1)[sym]).toBe(2);
   });
 });
 
