@@ -421,11 +421,13 @@ class Baselode3DScene {
   _updateOrbitControls() {
     const controls = this.controls;
     const pose = this._orbitPose;
-    if (this._controlsDirty || this.options.renderMode === 'continuous'
+    const dirty = this._controlsDirty;
+    // Consumed first: a listener of the update may request another one.
+    this._controlsDirty = false;
+    if (dirty || this.options.renderMode === 'continuous'
       || controls.autoRotate || controls.enableDamping || poseChanged(pose, this.camera, controls.target)) {
       controls.update();
     }
-    this._controlsDirty = false;
     writePose(pose, this.camera, controls.target);
   }
 

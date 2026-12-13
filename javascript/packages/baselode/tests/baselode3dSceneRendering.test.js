@@ -334,6 +334,21 @@ describe('Baselode3DScene with OrbitControls', () => {
     expect(idleDraws(scene, 516, 2_000)).toBeLessThanOrEqual(1);
   });
 
+  it('keeps a frame requested by an OrbitControls change listener', () => {
+    const scene = makeOrbitScene(new THREE.Vector3(0, -50, 13), new THREE.Vector3(0, 0, 0));
+    idleDraws(scene, 0, 500);
+    const clampAgain = () => {
+      scene.controls.removeEventListener('change', clampAgain);
+      scene.controls.maxDistance = 10;
+      scene.requestRender();
+    };
+    scene.controls.addEventListener('change', clampAgain);
+    scene.controls.maxDistance = 25;
+    scene.requestRender();
+    idleDraws(scene, 500, 1_000);
+    expect(scene.controls.getDistance()).toBeCloseTo(10, 9);
+  });
+
   it('keeps the camera world matrix at the drawn pose', () => {
     const scene = makeOrbitScene(new THREE.Vector3(0, -1e-3, 5_000), new THREE.Vector3(412_345, 7_012_345, 0));
     idleDraws(scene, 0, 500);
@@ -367,6 +382,26 @@ describe('raster overlay textures', () => {
     texture.needsUpdate = true; // as TextureLoader does when the image arrives
     expect(texture.version).toBe(1);
     expect(scene._tick(32, 0.016)).toBe(true);
+  });
+
+  it('redraws every scene sharing a texture, and stops after removal', async () => {
+    const { addRasterOverlay, removeRasterOverlay } = await import('../src/viz/rasterOverlayScene.js');
+    const texture = new THREE.Texture();
+    const scenes = [makeScene({ idleRenderIntervalMs: 0 }), makeScene({ idleRenderIntervalMs: 0 })];
+    scenes.forEach((scene, i) => {
+      scene.rasterOverlays = new Map();
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture }));
+      addRasterOverlay(scene, { id: `r${i}`, mesh });
+      scene._tick(0, 0.016);
+    });
+    texture.needsUpdate = true;
+    expect(scenes.map((scene) => scene._tick(16, 0.016))).toEqual([true, true]);
+    removeRasterOverlay(scenes[0], 'r0');
+    scenes[0]._tick(32, 0.016);
+    texture.needsUpdate = true;
+    expect(scenes.map((scene) => scene._tick(48, 0.016))).toEqual([false, true]);
+    removeRasterOverlay(scenes[1], 'r1');
+    expect(Object.hasOwn(texture, 'needsUpdate')).toBe(false);
   });
 });
 
