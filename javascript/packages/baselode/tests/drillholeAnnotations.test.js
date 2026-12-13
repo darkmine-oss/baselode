@@ -270,18 +270,50 @@ describe('hole labels', () => {
     expect(group.children[0].visible).toBe(true);
   });
 
+  it('clips the same far from the origin as near it', () => {
+    // A section at northing 6,500,000 seen edge-on to the labels: one label
+    // 2 m behind it is cut, wherever the project is.
+    for (const north of [0, 6500000]) {
+      const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+      camera.up.set(0, 0, 1);
+      camera.position.set(0, north - 100, 0);
+      camera.lookAt(0, north, 0);
+      camera.updateMatrixWorld();
+      const group = buildHoleLabels([
+        { id: 'behind', index: 0, collar: new THREE.Vector3(0, north - 2, 0) },
+        { id: 'kept', index: 1, collar: new THREE.Vector3(20, north + 10, 20) },
+      ], [], { lift: 0 });
+      const section = new THREE.Plane(new THREE.Vector3(0, 1, 0), -north);
+      updateLabelSprites(group, camera, 800, { maxLabels: 1, clippingPlanes: [section] });
+      expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['kept']);
+    }
+  });
+
+  it('cuts a label that only touches a section plane', () => {
+    // An 18 px label (4.5 units) centred at y = -2.25 ends exactly at the
+    // plane keeping y >= 0.
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 1e6);
+    camera.position.set(0, 0, 500);
+    const group = buildHoleLabels([
+      { id: 'touch', index: 0, collar: new THREE.Vector3(0, -2.25, 0) },
+      { id: 'on', index: 1, collar: new THREE.Vector3(90, 90, 0) },
+    ], [], { lift: 0 });
+    updateLabelSprites(group, camera, 800, { maxLabels: 1, clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)] });
+    expect(group.children.filter((s) => s.visible).map((s) => s.userData.holeId)).toEqual(['on']);
+  });
+
   it('clips only labels that may cross a section plane', () => {
     const group = buildHoleLabels(gridHoles(400, 5), [], { lift: 0 });
     const camera = new THREE.OrthographicCamera(-200, 200, 200, -200, 1, 1e6);
     camera.position.set(50, 50, 500);
-    const unproject = vi.spyOn(THREE.Vector3.prototype, 'unproject');
-    try {
-      // Every label is well inside the kept half-space.
-      updateLabelSprites(group, camera, 800, { clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, 1), 1000)] });
-      expect(unproject).not.toHaveBeenCalled();
-    } finally {
-      unproject.mockRestore();
-    }
+    // Every label is well inside the kept half-space: two cheap plane tests
+    // each (surely cut away, surely kept), none from clipping.
+    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1000);
+    let tests = 0;
+    const distanceToPoint = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = (point) => { tests += 1; return distanceToPoint(point); };
+    updateLabelSprites(group, camera, 800, { clippingPlanes: [plane] });
+    expect(tests).toBe(2 * 400);
     expect(group.children.filter((s) => s.visible)).toHaveLength(400);
   });
 

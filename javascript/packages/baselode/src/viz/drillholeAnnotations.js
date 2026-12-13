@@ -280,28 +280,46 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const surelyKept = (reach) => (intersection
     ? planes.some((plane) => plane.distanceToPoint(world) > reach)
     : planes.every((plane) => plane.distanceToPoint(world) > reach));
-  // Unprojecting the label's corners can move a point on a plane a rounding
-  // error behind it; three.js keeps points on the plane.
-  const onKeptSide = (plane, point) => plane.distanceToPoint(point) >= -1e-6 * Math.max(1, Math.abs(plane.constant));
-  const corner = new THREE.Vector3();
-  const onScreenPartSurvives = (x, y, z, halfWidth) => {
+  // A label faces the camera, so a point on it is its anchor plus offsets
+  // along the camera's right and up axes, and its distance to a plane is
+  // the anchor's distance plus a linear term in those offsets. Clipping in
+  // offset space keeps the anchor's large world coordinates out of the
+  // sums, so no tolerance depends on where the project is.
+  const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  const planeSlopes = planes.map((plane) => [plane.normal.dot(camRight), plane.normal.dot(camUp)]);
+  const P = camera.projectionMatrix.elements;
+  const onScreenPartSurvives = (x, y, w, halfWidth) => {
     const x0 = Math.max(-1, x - halfWidth);
     const x1 = Math.min(1, x + halfWidth);
     const y0 = Math.max(-1, y - halfHeight);
     const y1 = Math.min(1, y + halfHeight);
     if (x0 >= x1 || y0 >= y1) return false;
-    let polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
-      .map(([cx, cy]) => corner.set(cx, cy, z).unproject(camera).clone());
+    // The on-screen part as offsets from the anchor (w is 1 for orthographic).
+    const u0 = ((x0 - x) * w) / P[0];
+    const u1 = ((x1 - x) * w) / P[0];
+    const v0 = ((y0 - y) * w) / P[5];
+    const v1 = ((y1 - y) * w) / P[5];
+    const rect = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    const rectArea = Math.abs((u1 - u0) * (v1 - v0));
+    const size = Math.max(Math.abs(u1 - u0), Math.abs(v1 - v0));
+    // Kept by one plane: a face parallel to the plane is kept if it lies on
+    // it (within rounding, relative to the label's size); otherwise some
+    // area must remain, so a label that only touches the plane is cut.
+    const clipBy = (polygon, k) => {
+      const [a, b] = planeSlopes[k];
+      const d = planes[k].distanceToPoint(world);
+      if (Math.abs(a) + Math.abs(b) <= 1e-9) return d >= -1e-6 * size ? polygon : [];
+      return clipPolygon(polygon, (point) => d + a * point[0] + b * point[1]);
+    };
+    const hasArea = (polygon) => polygonArea(polygon) > 1e-9 * rectArea;
     if (intersection) {
-      // Cut only where every plane cuts: kept if a corner is on the kept
-      // side of some plane (the label's part on screen is convex).
-      return polygon.some((point) => planes.some((plane) => onKeptSide(plane, point)));
+      // Cut only where every plane cuts: kept where any one plane keeps.
+      return planes.some((_, k) => hasArea(clipBy(rect, k)));
     }
-    for (const plane of planes) {
-      polygon = clipPolygon(polygon, plane, onKeptSide);
-      if (!polygon.length) return false;
-    }
-    return true;
+    let polygon = rect;
+    for (let k = 0; k < planes.length && polygon.length; k += 1) polygon = clipBy(polygon, k);
+    return hasArea(polygon);
   };
   const sprites = labelGroup.children;
   const n = sprites.length;
@@ -340,7 +358,7 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
     }
     if (inView && Math.abs(x) >= 1) inView = Math.abs(x) < 1 + halfWidthPerAspect * aspectOf(sprite);
     if (inView) inView = drawnByRenderer(sprite);
-    if (inView && crossesPlane) inView = onScreenPartSurvives(x, y, z, halfWidthPerAspect * aspectOf(sprite));
+    if (inView && crossesPlane) inView = onScreenPartSurvives(x, y, w, halfWidthPerAspect * aspectOf(sprite));
     const o = inView ? faded : 0;
     distance[i] = d;
     opacity[i] = o;
@@ -396,23 +414,32 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   }
 }
 
-// The part of a convex polygon on the kept side of a plane
-// (Sutherland-Hodgman); three.js keeps points with distance >= 0.
-function clipPolygon(points, plane, kept) {
+// The part of a convex 2D polygon where a linear distance is >= 0, as
+// three.js keeps points on a clipping plane (Sutherland-Hodgman).
+function clipPolygon(points, distance) {
   const out = [];
   for (let i = 0; i < points.length; i += 1) {
     const a = points[i];
     const b = points[(i + 1) % points.length];
-    const ka = kept(plane, a);
-    const kb = kept(plane, b);
-    if (ka) out.push(a);
-    if (ka !== kb) {
-      const da = plane.distanceToPoint(a);
-      const db = plane.distanceToPoint(b);
-      out.push(a.clone().lerp(b, da / (da - db)));
+    const da = distance(a);
+    const db = distance(b);
+    if (da >= 0) out.push(a);
+    if ((da >= 0) !== (db >= 0)) {
+      const t = da / (da - db);
+      out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
     }
   }
   return out;
+}
+
+function polygonArea(points) {
+  let twice = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    twice += a[0] * b[1] - b[0] * a[1];
+  }
+  return Math.abs(twice) / 2;
 }
 
 /**
