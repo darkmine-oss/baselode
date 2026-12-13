@@ -273,6 +273,7 @@ export function setDrillholes(sceneCtx, holes, options = {}) {
   const holeTexData = buildHoleTextureData(built.holes, { width: holeTexWidth });
   const holeTexture = createHoleTexture(holeTexData, built.holes.length, holeTexWidth);
   uniforms.uHoleTex.value = holeTexture;
+  uniforms.uHoleTexSize.value.set(holeTexture.image.width, holeTexture.image.height);
 
   const material = createDrillholeTubeMaterial(uniforms);
   let mesh = null;
@@ -780,6 +781,8 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
     t.prevLayout = t.layout;
     t.prevRamp = t.ramp;
     u.uIntervalTexPrev.value = t.prevInterval;
+    u.uIntervalPackedPrev.value = u.uIntervalPacked.value;
+    u.uIntervalTexSizePrev.value.copy(u.uIntervalTexSize.value);
     u.uIntervalLayoutPrev.value = t.prevLayout;
     u.uRampTexPrev.value = t.prevRamp;
     u.uModePrev.value = u.uMode.value;
@@ -796,6 +799,8 @@ function applyColorOptions(sceneCtx, opts, { crossfade }) {
   t.layout = textures?.layout ?? null;
   t.ramp = createRampTexture(colorLayer);
   u.uIntervalTex.value = t.interval;
+  u.uIntervalPacked.value = 1;
+  if (packed) u.uIntervalTexSize.value.set(packed.width, packed.height);
   u.uIntervalLayout.value = t.layout;
   u.uRampTex.value = t.ramp;
   u.uMode.value = mode === 'none' ? 0 : 1;

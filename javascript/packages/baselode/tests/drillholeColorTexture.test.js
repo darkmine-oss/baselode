@@ -289,6 +289,26 @@ describe('packIntervalLayer', () => {
     expectPackedMatchesLayer(packIntervalLayer(mixed(), { maxTextureSize: 32 }));
   });
 
+  it('stores a row of one value in one texel at any width', () => {
+    // 2,050 holes 2,047 texels deep on a 2,048 GPU: constant rows take one
+    // texel each, so the short interval in the last hole survives.
+    const holesMeta = manyHoles(2050);
+    const intervalsByHole = Object.fromEntries(holesMeta.map((h) => [h.id, [{ from: 0, to: 100, value: 'a' }]]));
+    intervalsByHole.H2049 = [{ from: 0, to: 99.9, value: 'a' }, { from: 99.9, to: 100, value: 'b' }];
+    const layer = buildDrillholeColorLayer(holesMeta, { mode: 'categorical', depthTexels: 2047, intervalsByHole });
+    const packed = packIntervalLayer(layer, { maxTextureSize: 2048 });
+    expect(packed.lossy).toBe(false);
+    expect(packed.texels[0]).toBe(1);
+    expect(packed.texels[2049]).toBe(2047);
+    expect(packedValue(packed, 2049, 0.9999)).toBe(layer.intervalData[2049 * 2047 + 2046]);
+    expect(packedValue(packed, 2049, 0.9999)).not.toBe(packedValue(packed, 2049, 0.5));
+    expectPackedMatchesLayer(packIntervalLayer(buildDrillholeColorLayer(manyHoles(3), {
+      mode: 'categorical',
+      depthTexels: 17,
+      intervalsByHole: { H0: [{ from: 0, to: 100, value: 'a' }], H2: [{ from: 0, to: 40, value: 'b' }] },
+    })));
+  });
+
   it('keeps the per-hole layout within the GPU texture limit', () => {
     const holesMeta = manyHoles(3000);
     const intervalsByHole = Object.fromEntries(holesMeta.map((h) => [h.id, [{ from: 0, to: 50, value: 'a' }]]));

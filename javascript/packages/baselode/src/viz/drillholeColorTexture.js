@@ -347,9 +347,7 @@ export function packIntervalLayer(layer, opts = {}) {
   const full = source.width;
   const holes = source.height;
   const rows = source.intervalData;
-  const halfFloat = halfFloatIsExact(source);
-  const { toHalfFloat } = THREE.DataUtils;
-  const data = halfFloat ? new Uint16Array(size.width * size.height) : new Float32Array(size.width * size.height);
+  let data = new Float32Array(size.width * size.height);
   const layoutSize = packedTextureSize(holes, opts.holeTextureWidth || holeTextureWidth(maxSize));
   const layout = new Float32Array(layoutSize.width * layoutSize.height * 4);
   let offset = 0;
@@ -361,12 +359,11 @@ export function packIntervalLayer(layer, opts = {}) {
     if (count === 0) continue;
     const base = h * full;
     const stride = full / count;
-    for (let i = 0; i < count; i += 1) {
-      const v = rows[base + i * stride];
-      data[offset + i] = halfFloat ? toHalfFloat(v) : v;
-    }
+    for (let i = 0; i < count; i += 1) data[offset + i] = rows[base + i * stride];
     offset += count;
   }
+  const halfFloat = halfFloatIsExact(data.subarray(0, offset), source.rampContinuous);
+  if (halfFloat) data = Uint16Array.from(data, THREE.DataUtils.toHalfFloat);
   return {
     layer: source, data, width: size.width, height: size.height, halfFloat,
     layout, layoutWidth: layoutSize.width, layoutHeight: layoutSize.height,
@@ -374,8 +371,9 @@ export function packIntervalLayer(layer, opts = {}) {
   };
 }
 
-// Texels each hole needs at its coarsest exact power-of-two stride (a
-// divisor of the row width, so full / stride is a whole count).
+// Texels each hole needs: one for a row of one value at any width, else
+// its coarsest exact power-of-two stride (a divisor of the row width, so
+// full / stride is a whole count).
 function exactRowTexels(layer) {
   const full = layer.width;
   const holes = layer.height;
@@ -386,14 +384,17 @@ function exactRowTexels(layer) {
   for (let h = 0; h < holes; h += 1) {
     const base = h * full;
     let stride = maxStride;
-    let empty = rows[base] < 0; // until a change of value
+    let changes = false;
     for (let x = 1; x < full; x += 1) {
       if (rows[base + x] === rows[base + x - 1]) continue;
-      empty = false;
+      changes = true;
       stride = Math.min(stride, x & -x);
       if (stride === 1) break;
     }
-    if (empty) continue; // no data anywhere: no texels
+    if (!changes) {
+      if (rows[base] < 0) continue; // no data anywhere: no texels
+      stride = full;
+    }
     texels[h] = full / stride;
     total += texels[h];
   }
@@ -444,19 +445,18 @@ function nearestDataTexture(tex) {
 }
 
 /**
- * Whether storing the layer's values as half floats changes no colour: on a
+ * Whether storing the packed values as half floats changes no colour: on a
  * stepped ramp, every distinct value picks the same ramp texel (and sign)
  * as at full precision. A continuous ramp is linearly filtered, so any
  * change of value can change its colour: never half floats.
  */
-function halfFloatIsExact(layer) {
-  if (layer.rampContinuous) return false;
+function halfFloatIsExact(values, rampContinuous) {
+  if (rampContinuous) return false;
   const { toHalfFloat, fromHalfFloat } = THREE.DataUtils;
   const rampTexel = (t) => Math.min(RAMP_WIDTH - 1, Math.max(0, Math.floor(t * RAMP_WIDTH)));
   const seen = new Set();
-  const rows = layer.intervalData;
-  for (let i = 0; i < rows.length; i += 1) {
-    const v = rows[i];
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i];
     if (seen.has(v)) continue;
     seen.add(v);
     const h = fromHalfFloat(toHalfFloat(v));
