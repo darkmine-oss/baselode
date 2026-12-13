@@ -39,6 +39,31 @@ export function spriteScaleForPixels(camera, viewportHeight, pixels) {
  * @returns {THREE.Sprite|null}
  */
 export function createTextSprite(text, opts = {}) {
+  const label = createTextTexture(text, opts);
+  if (!label) return null;
+  const material = new THREE.SpriteMaterial({
+    map: label.texture,
+    sizeAttenuation: false,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.userData.aspect = label.aspect;
+  sprite.userData.pixelHeight = label.pixelHeight;
+  sprite.userData.isLabel = true;
+  sprite.renderOrder = 1000;
+  return sprite;
+}
+
+/**
+ * Draw a text label (as for createTextSprite) into a canvas texture.
+ * @param {string} text
+ * @param {object} [opts] - the createTextSprite options
+ * @returns {{texture: THREE.CanvasTexture, aspect: number, pixelHeight: number}|null}
+ *   null outside a browser or without a 2D canvas context
+ */
+export function createTextTexture(text, opts = {}) {
   if (typeof document === 'undefined') return null;
   const fontSize = opts.fontSize ?? 12;
   const fontFamily = opts.fontFamily || 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -72,19 +97,7 @@ export function createTextSprite(text, opts = {}) {
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
-  const material = new THREE.SpriteMaterial({
-    map: texture,
-    sizeAttenuation: false,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  });
-  const sprite = new THREE.Sprite(material);
-  sprite.userData.aspect = w / h;
-  sprite.userData.pixelHeight = h;
-  sprite.userData.isLabel = true;
-  sprite.renderOrder = 1000;
-  return sprite;
+  return { texture, aspect: w / h, pixelHeight: h };
 }
 
 /**

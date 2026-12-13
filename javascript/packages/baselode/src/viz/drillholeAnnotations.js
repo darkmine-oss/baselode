@@ -4,13 +4,22 @@
  */
 import * as THREE from 'three';
 import { holeBaseColor } from './drillholeColorTexture.js';
-import { applySpritePixelSize, createTextSprite, disposeSprite } from './sceneSprites.js';
+import { applySpritePixelSize, createTextTexture, disposeSprite } from './sceneSprites.js';
 
 /**
  * Collar markers, hole-id labels and collar drop lines for the drillhole
  * layer.  All three are cheap: two instanced meshes, one sprite per hole and
- * one line segment per hole.
+ * one line segment per hole.  A label's text is drawn into a texture only
+ * when it is first shown, and at most MAX_HOLE_LABEL_TEXTURES are kept, so
+ * a large project does not hold one GPU texture per hole.
  */
+
+/** The most hole labels shown, and label textures kept, at one time. */
+export const MAX_HOLE_LABEL_TEXTURES = 1024;
+
+// Shared by every label sprite that has no texture yet; such sprites are
+// never visible, so this material is never drawn.
+const UNDRAWN_LABEL_MATERIAL = new THREE.SpriteMaterial({ visible: false });
 
 /**
  * Build collar markers as two instanced meshes (a filled disc in the hole's
@@ -110,15 +119,46 @@ export function buildHoleLabels(holesMeta, singlePointHoles = [], opts = {}) {
     ...holesMeta.map((h) => ({ point: h.collar, id: h.id })),
     ...singlePointHoles.map((h) => ({ point: h.point, id: h.id })),
   ];
+  if (typeof document === 'undefined') return group; // no canvas to draw text
+  group.userData.labelStyle = { fontSize: 11, ...style };
+  group.userData.labelTextures = new Set(); // sprites holding a texture, least recently shown first
   entries.forEach((e) => {
-    const sprite = createTextSprite(e.id, { fontSize: 11, ...style });
-    if (!sprite) return;
+    const sprite = new THREE.Sprite(UNDRAWN_LABEL_MATERIAL);
+    sprite.visible = false;
+    sprite.renderOrder = 1000;
+    sprite.userData.isLabel = true;
+    sprite.userData.labelText = e.id;
     sprite.position.copy(e.point).sub(origin).add(new THREE.Vector3(0, 0, lift));
     sprite.userData.anchor = e.point.clone();
     sprite.userData.holeId = e.id;
     group.add(sprite);
   });
   return group;
+}
+
+// Give a label sprite its own texture and material; false when the text
+// cannot be drawn (no 2D canvas).
+function drawLabel(group, sprite) {
+  if (sprite.material !== UNDRAWN_LABEL_MATERIAL) return true;
+  const label = createTextTexture(sprite.userData.labelText, group.userData.labelStyle);
+  if (!label) return false;
+  sprite.material = new THREE.SpriteMaterial({
+    map: label.texture,
+    sizeAttenuation: false,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  sprite.userData.aspect = label.aspect;
+  sprite.userData.pixelHeight = label.pixelHeight;
+  return true;
+}
+
+function releaseLabel(sprite) {
+  if (sprite.material === UNDRAWN_LABEL_MATERIAL) return;
+  disposeSprite(sprite);
+  sprite.material = UNDRAWN_LABEL_MATERIAL;
+  sprite.visible = false;
 }
 
 /**
@@ -168,20 +208,55 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
   const px = opts.pixelHeight ?? 18;
   const fadeStart = opts.fadeStart ?? Infinity;
   const fadeEnd = opts.fadeEnd ?? Infinity;
+  const limit = Math.max(0, Math.floor(opts.maxLabels ?? MAX_HOLE_LABEL_TEXTURES));
   const camPos = opts.origin ? camera.position.clone().sub(opts.origin) : camera.position;
-  const ortho = Boolean(camera.isOrthographicCamera);
-  labelGroup.children.forEach((sprite) => {
+  const fades = !camera.isOrthographicCamera && Number.isFinite(fadeStart);
+  const sprites = labelGroup.children;
+  const n = sprites.length;
+  let scratch = labelGroup.userData.labelScratch;
+  if (!scratch || scratch.distance.length < n) {
+    scratch = { distance: new Float64Array(n), opacity: new Float32Array(n) };
+    labelGroup.userData.labelScratch = scratch;
+  }
+  const { distance, opacity } = scratch;
+  let candidates = 0;
+  for (let i = 0; i < n; i += 1) {
+    const d = camPos.distanceTo(sprites[i].position);
+    const o = !fades ? 1 : d <= fadeStart ? 1 : d >= fadeEnd ? 0 : 1 - (d - fadeStart) / (fadeEnd - fadeStart);
+    distance[i] = d;
+    opacity[i] = o;
+    if (o > 0.02) candidates += 1;
+  }
+  // More labels in view than the limit: show the nearest ones.
+  let cutoff = Infinity;
+  if (candidates > limit) {
+    const near = new Float64Array(candidates);
+    for (let i = 0, k = 0; i < n; i += 1) if (opacity[i] > 0.02) near[k++] = distance[i];
+    near.sort();
+    cutoff = limit > 0 ? near[limit - 1] : -Infinity;
+  }
+  const drawn = labelGroup.userData.labelTextures || new Set();
+  labelGroup.userData.labelTextures = drawn;
+  let shown = 0;
+  for (let i = 0; i < n; i += 1) {
+    const sprite = sprites[i];
+    const show = opacity[i] > 0.02 && distance[i] <= cutoff && shown < limit && drawLabel(labelGroup, sprite);
+    sprite.visible = show;
+    if (!show) continue;
+    shown += 1;
+    drawn.delete(sprite); // most recently shown last
+    drawn.add(sprite);
     applySpritePixelSize(sprite, camera, viewportHeight, px);
-    if (ortho || !Number.isFinite(fadeStart)) {
-      sprite.material.opacity = 1;
-      sprite.visible = true;
-      return;
-    }
-    const d = camPos.distanceTo(sprite.position);
-    const o = d <= fadeStart ? 1 : d >= fadeEnd ? 0 : 1 - (d - fadeStart) / (fadeEnd - fadeStart);
-    sprite.material.opacity = o;
-    sprite.visible = o > 0.02;
-  });
+    sprite.material.opacity = fades ? opacity[i] : 1;
+  }
+  // Keep textures for labels just hidden, up to the limit, so orbiting back
+  // does not redraw them; release the least recently shown beyond it.
+  for (const sprite of drawn) {
+    if (drawn.size <= Math.max(limit, shown)) break;
+    if (sprite.visible) continue;
+    drawn.delete(sprite);
+    releaseLabel(sprite);
+  }
 }
 
 /**
@@ -189,8 +264,9 @@ export function updateLabelSprites(labelGroup, camera, viewportHeight, opts = {}
  */
 export function disposeAnnotationGroup(obj) {
   if (!obj) return;
+  obj.userData?.labelTextures?.clear?.();
   obj.traverse((child) => {
-    if (child.isSprite) { disposeSprite(child); return; }
+    if (child.isSprite) { releaseLabel(child); return; }
     child.geometry?.dispose?.();
     if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose?.());
     else child.material?.dispose?.();

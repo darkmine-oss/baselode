@@ -1,0 +1,139 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  MAX_HOLE_LABEL_TEXTURES,
+  buildHoleLabels,
+  disposeAnnotationGroup,
+  updateLabelSprites,
+} from '../src/viz/drillholeAnnotations.js';
+
+// Holes on a 100 m grid, collars at z = 0.
+function gridHoles(count, spacing = 100) {
+  const width = Math.ceil(Math.sqrt(count));
+  return Array.from({ length: count }, (_, i) => ({
+    id: `H${i}`,
+    index: i,
+    collar: new THREE.Vector3((i % width) * spacing, Math.floor(i / width) * spacing, 0),
+  }));
+}
+
+function drawnTextures(group) {
+  return group.children.filter((s) => s.material.map).map((s) => s.material.map);
+}
+
+describe('hole labels', () => {
+  let canvases;
+  beforeEach(() => {
+    canvases = 0;
+    const context = {
+      font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textBaseline: '',
+      measureText: (text) => ({ width: String(text).length * 6 }),
+      scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {},
+      closePath() {}, fill() {}, stroke() {}, fillText() {},
+    };
+    vi.stubGlobal('document', {
+      createElement: () => { canvases += 1; return { width: 0, height: 0, getContext: () => context }; },
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('draws no label text while the labels have not been shown', () => {
+    const group = buildHoleLabels(gridHoles(50000), [], { lift: 5 });
+    expect(group.children).toHaveLength(50000);
+    expect(canvases).toBe(0);
+    expect(group.children.every((s) => !s.visible && !s.material.map)).toBe(true);
+    expect(new Set(group.children.map((s) => s.material)).size).toBe(1); // one shared, never-drawn material
+    group.visible = false; // hidden labels are never drawn
+    updateLabelSprites(group, new THREE.PerspectiveCamera(), 800);
+    expect(canvases).toBe(0);
+  });
+
+  it('draws a label only when it is first shown, then reuses it', () => {
+    const group = buildHoleLabels(gridHoles(400), [], { lift: 5 });
+    const camera = new THREE.PerspectiveCamera(28, 1, 1, 1e6);
+    camera.position.set(0, 0, 300); // above the first hole
+    camera.lookAt(0, 0, 0);
+    updateLabelSprites(group, camera, 800, { pixelHeight: 18, fadeStart: 300, fadeEnd: 500 });
+    const shown = group.children.filter((s) => s.visible);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.length).toBeLessThan(400);
+    expect(canvases).toBe(shown.length);
+    expect(shown.every((s) => s.material.map && s.userData.aspect > 0 && s.scale.y > 0)).toBe(true);
+    expect(group.children.filter((s) => !s.visible).every((s) => !s.material.map)).toBe(true);
+    // Labels between fadeStart and fadeEnd fade as before.
+    const faded = shown.filter((s) => s.material.opacity < 1);
+    expect(faded.length).toBeGreaterThan(0);
+    updateLabelSprites(group, camera, 800, { pixelHeight: 18, fadeStart: 300, fadeEnd: 500 });
+    expect(canvases).toBe(shown.length);
+  });
+
+  it('shows the nearest labels when more are in view than the limit', () => {
+    const group = buildHoleLabels(gridHoles(400), [], { lift: 5 });
+    const camera = new THREE.OrthographicCamera(-2000, 2000, 2000, -2000, 1, 1e6);
+    camera.position.set(0, 0, 1000);
+    camera.lookAt(0, 0, 0);
+    updateLabelSprites(group, camera, 800, { maxLabels: 10 });
+    const shown = group.children.filter((s) => s.visible);
+    expect(shown).toHaveLength(10);
+    expect(canvases).toBe(10);
+    const nearest = [...group.children]
+      .sort((a, b) => camera.position.distanceTo(a.position) - camera.position.distanceTo(b.position))
+      .slice(0, 10);
+    expect(new Set(shown)).toEqual(new Set(nearest));
+    expect(shown.every((s) => s.material.opacity === 1)).toBe(true); // orthographic: no fade
+  });
+
+  it('keeps at most the limit of label textures as the view moves', () => {
+    const group = buildHoleLabels(gridHoles(400), [], { lift: 5 });
+    const camera = new THREE.OrthographicCamera(-2000, 2000, 2000, -2000, 1, 1e6);
+    const disposed = new Set();
+    for (const x of [0, 600, 1200, 1800, 600]) {
+      camera.position.set(x, x, 1000);
+      updateLabelSprites(group, camera, 800, { maxLabels: 10 });
+      drawnTextures(group).forEach((t) => {
+        if (!t.userData.watched) {
+          t.userData.watched = true;
+          t.addEventListener('dispose', () => disposed.add(t));
+        }
+      });
+      expect(drawnTextures(group).length).toBeLessThanOrEqual(10);
+      expect(group.children.filter((s) => s.visible)).toHaveLength(10);
+    }
+    expect(disposed.size).toBeGreaterThan(0);
+    expect(drawnTextures(group).some((t) => disposed.has(t))).toBe(false);
+  });
+
+  it('defaults to a limit that covers a demo-sized project', () => {
+    expect(MAX_HOLE_LABEL_TEXTURES).toBeGreaterThanOrEqual(1000);
+    const group = buildHoleLabels(gridHoles(600), [], { lift: 5 });
+    const camera = new THREE.OrthographicCamera(-5000, 5000, 5000, -5000, 1, 1e6);
+    camera.position.set(1200, 1200, 1000);
+    updateLabelSprites(group, camera, 800);
+    expect(group.children.filter((s) => s.visible)).toHaveLength(600);
+  });
+
+  it('releases drawn label textures on dispose and leaves other groups drawable', () => {
+    const first = buildHoleLabels(gridHoles(20), [], { lift: 5 });
+    const camera = new THREE.OrthographicCamera(-2000, 2000, 2000, -2000, 1, 1e6);
+    camera.position.set(0, 0, 1000);
+    updateLabelSprites(first, camera, 800);
+    const textures = drawnTextures(first);
+    expect(textures).toHaveLength(20);
+    let disposed = 0;
+    textures.forEach((t) => t.addEventListener('dispose', () => { disposed += 1; }));
+    disposeAnnotationGroup(first);
+    expect(disposed).toBe(20);
+    const second = buildHoleLabels(gridHoles(20), [], { lift: 5 });
+    updateLabelSprites(second, camera, 800);
+    expect(second.children.filter((s) => s.visible)).toHaveLength(20);
+  });
+
+  it('builds no labels without a document', () => {
+    vi.unstubAllGlobals();
+    expect(buildHoleLabels(gridHoles(5)).children).toHaveLength(0);
+  });
+});
