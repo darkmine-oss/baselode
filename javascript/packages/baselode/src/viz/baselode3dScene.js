@@ -780,6 +780,10 @@ class Baselode3DScene {
 
   getViewState() { return getViewState(this); }
   setViewState(viewState) {
+    const { camera = {}, target = {} } = viewState || {};
+    const values = [camera.x, camera.y, camera.z, target.x, target.y, target.z];
+    // An incomplete view changes nothing, so it does not interrupt either.
+    if (!values.every(Number.isFinite)) return false;
     this._takeCamera();
     const applied = setViewState(this, viewState);
     this._syncWalkHeading();
@@ -856,14 +860,26 @@ class Baselode3DScene {
     }
   }
 
-  /** Point walk controls the way the camera now faces. @private */
+  /**
+   * Point walk controls the way the camera now faces. Their sync clamps
+   * the pitch short of vertical and re-aims the camera; the camera keeps
+   * the orientation it was given.
+   * @private
+   */
   _syncWalkHeading() {
-    if (this.flyControls?.enabled) this.flyControls.syncFromCamera?.();
+    if (!this.flyControls?.enabled || !this.camera) return;
+    const orientation = this.camera.quaternion.clone();
+    this.flyControls.syncFromCamera?.();
+    this.camera.quaternion.copy(orientation);
   }
 
-  /** Stop a camera animation in progress (such as a fit), where it is. */
+  /**
+   * Stop a camera animation (such as a fit) or gizmo turn in progress,
+   * where it is, and keep walk mode facing the camera's direction.
+   */
   stopCameraAnimation() {
-    cancelCameraTween(this);
+    this._takeCamera();
+    this._syncWalkHeading();
   }
 
   focusOnLastBounds(padding = 1.2, opts = {}) {
@@ -954,6 +970,8 @@ class Baselode3DScene {
   }
 
   setControlMode(mode = 'orbit') {
+    // A gizmo turn would carry on and re-enable orbit input when it ends.
+    this._takeCamera();
     setControlMode(this, mode);
   }
 

@@ -285,6 +285,44 @@ describe('Baselode3DScene.dispose', async () => {
     expect(scene.flyControls.syncFromCamera).toHaveBeenCalled();
   });
 
+  it('leaves the camera alone for an incomplete view', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.controls = { enabled: false, target: new THREE.Vector3(), update() {} };
+    scene.gizmo = { animating: true, dispose() {} };
+    expect(scene.setViewState({ zoom: 2 })).toBe(false);
+    expect(scene.gizmo.animating).toBe(true);
+  });
+
+  it('keeps a straight-down view when syncing walk mode', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e6);
+    scene.camera.up.set(0, 0, 1);
+    scene.controls = { enabled: true, target: new THREE.Vector3(), update() {} };
+    scene.flyControls = {
+      enabled: true,
+      // As WalkControls does: clamp the pitch and re-aim the camera.
+      syncFromCamera: vi.fn(() => { scene.camera.rotateX(0.02); }),
+    };
+    scene.setViewState({ camera: { x: 0, y: 0, z: 10_000 }, target: { x: 0, y: 0, z: 0 } });
+    const forward = new THREE.Vector3();
+    scene.camera.getWorldDirection(forward);
+    expect(forward.z).toBeCloseTo(-1, 5); // a 0.02 rad clamp would be 2e-4 off
+    expect(scene.flyControls.syncFromCamera).toHaveBeenCalled();
+  });
+
+  it('stops a gizmo turn when switching to walk mode', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1000);
+    scene.controls = { enabled: false, target: new THREE.Vector3(), update() {} };
+    scene.gizmo = { animating: true, dispose() {} };
+    scene.flyControls = { enabled: false, syncFromCamera() {}, setSpeedFromBounds() {} };
+    scene.setControlMode('fly');
+    expect(scene.gizmo.animating).toBe(false);
+    expect(scene.controls.enabled).toBe(false);
+    expect(scene.flyControls.enabled).toBe(true);
+  });
+
   it('re-enables orbit input when the background replaces the gizmo', () => {
     const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
     scene.scene = new THREE.Scene();
