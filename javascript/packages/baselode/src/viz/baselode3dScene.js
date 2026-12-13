@@ -442,7 +442,7 @@ class Baselode3DScene {
     for (const [id, layer] of this.rasterOverlays ?? []) {
       const map = layer?.mesh?.material?.map;
       const entry = seen.get(id);
-      if (!entry || entry.map !== map || entry.version !== map?.version) return true;
+      if (!entry || entry.id !== map?.id || entry.version !== map?.version) return true;
     }
     return false;
   }
@@ -453,7 +453,8 @@ class Baselode3DScene {
     seen.clear();
     for (const [id, layer] of this.rasterOverlays ?? []) {
       const map = layer?.mesh?.material?.map;
-      seen.set(id, { map, version: map?.version });
+      // Ids only, so a removed overlay's texture is not kept in memory.
+      seen.set(id, { id: map?.id, version: map?.version });
     }
   }
 

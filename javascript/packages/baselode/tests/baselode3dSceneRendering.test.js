@@ -408,6 +408,16 @@ describe('raster overlay textures', () => {
     expect(scene._tick(64, 0.016)).toBe(false);
   });
 
+  it('keeps no reference to overlay textures', async () => {
+    const { scene, add, remove } = await overlayScene();
+    const texture = new THREE.Texture();
+    add('r', texture);
+    scene._tick(0, 0.016);
+    remove('r');
+    const held = [...scene._overlayTextureVersions.values()].some((entry) => Object.values(entry).includes(texture));
+    expect(held).toBe(false);
+  });
+
   it('leaves textures untouched', async () => {
     const { add } = await overlayScene();
     const texture = Object.preventExtensions(new THREE.Texture());
