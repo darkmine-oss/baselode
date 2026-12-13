@@ -436,6 +436,51 @@ describe('Baselode3DScene.dispose', async () => {
     expect(scene.controls.enabled).toBe(false);
   });
 
+  it('fits along the walking direction, not toward a stale orbit target', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e5);
+    scene.camera.up.set(0, 0, 1);
+    scene.controls = { enabled: false, target: new THREE.Vector3(0, 0, 0), update() {} };
+    scene.controlMode = 'fly';
+    // Walked past the orbit target, looking north (+Y).
+    scene.camera.position.set(0, 50, 0);
+    scene.camera.lookAt(0, 100, 0);
+    scene.lastBounds = { minX: -10, maxX: 10, minY: 190, maxY: 210, minZ: -10, maxZ: 10 };
+    scene.focusOnLastBounds(1.2, { animate: false });
+    const forward = new THREE.Vector3();
+    scene.camera.getWorldDirection(forward);
+    expect(forward.y).toBeGreaterThan(0.99); // still facing north
+    expect(scene.camera.position.y).toBeLessThan(190); // south of the content
+  });
+
+  it('keeps a straight-down view when switching to walk mode', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    scene.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 1e6);
+    scene.camera.up.set(0, 0, 1);
+    scene.camera.position.set(0, 0, 10_000);
+    scene.camera.lookAt(0, 0, 0);
+    scene.controls = { enabled: true, target: new THREE.Vector3(), update() {} };
+    scene.flyControls = {
+      enabled: false,
+      syncFromCamera: vi.fn(() => { scene.camera.rotateX(0.02); }), // clamps and re-aims
+      setSpeedFromBounds() {},
+    };
+    scene.setControlMode('fly');
+    const forward = new THREE.Vector3();
+    scene.camera.getWorldDirection(forward);
+    expect(forward.z).toBeCloseTo(-1, 5);
+  });
+
+  it('ignores start events from a replaced gizmo', () => {
+    const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
+    const old = new THREE.EventDispatcher();
+    scene.gizmo = old;
+    scene._watchGizmo();
+    scene.gizmo = new THREE.EventDispatcher();
+    old.dispatchEvent({ type: 'start' }); // its surviving document listener
+    expect(scene._gizmoInteracting).toBeFalsy();
+  });
+
   it('forgets a cancelled gizmo turn when the background changes later', () => {
     const scene = new RealScene({ environment: false, pivotIndicator: false, keyboard: false });
     scene.scene = new THREE.Scene();

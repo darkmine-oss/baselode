@@ -1140,7 +1140,9 @@ class Baselode3DScene {
    */
   _watchGizmo() {
     const gizmo = this.gizmo;
-    gizmo.addEventListener('start', () => { this._gizmoInteracting = true; });
+    // A replaced gizmo's surviving document listener can still start a turn
+    // nobody will finish or draw: only the live gizmo counts.
+    gizmo.addEventListener('start', () => { if (this.gizmo === gizmo) this._gizmoInteracting = true; });
     gizmo.addEventListener('change', () => this.requestRender());
     // Releasing a drag clears the face highlight without a 'change' event.
     gizmo.addEventListener('end', () => {

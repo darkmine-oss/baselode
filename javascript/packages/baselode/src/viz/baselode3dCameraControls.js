@@ -125,6 +125,11 @@ export function fitDistanceForRadius(camera, radius, padding = 1.15) {
 }
 
 function viewDirection(state, fallback = { x: 1, y: 1, z: 1 }) {
+  // Walking moves the camera without moving the orbit target, so in walk
+  // mode the target can lie anywhere, even behind: use where it looks.
+  if (state.controlMode === 'fly' && state.camera.getWorldDirection) {
+    return state.camera.getWorldDirection(state.camera.position.clone()).negate();
+  }
   const target = state.controls.target;
   const dir = state.camera.position.clone().sub(target);
   const len = dir.length();
@@ -368,7 +373,11 @@ export function setControlMode(state, mode = 'orbit') {
     if (state.controls) state.controls.enabled = false;
     if (state.flyControls) {
       state.flyControls.enabled = true;
+      // Walk controls re-aim the camera with a pitch clamped short of
+      // vertical; the view keeps the orientation it had.
+      const orientation = state.camera?.quaternion.clone();
       state.flyControls.syncFromCamera?.();
+      if (orientation) state.camera.quaternion.copy(orientation);
       state.flyControls.setSpeedFromBounds?.(state.lastBounds);
     }
   } else {
