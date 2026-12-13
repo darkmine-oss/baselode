@@ -118,11 +118,12 @@ const PIVOT_LINGER_MS = 450;
  *
  * Frames are drawn on demand: when the camera moves, an animation (camera
  * tween, colour crossfade, pivot fade, gizmo turn) is running, or the view is
- * invalidated. Every public method invalidates the view, and so does
- * `requestRender()`. Code that changes three.js objects directly (for
- * example through `scene.scene` or the exported scene-module functions) is
- * picked up by a low-rate idle refresh; call `requestRender()` to show it
- * immediately. Pass `renderMode: 'continuous'` to draw every frame.
+ * invalidated. Every public method and exported scene-module function
+ * invalidates the view, and so does `requestRender()`. Code that changes
+ * three.js objects directly (for example through `scene.scene`) must call
+ * `requestRender()`, or the change shows only with the next frame drawn for
+ * another reason. Pass `idleRenderIntervalMs` for a periodic refresh, or
+ * `renderMode: 'continuous'` to draw every frame.
  */
 class Baselode3DScene {
   constructor(options = {}) {
