@@ -96,6 +96,7 @@ COMMENT_COLUMN_NAMES = {
     "notes", "note",
     "description", "remarks", "remark",
     "log_description", "struct_comment", "structcomment",
+    "geology_description",
 }
 
 # Sentinel ``color_by`` value selecting the graded (value-coloured)

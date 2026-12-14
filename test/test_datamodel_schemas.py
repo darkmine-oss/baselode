@@ -23,7 +23,12 @@ Two layers:
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
+
+import baselode.datamodel.regen_schemas
+import baselode.drill.columns
+import baselode.drill.data
 
 from baselode.datamodel.schemas import (
     ALL_MODELS,
@@ -143,3 +148,148 @@ class TestRepoRootDiscovery:
         # never find a repo root.
         with pytest.raises(RuntimeError, match="source checkout"):
             _find_repo_root(tmp_path)
+
+
+class TestColumnContract:
+    """The ``columns`` section the JS package reads its column metadata from."""
+
+    def test_contract_mirrors_python_column_metadata(self):
+        columns = json.loads(baselode.datamodel.regen_schemas.render())["columns"]
+        assert columns["column_map"] == baselode.drill.data.DEFAULT_COLUMN_MAP
+        assert columns["hidden_columns"] == sorted(baselode.drill.columns.HIDDEN_COLUMNS)
+        assert columns["comment_column_names"] == sorted(baselode.drill.columns.COMMENT_COLUMN_NAMES)
+        assert columns["chart_options"] == baselode.drill.columns.CHART_OPTIONS
+
+    def test_geology_text_maps_to_comments(self):
+        df = baselode.drill.data.standardize_columns(pd.DataFrame({
+            "HoleID": ["A"], "Geology_Description": ["fresh basalt"], "STR": [45], "Dec": [1.5],
+        }))
+        assert list(df.columns) == ["hole_id", "comments", "strike", "declination"]
+        assert "geology_description" not in baselode.drill.data.DEFAULT_COLUMN_MAP
+
+    def test_first_populated_alias_wins(self):
+        df = baselode.drill.data.standardize_columns(pd.DataFrame({
+            "Description": ["Joint", None], "StructComment": [None, "Vein"],
+        }))
+        assert df["comments"].tolist() == ["Joint", "Vein"]
+
+    def test_long_geology_pivots_explicit_values_over_descriptions(self):
+        long = pd.DataFrame({
+            "hole_id": ["A", "A"], "from": [0.0, 0.0], "to": [10.0, 10.0],
+            "geology_code": ["lith1", "weath"], "geology_value": ["BIF", "OX"],
+            "description": ["banded iron", "banded iron"],
+        })
+        wide = baselode.drill.data.load_geology(long, flat=False, keep_all=True)
+        assert len(wide) == 1
+        assert wide["lith1"].tolist() == ["BIF"]
+        assert wide["weath"].tolist() == ["OX"]
+
+    def test_blank_alias_does_not_hide_a_populated_one(self):
+        df = baselode.drill.data.standardize_columns(pd.DataFrame({
+            "Description": ["", "", None], "StructComment": ["Vein", "", None], "Dip": [10, 20, 30],
+        }))
+        assert df["comments"].tolist()[:2] == ["Vein", ""]
+        assert pd.isna(df["comments"].iloc[2])
+        assert df["dip"].tolist() == [10, 20, 30]
+
+    def test_long_geology_keeps_comments_out_of_the_interval_keys(self):
+        long = pd.DataFrame({
+            "hole_id": ["A", "A", "A", "A"], "from": [0.0, 0.0, 10.0, 10.0], "to": [10.0, 10.0, 20.0, 20.0],
+            "geology_code": ["lith1", "weath", "lith1", "weath"], "geology_value": ["BIF", "OX", "GRN", "FR"],
+            "description": ["banded iron", None, "granite", "fresh granite"],
+        })
+        wide = baselode.drill.data.load_geology(long, flat=False, keep_all=True)
+        assert wide["lith1"].tolist() == ["BIF", "GRN"]
+        assert wide["weath"].tolist() == ["OX", "FR"]
+        assert wide["comments"].tolist() == ["banded iron", "granite"]
+
+    def test_geology_model_keeps_comments(self):
+        geology = pd.DataFrame({
+            "HoleID": ["A"], "From": [0.0], "To": [10.0], "Lith1": ["FG"], "GeologyComment": ["Fresh granite"],
+        })
+        out = baselode.drill.data.load_geology(geology, keep_all=False)
+        assert out["comments"].tolist() == ["Fresh granite"]
+
+    def test_coalescing_keeps_each_alias_value_and_type(self):
+        df = baselode.drill.data.standardize_columns(pd.DataFrame({
+            "HoleID": pd.array([None, 7], dtype="Int64"), "hole_id": ["001", None],
+            "Lith1": pd.Categorical([None, "GRA"]), "lithology": pd.Categorical(["BIF", "XX"]),
+        }))
+        assert df["hole_id"].tolist() == ["001", 7]
+        assert df["geology_code"].tolist() == ["BIF", "GRA"]
+
+    def test_long_geology_merges_a_comments_attribute_with_free_text(self):
+        long = pd.DataFrame({
+            "hole_id": ["A", "A", "A", "A"], "from": [0.0, 0.0, 10.0, 10.0], "to": [10.0, 10.0, 20.0, 20.0],
+            "geology_code": ["lith1", "comments", "lith1", "lith1"], "value": ["BIF", "logged comment", "GRN", "GRN"],
+            "description": ["free text", "free text", "granite", None],
+        })
+        wide = baselode.drill.data.load_geology(long, flat=False, keep_all=False)
+        assert "comments" in wide.columns
+        assert wide["comments"].tolist() == ["logged comment", "granite"]
+
+    def test_earlier_alias_wins_and_blank_text_is_missing(self):
+        df = baselode.drill.data.standardize_columns(pd.DataFrame({
+            "description": ["Band", "   "], "geology_description": ["FG", None], "GeologyComment": [None, "Fresh granite"],
+        }))
+        assert df["comments"].tolist() == ["FG", "Fresh granite"]
+
+    def test_user_mapping_outranks_default_aliases(self):
+        df = baselode.drill.data.standardize_columns(
+            pd.DataFrame({"comment": ["default"], "Notes": ["mine"]}), source_column_map={"notes": "comments"},
+        )
+        assert df["comments"].tolist() == ["mine"]
+
+    def test_long_geology_keeps_legacy_values_over_descriptions(self):
+        long = pd.DataFrame({
+            "hole_id": ["A", "A"], "from": [0.0, 0.0], "to": [10.0, 10.0], "geology_code": ["lith1", "weath"],
+            "description": ["Band", "Band"], "geology_description": ["FG", "OX"],
+        })
+        wide = baselode.drill.data.load_geology(long, flat=False, keep_all=True)
+        assert wide["lith1"].tolist() == ["FG"]
+        assert wide["weath"].tolist() == ["OX"]
+
+    def test_long_geology_keeps_a_source_column_named_like_a_merge_suffix(self):
+        long = pd.DataFrame({
+            "hole_id": ["A", "A"], "from": [0.0, 0.0], "to": [10.0, 10.0], "geology_code": ["lith1", "weath"],
+            "value": ["BIF", "OX"], "description": ["banded", "banded"], "comments__text": ["keep", "keep"],
+            "__baselode_text_comments": ["also keep", "also keep"],
+        })
+        wide = baselode.drill.data.load_geology(long, flat=False, keep_all=True)
+        assert wide["comments__text"].tolist() == ["keep"]
+        assert wide["__baselode_text_comments"].tolist() == ["also keep"]
+        assert wide["comments"].tolist() == ["banded"]
+
+    def test_alias_ranks_match_javascript(self):
+        standardize = baselode.drill.data.standardize_columns
+        assert standardize(pd.DataFrame({"Hole ID": ["A"], "HoleID": ["B"]}))["hole_id"].tolist() == ["B"]
+        mapped = standardize(pd.DataFrame({"hole_type": ["RC"], "Kind": ["DD"]}), source_column_map={"Kind": "hole_type"})
+        assert mapped["hole_type"].tolist() == ["DD"]
+        assert standardize(pd.DataFrame({"company_id": ["X"], "companyid": ["Y"]}))["project_id"].tolist() == ["Y"]
+
+    def test_long_geology_keeps_description_out_of_attribute_values(self):
+        frame = pd.DataFrame({
+            "hole_id": ["A", "A"], "from": [0.0, 0.0], "to": [1.0, 1.0],
+            "geology_code": ["lith", "weath"],
+            "geology_description": ["FG", None],
+            "description": ["Band", "Band"],
+        })
+        out = baselode.drill.data.load_geology(frame, flat=False)
+        row = out.iloc[0]
+        assert row["lith"] == "FG"
+        assert pd.isna(row.get("weath"))  # no weathering value, as on main
+        assert row["comments"] == "Band"
+
+    def test_explicit_mapping_ranked_by_source_spelling(self):
+        frame = pd.DataFrame({"hole_id": ["A"], "Hole ID": ["B"]})
+        out = baselode.drill.data.standardize_columns(frame, source_column_map={"Hole ID": "hole_id"})
+        assert out["hole_id"].tolist() == ["B"]
+
+    def test_wide_table_with_one_collision_stays_fast(self):
+        import time
+        frame = pd.DataFrame([[1] * 4000 + ["A", None]], columns=[f"c{i}" for i in range(4000)] + ["hole_id", "HoleID"])
+        start = time.perf_counter()
+        out = baselode.drill.data.standardize_columns(frame)
+        assert time.perf_counter() - start < 1.0
+        assert out["hole_id"].tolist() == ["A"]
+

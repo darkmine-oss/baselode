@@ -27,6 +27,7 @@ so downstream functions can expect consistent keys.
 import pandas as pd
 import geopandas as gpd
 
+import baselode.datamodel
 from baselode.datamodel import (
     ALPHA,
     AZIMUTH,
@@ -89,16 +90,24 @@ DEFAULT_COLUMN_MAP = {
     DEPTH: ["depth", "survey_depth", "surveydepth", "md", "measured_depth", "dept"],
     ALPHA: ["alpha", "alpha_angle", "alpha_angle_deg", "alpha_2"],
     BETA: ["beta", "beta_angle", "beta_angle_deg", "beta_2"],
-    COMMENTS: ["comment", "comments", "structcomment", "geology_comment", "geologycomment", "geology comment", "lithology_comment", "lithology comment", "geology_description", "geologydescription"]
+    baselode.datamodel.STRIKE: ["strike", "str"],
+    baselode.datamodel.DECLINATION: ["declination", "dec"],
+    COMMENTS: ["comment", "comments", "structcomment", "geology_comment", "geologycomment", "geology comment", "lithology_comment", "lithology comment", "geology_description", "geologydescription", "description"],
 }
 
 # Pivot the DEFAULT_COLUMN_MAP for efficient reverse lookup
 # Maps normalized column names -> standardized baselode column names
+# and their position in that column's alias list.  When several source
+# columns map to one baselode column, the earlier alias wins (so
+# ``geology_description`` beats the generic ``description``).
 _COLUMN_LOOKUP = {}
+_COLUMN_RANK = {}
 for standard_col, variations in DEFAULT_COLUMN_MAP.items():
-    for variation in variations:
+    for rank, variation in enumerate(variations):
         normalized = variation.lower().strip()
         _COLUMN_LOOKUP[normalized] = standard_col
+        # An alias listed twice (e.g. companyId / companyid) keeps its first rank.
+        _COLUMN_RANK.setdefault(normalized, rank)
 
 
 def _frame(df):
@@ -147,7 +156,7 @@ def _first_present_column(df, candidates):
     return None
 
 
-def _flatten_long_interval_table(df, label, code_candidates, value_candidates):
+def _flatten_long_interval_table(df, label, code_candidates, value_candidates, text_columns=()):
     code_col = _first_present_column(df, code_candidates)
     value_col = _first_present_column(df, value_candidates)
 
@@ -156,7 +165,11 @@ def _flatten_long_interval_table(df, label, code_candidates, value_candidates):
             f"{label} long-format table requires code and value columns; found code={code_col}, value={value_col}"
         )
 
-    base_cols = [col for col in df.columns if col not in {code_col, value_col}]
+    # Free text (e.g. comments) varies between the rows of one interval, so
+    # it is kept out of the pivot keys and joined back as the interval's
+    # first populated value.
+    text_cols = [col for col in text_columns if col in df.columns and col not in {code_col, value_col}]
+    base_cols = [col for col in df.columns if col not in {code_col, value_col, *text_cols}]
     if HOLE_ID not in base_cols or FROM not in base_cols or TO not in base_cols:
         raise ValueError(f"{label} long-format table must include columns: {HOLE_ID}, {FROM}, {TO}")
 
@@ -178,6 +191,28 @@ def _flatten_long_interval_table(df, label, code_candidates, value_candidates):
         ]
 
     wide.columns = [str(col).strip() for col in wide.columns]
+    if text_cols:
+        text = df[base_cols + text_cols].copy()
+        for col in text_cols:
+            text[col] = text[col].mask(_is_missing(text[col]))
+        text = text.groupby(base_cols, sort=False).first().reset_index()
+        text.columns = [str(col).strip() for col in text.columns]
+        # Join the text under temporary names no source column uses, then
+        # fill each text column (or the gaps of an attribute pivoted to the
+        # same name, e.g. a "comments" code, which comes first).
+        names = [str(col).strip() for col in text_cols]
+        taken = set(wide.columns) | set(text.columns)
+        temporary = {}
+        for name in names:
+            temp = f"__baselode_text_{name}"
+            while temp in taken:
+                temp = f"_{temp}"
+            taken.add(temp)
+            temporary[name] = temp
+        wide = wide.merge(text.rename(columns=temporary), on=[str(col).strip() for col in base_cols], how="left")
+        for name, temp in temporary.items():
+            joined = wide.pop(temp)
+            wide[name] = _coalesce([wide[name], joined]) if name in wide.columns else joined
     return wide
 
 
@@ -185,6 +220,7 @@ def standardize_columns(df, column_map=None, source_column_map=None):
     column_map = column_map or DEFAULT_COLUMN_MAP
 
     lookup = dict(_COLUMN_LOOKUP)
+    normalized_map = {}
     if source_column_map:
         normalized_map = {
             str(raw_name).lower().strip(): str(expected_name).lower().strip()
@@ -194,14 +230,83 @@ def standardize_columns(df, column_map=None, source_column_map=None):
         lookup.update(normalized_map)
 
     renamed = {}
+    ranks = []
     for col in df.columns:
         key = col.lower().strip()
         mapped = lookup.get(key, key)
         renamed[col] = mapped
+        # Your own mappings first, then unmapped names, then default aliases.
+        ranks.append(-2 if key in normalized_map else _COLUMN_RANK.get(key, -1))
     out = df.rename(columns=renamed)
     if not out.columns.is_unique:
-        out = out.T.groupby(level=0, sort=False).first().T
+        out = _coalesce_duplicate_columns(out, ranks)
     return out
+
+
+def _is_blank(value):
+    return isinstance(value, str) and not value.strip()
+
+
+def _is_missing(series):
+    """Mask of missing values: NaN / None, or a blank (whitespace-only) string."""
+    return series.isna() | series.map(_is_blank).astype(bool)
+
+
+def _coalesce_duplicate_columns(df, ranks):
+    """Merge same-named columns, keeping each row's first populated value.
+
+    Used when several source columns map to one baselode column.  Columns
+    are tried in alias-priority order (*ranks*, then column order), and
+    blank strings count as missing, as in the JavaScript loader, so a blank
+    ``Description`` does not hide a populated ``StructComment``.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Frame whose columns may repeat.
+    ranks : list of int
+        Priority of each column, lower first.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One column per name, in first-seen order.
+    """
+    positions = {}
+    for i, name in enumerate(df.columns):
+        positions.setdefault(name, []).append(i)
+    merged = {}
+    for name, found in positions.items():
+        if len(found) == 1:
+            merged[name] = df.iloc[:, found[0]]
+        else:
+            merged[name] = _coalesce(df.iloc[:, i] for i in sorted(found, key=lambda i: (ranks[i], i)))
+    return pd.DataFrame(merged, index=df.index)
+
+
+def _coalesce(columns):
+    """Each row's first populated value across *columns*, in order.
+
+    Columns of differing or categorical dtypes are combined as ``object`` so
+    no value is cast to another column's type (``"001"`` stays a string).
+
+    Parameters
+    ----------
+    columns : iterable of pandas.Series
+        Aligned columns, highest priority first.
+
+    Returns
+    -------
+    pandas.Series
+    """
+    columns = list(columns)
+    dtypes = {str(col.dtype) for col in columns}
+    if len(columns) > 1 and (len(dtypes) > 1 or any(isinstance(col.dtype, pd.CategoricalDtype) for col in columns)):
+        columns = [col.astype(object) for col in columns]
+    value = columns[0]
+    for other in columns[1:]:
+        value = value.mask(_is_missing(value) & ~_is_missing(other), other)
+    return value
 
 
 def load_table(source,
@@ -391,20 +496,40 @@ def load_geotechnical(source, source_column_map=None, keep_all=True, **kwargs):
     return df.sort_values([HOLE_ID, FROM])
 
 
+# Long-format geology keeps a generic "description" column apart from the
+# attribute values (e.g. a legacy geology_description column) until after the
+# pivot, then uses it to fill the interval's comments.
+_LONG_GEOLOGY_TEXT = "__baselode_geology_text"
+
+
+def _load_long_geology(source, source_column_map, **kwargs):
+    user_map = dict(source_column_map or {})
+    mapped_by_user = {str(name).lower().strip() for name in user_map if name is not None}
+    text_map = {} if "description" in mapped_by_user else {"description": _LONG_GEOLOGY_TEXT}
+    df = load_table(source, source_column_map={**text_map, **user_map}, **kwargs)
+    df = _flatten_long_interval_table(
+        df,
+        label="Geology",
+        code_candidates=[GEOLOGY_CODE, "lith_code", "code"],
+        # Explicit value columns win over comments.
+        value_candidates=["geology_value", "value", COMMENTS],
+        text_columns=[COMMENTS, _LONG_GEOLOGY_TEXT],
+    )
+    if _LONG_GEOLOGY_TEXT in df.columns:
+        text = df.pop(_LONG_GEOLOGY_TEXT)
+        df[COMMENTS] = _coalesce([df[COMMENTS], text]) if COMMENTS in df.columns else text
+    return df
+
+
 def load_geology(source, source_column_map=None, flat=True, keep_all=True, **kwargs):
     """Load geology/lithology interval data.
 
     Accepts interval tables (hole_id, from, to, geology_code, comments, ...).
     """
-    df = load_table(source, source_column_map=source_column_map, **kwargs)
-
     if not flat:
-        df = _flatten_long_interval_table(
-            df,
-            label="Geology",
-            code_candidates=[GEOLOGY_CODE, "lith_code", "code"],
-            value_candidates=[COMMENTS, "geology_value", "value", "description"],
-        )
+        df = _load_long_geology(source, source_column_map, **kwargs)
+    else:
+        df = load_table(source, source_column_map=source_column_map, **kwargs)
 
     required_cols = set(BASELODE_DATA_MODEL_DRILL_GEOLOGY.keys())
 

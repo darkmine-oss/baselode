@@ -68,10 +68,10 @@ DEPTH = "depth"
 
 # Structural geology primitives
 STRIKE = "strike"
+DECLINATION = "declination"
 ALPHA = "alpha"
 BETA = "beta"
 GEOLOGY_CODE = "geology_code"
-GEOLOGY_DESCRIPTION = "geology_description"
 
 
 # Generics 
@@ -197,6 +197,8 @@ BASELODE_DATA_MODEL_DRILL_GEOLOGY = {
     MID: float,
     # Standardized lithology/geology code for categorical strip-log plotting
     GEOLOGY_CODE: str,
+    # Free-text geology description or comment for the interval
+    COMMENTS: str,
     # Per-row dict of source-specific fields outside the canonical schema.
     EXTRA: dict,
 }

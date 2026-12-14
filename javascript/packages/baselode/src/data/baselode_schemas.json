@@ -332,6 +332,13 @@
           ],
           "description": "Standardised lithology / geology code for strip-log colouring"
         },
+        "comments": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Per-row free-text comments"
+        },
         "extra": {
           "type": [
             "object",
@@ -600,6 +607,299 @@
         "j",
         "k"
       ]
+    }
+  },
+  "columns": {
+    "description": "Column contract shared by the Python and JavaScript packages.  Generated from baselode.drill.data.DEFAULT_COLUMN_MAP and baselode.drill.columns; do not edit by hand.",
+    "column_map": {
+      "hole_id": [
+        "hole_id",
+        "holeid",
+        "hole id",
+        "hole-id"
+      ],
+      "datasource_hole_id": [
+        "datasource_hole_id",
+        "datasourceholeid",
+        "datasource hole id",
+        "datasource-hole-id",
+        "company_hole_id",
+        "companyholeid",
+        "company hole id",
+        "company-hole-id"
+      ],
+      "project_id": [
+        "project_id",
+        "projectid",
+        "project id",
+        "project-id",
+        "project_code",
+        "projectcode",
+        "project code",
+        "project-code",
+        "companyId",
+        "company_id",
+        "companyid",
+        "company id",
+        "company-id",
+        "dataset",
+        "project"
+      ],
+      "latitude": [
+        "latitude",
+        "lat"
+      ],
+      "longitude": [
+        "longitude",
+        "lon"
+      ],
+      "elevation": [
+        "elevation",
+        "rl",
+        "elev",
+        "z"
+      ],
+      "easting": [
+        "easting",
+        "x"
+      ],
+      "northing": [
+        "northing",
+        "y"
+      ],
+      "crs": [
+        "crs",
+        "epsg",
+        "projection"
+      ],
+      "from": [
+        "from",
+        "depth_from",
+        "from_depth",
+        "samp_from",
+        "sample_from",
+        "sampfrom",
+        "fromdepth"
+      ],
+      "to": [
+        "to",
+        "depth_to",
+        "to_depth",
+        "samp_to",
+        "sample_to",
+        "sampto",
+        "todepth"
+      ],
+      "geology_code": [
+        "geology_code",
+        "geologycode",
+        "lith1",
+        "lith1code",
+        "lith1_code",
+        "lithology",
+        "plot_lithology",
+        "rock1"
+      ],
+      "azimuth": [
+        "azimuth",
+        "az",
+        "dip_direction",
+        "dipdir",
+        "dip direction",
+        "dipdrn",
+        "dipdirection",
+        "dip_dir",
+        "computed_plane_azimuth",
+        "calc_dipdir",
+        "calc_dipdir_deg",
+        "dipdir_calc",
+        "dipdirect_calc"
+      ],
+      "dip": [
+        "dip",
+        "computed_plane_dip",
+        "calc_dip",
+        "calc_dip_deg",
+        "dip_calc"
+      ],
+      "depth": [
+        "depth",
+        "survey_depth",
+        "surveydepth",
+        "md",
+        "measured_depth",
+        "dept"
+      ],
+      "alpha": [
+        "alpha",
+        "alpha_angle",
+        "alpha_angle_deg",
+        "alpha_2"
+      ],
+      "beta": [
+        "beta",
+        "beta_angle",
+        "beta_angle_deg",
+        "beta_2"
+      ],
+      "strike": [
+        "strike",
+        "str"
+      ],
+      "declination": [
+        "declination",
+        "dec"
+      ],
+      "comments": [
+        "comment",
+        "comments",
+        "structcomment",
+        "geology_comment",
+        "geologycomment",
+        "geology comment",
+        "lithology_comment",
+        "lithology comment",
+        "geology_description",
+        "geologydescription",
+        "description"
+      ]
+    },
+    "hidden_columns": [
+      "_hole_id_key",
+      "_hole_key",
+      "_source",
+      "anumber",
+      "collarid",
+      "company_hole_id",
+      "company_id",
+      "companyholeid",
+      "companyholeid_x",
+      "companyholeid_y",
+      "crs",
+      "data_source",
+      "datasource_hole_id",
+      "depth",
+      "depth_from",
+      "depth_to",
+      "easting",
+      "elev",
+      "elevation",
+      "epsg",
+      "from",
+      "fromdepth",
+      "geometry",
+      "hole_id",
+      "holeid",
+      "holetype",
+      "id",
+      "lat",
+      "latitude",
+      "lng",
+      "lon",
+      "longitude",
+      "md",
+      "mid",
+      "northing",
+      "project",
+      "project_code",
+      "project_id",
+      "projectcode",
+      "projectid",
+      "rl",
+      "samp_from",
+      "samp_to",
+      "sample_from",
+      "sample_to",
+      "shape",
+      "to",
+      "todepth",
+      "x",
+      "y",
+      "z"
+    ],
+    "comment_column_names": [
+      "comment",
+      "comments",
+      "description",
+      "geology_description",
+      "log_description",
+      "note",
+      "notes",
+      "remark",
+      "remarks",
+      "struct_comment",
+      "structcomment"
+    ],
+    "chart_options": {
+      "numeric": [
+        {
+          "value": "bar",
+          "label": "Bars"
+        },
+        {
+          "value": "markers",
+          "label": "Markers"
+        },
+        {
+          "value": "markers+line",
+          "label": "Markers + Line"
+        },
+        {
+          "value": "line",
+          "label": "Line only"
+        },
+        {
+          "value": "multi-line",
+          "label": "Multiple: lines"
+        },
+        {
+          "value": "multi-stacked",
+          "label": "Multiple: stacked bars"
+        },
+        {
+          "value": "heat-strip",
+          "label": "Heat strip"
+        },
+        {
+          "value": "two-curve",
+          "label": "Two-curve fill"
+        },
+        {
+          "value": "composition",
+          "label": "Composition"
+        }
+      ],
+      "categorical": [
+        {
+          "value": "categorical",
+          "label": "Categorical bands"
+        },
+        {
+          "value": "point-log",
+          "label": "Point log"
+        }
+      ],
+      "comment": [
+        {
+          "value": "comment",
+          "label": "Comments"
+        },
+        {
+          "value": "annotations",
+          "label": "Annotations"
+        }
+      ],
+      "tadpole": [
+        {
+          "value": "tadpole",
+          "label": "Tadpole"
+        },
+        {
+          "value": "dip-azimuth",
+          "label": "Dip / azimuth"
+        }
+      ],
+      "hidden": []
     }
   }
 }

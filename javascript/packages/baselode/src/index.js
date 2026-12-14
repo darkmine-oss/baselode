@@ -44,10 +44,10 @@ export {
   DEPTH,
   // Structural geology primitives
   STRIKE,
+  DECLINATION,
   ALPHA,
   BETA,
   GEOLOGY_CODE,
-  GEOLOGY_DESCRIPTION,
   // Block model geometry
   BLOCK_X,
   BLOCK_Y,

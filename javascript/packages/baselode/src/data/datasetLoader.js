@@ -21,7 +21,7 @@ import {
   CRS,
   DEPTH,
   GEOLOGY_CODE,
-  GEOLOGY_DESCRIPTION,
+  COMMENTS,
   BASELODE_DATA_MODEL_DRILL_COLLAR,
   BASELODE_DATA_MODEL_DRILL_SURVEY,
   BASELODE_DATA_MODEL_DRILL_ASSAY,
@@ -395,12 +395,12 @@ export async function loadGeology(source, options = {}) {
     }
 
     const hasCode = result[GEOLOGY_CODE] !== undefined && result[GEOLOGY_CODE] !== null && `${result[GEOLOGY_CODE]}`.trim() !== '';
-    const hasDescription = result[GEOLOGY_DESCRIPTION] !== undefined && result[GEOLOGY_DESCRIPTION] !== null && `${result[GEOLOGY_DESCRIPTION]}`.trim() !== '';
+    const hasDescription = result[COMMENTS] !== undefined && result[COMMENTS] !== null && `${result[COMMENTS]}`.trim() !== '';
     if (!hasCode && hasDescription) {
-      result[GEOLOGY_CODE] = result[GEOLOGY_DESCRIPTION];
+      result[GEOLOGY_CODE] = result[COMMENTS];
     }
     if (hasCode && !hasDescription) {
-      result[GEOLOGY_DESCRIPTION] = result[GEOLOGY_CODE];
+      result[COMMENTS] = result[GEOLOGY_CODE];
     }
 
     return result;
@@ -420,13 +420,13 @@ export async function loadGeology(source, options = {}) {
 
   const hasCategory = normalized.some((row) => {
     const code = row[GEOLOGY_CODE];
-    const description = row[GEOLOGY_DESCRIPTION];
+    const description = row[COMMENTS];
     return (code !== undefined && code !== null && `${code}`.trim() !== '') ||
       (description !== undefined && description !== null && `${description}`.trim() !== '');
   });
 
   if (!hasCategory) {
-    throw withDataErrorContext('loadGeology', new Error(`Geology table missing categorical columns: ${GEOLOGY_CODE} or ${GEOLOGY_DESCRIPTION}`));
+    throw withDataErrorContext('loadGeology', new Error(`Geology table missing categorical columns: ${GEOLOGY_CODE} or ${COMMENTS}`));
   }
 
   validateNoOverlappingIntervals(normalized, 'Geology');

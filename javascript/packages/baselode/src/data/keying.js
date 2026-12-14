@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { _COLUMN_LOOKUP, DEFAULT_COLUMN_MAP, HOLE_ID } from './datamodel.js';
+import { _COLUMN_LOOKUP, _COLUMN_RANK, DEFAULT_COLUMN_MAP, HOLE_ID } from './datamodel.js';
 
 /**
  * Normalize a field name to lowercase with underscores
@@ -32,9 +32,69 @@ function columnLookup(sourceColumnMap) {
   return lookup;
 }
 
+// Priority of a source column among columns mapping to the same name, lower
+// first: your own mappings, then unmapped names, then default aliases in list
+// order. Ranks use the source spelling (spaces kept), as Python does.
+function columnRanker(sourceColumnMap) {
+  const spell = (name) => String(name ?? '').trim().toLowerCase();
+  const explicit = new Set(
+    Object.entries(sourceColumnMap ?? {})
+      .filter(([rawName, expectedName]) => rawName != null && expectedName != null)
+      .map(([rawName]) => spell(rawName)),
+  );
+  return (col) => {
+    const spelled = spell(col);
+    if (explicit.has(spelled)) return -2;
+    if (Object.hasOwn(_COLUMN_RANK, spelled)) return _COLUMN_RANK[spelled];
+    const name = normalizeFieldName(col);
+    return Object.hasOwn(_COLUMN_RANK, name) ? _COLUMN_RANK[name] : -1;
+  };
+}
+
+function isMissingValue(value) {
+  return value === undefined || value === null || Number.isNaN(value) || (typeof value === 'string' && value.trim() === '');
+}
+
 function renameRow(row, mapColumn) {
   const renamed = {};
   for (const col of Object.keys(row)) renamed[mapColumn(col)] = row[col];
+  return renamed;
+}
+
+// Rename in one pass, and where several columns map to one name keep the
+// value of the highest-priority column that has one (blank text counts as
+// missing); with no value anywhere, the highest-priority column's. Ties keep
+// the earlier column. Matches Python's standardize_columns.
+// `shared(key)` says whether more than one header can map to `key`; other
+// names are copied without bookkeeping.
+function renameRowCoalescing(row, mapColumn, rankColumn, shared = () => true) {
+  const renamed = {};
+  let ranks = null;
+  for (const col of Object.keys(row)) {
+    const key = mapColumn(col);
+    const value = row[col];
+    if (!shared(key)) {
+      renamed[key] = value;
+      continue;
+    }
+    const rank = rankColumn(col);
+    ranks ??= new Map();
+    // A name first shared by a header seen in this row was copied above
+    // without its rank: redo the row tracking every name.
+    if (!ranks.has(key) && Object.hasOwn(renamed, key)) return renameRowCoalescing(row, mapColumn, rankColumn);
+    if (!ranks.has(key)) {
+      renamed[key] = value;
+      ranks.set(key, rank);
+      continue;
+    }
+    const current = renamed[key];
+    const better = rank < ranks.get(key);
+    const take = isMissingValue(current) ? (!isMissingValue(value) || better) : (!isMissingValue(value) && better);
+    if (take) {
+      renamed[key] = value;
+      ranks.set(key, rank);
+    }
+  }
   return renamed;
 }
 
@@ -80,15 +140,41 @@ const MAX_REMEMBERED_COLUMNS = 4096;
  */
 export function createColumnStandardizer(sourceColumnMap = null) {
   const lookup = columnLookup(sourceColumnMap);
+  const rankColumn = columnRanker(sourceColumnMap);
   const renames = new Map();
+  const ranks = new Map();
+  // Set once two different headers have mapped to one name (or the header
+  // cache is full); until then no row can have colliding columns and the
+  // plain rename is enough.
+  const sourcesPerName = new Map();
+  let mayCollide = false;
   const mapColumn = (col) => {
     if (renames.has(col)) return renames.get(col);
     const key = normalizeFieldName(col);
     const mapped = lookup[key] || key;
-    if (renames.size < MAX_REMEMBERED_COLUMNS) renames.set(col, mapped);
+    if (renames.size < MAX_REMEMBERED_COLUMNS) {
+      const sources = (sourcesPerName.get(mapped) ?? 0) + 1;
+      if (sources > 1) mayCollide = true;
+      renames.set(col, mapped);
+      sourcesPerName.set(mapped, sources);
+    } else {
+      mayCollide = true;
+    }
     return mapped;
   };
-  return (row) => renameRow(row, mapColumn);
+  const cachedRank = (col) => {
+    if (ranks.has(col)) return ranks.get(col);
+    const rank = rankColumn(col);
+    if (ranks.size < MAX_REMEMBERED_COLUMNS) ranks.set(col, rank);
+    return rank;
+  };
+  // Once the cache is full, unrecorded headers may share any name.
+  const shared = (key) => renames.size >= MAX_REMEMBERED_COLUMNS || (sourcesPerName.get(key) ?? 0) > 1;
+  return (row) => {
+    if (mayCollide) return renameRowCoalescing(row, mapColumn, cachedRank, shared);
+    const renamed = renameRow(row, mapColumn);
+    return mayCollide ? renameRowCoalescing(row, mapColumn, cachedRank, shared) : renamed;
+  };
 }
 
 /**
@@ -100,10 +186,10 @@ export function createColumnStandardizer(sourceColumnMap = null) {
  */
 export function standardizeColumns(row, columnMap = null, sourceColumnMap = null) {
   const lookup = columnLookup(sourceColumnMap);
-  return renameRow(row, (col) => {
+  return renameRowCoalescing(row, (col) => {
     const key = normalizeFieldName(col);
     return lookup[key] || key;
-  });
+  }, columnRanker(sourceColumnMap));
 }
 
 /**

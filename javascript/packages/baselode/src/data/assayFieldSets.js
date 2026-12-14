@@ -4,6 +4,7 @@
  */
 
 export const ASSAY_NON_VALUE_FIELDS = new Set([
+  'comments',
   'hole_id',
   'holeid',
   'id',

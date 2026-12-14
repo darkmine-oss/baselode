@@ -33,7 +33,7 @@ import {
   TO,
   DEPTH,
   GEOLOGY_CODE,
-  GEOLOGY_DESCRIPTION,
+  COMMENTS,
 } from 'baselode';
 import 'baselode/style.css';
 import { BaselodeStripLogToolUI } from 'baselode/tool-ui';
@@ -444,7 +444,7 @@ function StripLogGallery() {
   const depthAnnotationsConfig = useMemo(() => buildDepthAnnotationsConfig({
     rows: structurePoints,
     depthKey: DEPTH,
-    textKey: GEOLOGY_DESCRIPTION,
+    textKey: COMMENTS,
     template,
   }), [structurePoints, template]);
 
@@ -515,7 +515,7 @@ function StripLogGallery() {
       label: activeGeologyHoleId,
     };
 
-    const commentProperty = GEOLOGY_DESCRIPTION;
+    const commentProperty = COMMENTS;
     const commentPoints = (geologyHole?.points || [])
       .map((point) => ({
         from: Number(point[FROM]),
