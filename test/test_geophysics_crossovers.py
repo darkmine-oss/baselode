@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 
 import jsonschema
 import pytest
@@ -13,6 +12,8 @@ import pytest
 import baselode.geophysics
 import baselode.geophysics.crossovers
 import baselode.geophysics.provenance
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REFERENCE = json.loads((ROOT/'test/data/geophysics_crossovers_reference.json').read_text())
@@ -236,7 +237,7 @@ def test_previous_heading_and_base_history_and_subsequent_lag_masks():
 
 def test_live_python_javascript_crossover_and_model_binding_parity(tmp_path):
     f=fixture();f['python_output']=levelled();source=tmp_path/'in.json';target=tmp_path/'out.json';source.write_text(json.dumps(f))
-    subprocess.run(['node',str(ROOT/'test/data/crossover_parity.mjs'),str(source),str(target)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('crossover_parity.mjs', str(source),str(target))
     result=json.loads(target.read_text())
     for name in ['analysis','inspected','first','second']:assert result[name]['state']=='ok',result[name]['issues']
     assert [[c['x'],c['y']] for c in result['analysis']['crossovers']]==f['expected_xy']

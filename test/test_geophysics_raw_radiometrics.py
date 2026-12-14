@@ -5,12 +5,13 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 import jsonschema
 import numpy as np
 import pytest
 import baselode.geophysics
 import baselode.geophysics.raw_radiometrics
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -126,7 +127,7 @@ def compare(a,b):
 
 
 def native(requests,tmp_path):
-    a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(requests));subprocess.run(['node',str(ROOT/'test/data/raw_radiometrics_parity.mjs'),str(a),str(b)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True);return json.loads(b.read_text())
+    a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(requests));js_parity.run_script('raw_radiometrics_parity.mjs', str(a),str(b));return json.loads(b.read_text())
 
 
 def test_native_scientific_contract_error_replay_and_descriptor_immutability(tmp_path):

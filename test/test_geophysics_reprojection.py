@@ -4,13 +4,14 @@
 import copy
 import json
 import pathlib
-import subprocess
 
 import jsonschema
 import pytest
 
 import baselode.geophysics
 import baselode.geophysics.provenance
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -167,7 +168,7 @@ def test_live_cross_runtime_reprojection_and_original_levelling_context(tmp_path
     first = project(level['observations'], options('EPSG:4326'))
     source = tmp_path/'source.json'; target = tmp_path/'target.json'
     source.write_text(json.dumps({'survey':survey(),'options':options(),'python_output':first['observations'],'levelled':level['observations']}))
-    subprocess.run(['node',str(ROOT/'test/data/reprojection_parity.mjs'),str(source),str(target)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('reprojection_parity.mjs', str(source),str(target))
     result = json.loads(target.read_text())
     assert result['inspected']['state'] == 'ok', result['inspected']['issues']
     for key in ['first','levelled','back','geographic']: assert result[key]['state'] == 'ok', result[key]['issues']

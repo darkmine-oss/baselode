@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 
 import jsonschema
 import mpmath
@@ -14,6 +13,8 @@ import pytest
 
 import baselode.geophysics
 import baselode.geophysics.magnetic_forward
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MU0 = 1.25663706127e-6
@@ -225,7 +226,7 @@ def test_live_native_python_js_positive_negative_descriptor_and_replay(tmp_path)
         if value.get('points') and type(value['points'][0]['x_m']) is int and abs(value['points'][0]['x_m'])>1e100:continue
         cases.append(value)
     a=tmp_path/'input.json';b=tmp_path/'output.json';a.write_text(json.dumps({'request':p,'negative':cases}))
-    subprocess.run(['node',str(ROOT/'test/data/magnetic_forward_parity.mjs'),str(a),str(b)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('magnetic_forward_parity.mjs', str(a),str(b))
     js=json.loads(b.read_text());py=calculate(p);assert js['descriptor']==baselode.geophysics.describe_magnetic_forward()
     for other in (js['result'],calculate(js['result']['request'])):
         assert other['state']=='ok' and other['model']==py['model'] and other['request']==p and other['field_units']==py['field_units']

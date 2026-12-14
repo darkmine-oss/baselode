@@ -4,13 +4,14 @@
 import copy
 import json
 import pathlib
-import subprocess
 
 import jsonschema
 import pytest
 
 import baselode.geophysics
 import baselode.geophysics.corrections
+
+import js_parity
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 
@@ -154,7 +155,7 @@ def test_shared_contracts_resource_and_output_limits(monkeypatch):
 
 def test_live_cross_runtime_model_binding_and_channel_datum_replay(tmp_path):
     t,d=corrected();f=fixture();source=tmp_path/'in.json';target=tmp_path/'out.json';source.write_text(json.dumps({**f,'python_tide':t['observations'],'python_drift':d['observations'],'workflow':workflow()}))
-    subprocess.run(['node',str(ROOT/'test/data/gravity_temporal_parity.mjs'),str(source),str(target)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('gravity_temporal_parity.mjs', str(source),str(target))
     js=json.loads(target.read_text())
     for key in ['inspect','tide','drift','continued','workflow','project']:assert js[key]['state']=='ok',(key,js[key]['issues'])
     assert js['drift']['ledger']['current_binding']==d['ledger']['current_binding']

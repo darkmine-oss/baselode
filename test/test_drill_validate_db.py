@@ -1,7 +1,11 @@
 # Copyright (C) 2026 Darkmine Pty Ltd
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
+import pathlib
+
 import pandas as pd
+import pytest
 
 import baselode.drill.validate as validate
 
@@ -518,3 +522,36 @@ def test_summary_counts_match_issue_severities():
     assert counts["error"] >= 3
     assert counts["warning"] >= 1
     assert counts["error"] + counts["warning"] + counts["info"] == len(report["issues"])
+
+
+# Cases shared with javascript/packages/baselode/tests/validateDrillholeDb.test.js.
+SHARED_CASES = json.loads((pathlib.Path(__file__).parent / "data" / "drill_validation_cases.json").read_text())["cases"]
+
+
+def _issue_key(issue):
+    row = -1 if issue["row_index"] is None else issue["row_index"]
+    return (issue["check"], issue["table"] or "", str(issue["hole_id"]), row, issue["severity"])
+
+
+@pytest.mark.parametrize("case", SHARED_CASES, ids=[case["name"] for case in SHARED_CASES])
+def test_shared_validation_case(case):
+    tables = {name: pd.DataFrame(rows) for name, rows in case.get("interval_tables", {}).items()} or None
+    report = validate.validate_drillhole_db(
+        pd.DataFrame(case["collar"]), pd.DataFrame(case["survey"]), tables, **case.get("options", {})
+    )
+    issues = sorted(
+        (
+            {
+                "check": issue["check"],
+                "severity": issue["severity"],
+                "hole_id": None if issue["hole_id"] is None else str(issue["hole_id"]),
+                "table": issue["table"],
+                "row_index": None if issue["row_index"] is None else int(issue["row_index"]),
+            }
+            for issue in report["issues"]
+        ),
+        key=_issue_key,
+    )
+    assert issues == case["expected_issues"]
+    assert {key: int(count) for key, count in report["summary"].items()} == case["expected_summary"]
+

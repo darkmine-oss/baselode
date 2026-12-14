@@ -10,7 +10,9 @@ Covers:
 - True-thickness compositing against an analytic planar lode case.
 """
 
+import json
 import math
+import pathlib
 
 import numpy as np
 import pandas as pd
@@ -40,170 +42,39 @@ def _make_intervals(hole_id, edges, value_seq, boundary_seq=None):
     return pd.DataFrame(rows)
 
 
+# Cases shared with javascript/packages/baselode/tests/composite.test.js.
+SHARED = json.loads((pathlib.Path(__file__).parent / "data" / "drill_composite_cases.json").read_text())
+
+
+def _shared_frame(rows):
+    return pd.DataFrame(rows, columns=list(rows[0]) if rows else ["hole_id", "from", "to", "value"])
+
+
+@pytest.mark.parametrize("case", SHARED["cases"], ids=[case["name"] for case in SHARED["cases"]])
+def test_shared_composite_case(case):
+    df = _shared_frame(case["rows"])
+    if "error" in case:
+        with pytest.raises(ValueError, match=f"(?i){case['error']}"):
+            composite_intervals(df, SHARED["value_col"], **case["options"])
+        return
+    out = composite_intervals(df, SHARED["value_col"], **case["options"])
+    records = out.to_dict("records")
+    assert len(records) == len(case["expected"]), records
+    for actual, want in zip(records, case["expected"]):
+        assert set(actual) == set(want), (actual, want)
+        for key, value in want.items():
+            if isinstance(value, float):
+                assert actual[key] == pytest.approx(value, abs=1e-9), (key, actual, want)
+            else:
+                assert actual[key] == value, (key, actual, want)
+
+
 class TestSoftMode:
     def test_default_is_soft_backward_compat(self):
         df = _make_intervals("A", [0, 1, 2, 3, 4], [10.0, 20.0, 30.0, 40.0])
         a = composite_intervals(df, "value", length=2.0)
         b = composite_intervals(df, "value", length=2.0, mode="soft")
         pd.testing.assert_frame_equal(a, b)
-
-    def test_mass_balance_average(self):
-        # 5x1m intervals; composite to 2m. Length-weighted average is
-        # well-defined per bin and the per-bin sum(value*overlap)
-        # equals the source contribution.
-        df = _make_intervals("A", np.arange(0, 6), [1.0, 2.0, 3.0, 4.0, 5.0])
-        out = composite_intervals(df, "value", length=2.0, method="average")
-        # Per 2m composite: average of two consecutive source values.
-        assert pytest.approx(out.loc[0, "value"]) == 1.5
-        assert pytest.approx(out.loc[1, "value"]) == 3.5
-        # Third bin spans md=[4,6] but only md=[4,5] has data → value 5.0.
-        assert pytest.approx(out.loc[2, "value"]) == 5.0
-
-    def test_mass_balance_sum_full_hole(self):
-        df = _make_intervals("A", np.arange(0, 6), [1.0, 2.0, 3.0, 4.0, 5.0])
-        out = composite_intervals(df, "value", length=2.0, method="sum")
-        # Source total value*length = 1+2+3+4+5 = 15
-        assert pytest.approx(out["value"].sum()) == 15.0
-
-    def test_empty_passthrough(self):
-        df = pd.DataFrame(columns=["hole_id", "from", "to", "value"])
-        out = composite_intervals(df, "value")
-        assert out.empty
-
-    def test_rejects_non_positive_length(self):
-        df = _make_intervals("A", [0, 1, 2], [1.0, 2.0])
-        with pytest.raises(ValueError, match="length"):
-            composite_intervals(df, "value", length=0)
-        with pytest.raises(ValueError, match="length"):
-            composite_intervals(df, "value", length=-1.5)
-
-    def test_rejects_unknown_method(self):
-        df = _make_intervals("A", [0, 1, 2], [1.0, 2.0])
-        with pytest.raises(ValueError, match="method"):
-            composite_intervals(df, "value", method="median")
-
-
-class TestHardMode:
-    def test_requires_boundary_col(self):
-        df = _make_intervals("A", [0, 1, 2], [1.0, 2.0])
-        with pytest.raises(ValueError, match="boundary_col"):
-            composite_intervals(df, "value", mode="hard")
-
-    def test_rejects_unknown_residual(self):
-        df = _make_intervals("A", [0, 1, 2], [1.0, 2.0], boundary_seq=["G", "G"])
-        with pytest.raises(ValueError, match="residual"):
-            composite_intervals(
-                df, "value", mode="hard", boundary_col="domain", residual="bogus"
-            )
-
-    def test_never_straddles_boundary(self):
-        # Two domains end-to-end: G from 0–3, S from 3–6.
-        df = _make_intervals(
-            "A",
-            [0, 1, 2, 3, 4, 5, 6],
-            [1.0, 1.0, 1.0, 9.0, 9.0, 9.0],
-            boundary_seq=["G", "G", "G", "S", "S", "S"],
-        )
-        out = composite_intervals(
-            df, "value", length=2.0, mode="hard", boundary_col="domain"
-        )
-        # No composite spans the 3.0 contact.
-        for _, row in out.iterrows():
-            assert not (row["from"] < 3.0 and row["to"] > 3.0), (
-                f"composite {row['from']}-{row['to']} crossed the boundary"
-            )
-        # Each composite carries the originating domain.
-        assert set(out["domain"]) == {"G", "S"}
-
-    def test_residual_discard_drops_short_tail(self):
-        # Domain 0–3 with length=2 leaves a 1m tail.
-        df = _make_intervals(
-            "A",
-            [0, 1, 2, 3],
-            [1.0, 1.0, 5.0],
-            boundary_seq=["G", "G", "G"],
-        )
-        out = composite_intervals(
-            df, "value", length=2.0, mode="hard", boundary_col="domain", residual="discard"
-        )
-        assert len(out) == 1
-        assert pytest.approx(out.loc[0, "to"]) == 2.0
-
-    def test_residual_add_to_previous_extends_last_bin(self):
-        df = _make_intervals(
-            "A",
-            [0, 1, 2, 3],
-            [1.0, 1.0, 5.0],
-            boundary_seq=["G", "G", "G"],
-        )
-        out = composite_intervals(
-            df,
-            "value",
-            length=2.0,
-            mode="hard",
-            boundary_col="domain",
-            residual="add_to_previous",
-        )
-        assert len(out) == 1
-        assert pytest.approx(out.loc[0, "to"]) == 3.0
-        # Length-weighted: (1*1 + 1*1 + 5*1)/3 = 7/3
-        assert pytest.approx(out.loc[0, "value"]) == 7.0 / 3.0
-
-    def test_residual_distribute_stretches_bin_length(self):
-        # Domain 0–3 with length=2: distribute → round(3/2)=2 bins of 1.5m each.
-        df = _make_intervals(
-            "A",
-            [0, 1, 2, 3],
-            [2.0, 4.0, 6.0],
-            boundary_seq=["G", "G", "G"],
-        )
-        out = composite_intervals(
-            df,
-            "value",
-            length=2.0,
-            mode="hard",
-            boundary_col="domain",
-            residual="distribute",
-        )
-        assert len(out) == 2
-        assert pytest.approx(out.loc[0, "from"]) == 0.0
-        assert pytest.approx(out.loc[0, "to"]) == 1.5
-        assert pytest.approx(out.loc[1, "from"]) == 1.5
-        assert pytest.approx(out.loc[1, "to"]) == 3.0
-
-    def test_residual_add_to_previous_handles_subbin_domain(self):
-        # Domain shorter than length: no prior bin to extend → emit one
-        # bin covering the whole domain so the data isn't dropped.
-        df = _make_intervals("A", [0, 0.5], [3.0], boundary_seq=["G"])
-        out = composite_intervals(
-            df,
-            "value",
-            length=2.0,
-            mode="hard",
-            boundary_col="domain",
-            residual="add_to_previous",
-        )
-        assert len(out) == 1
-        assert pytest.approx(out.loc[0, "from"]) == 0.0
-        assert pytest.approx(out.loc[0, "to"]) == 0.5
-
-    def test_non_abutting_intervals_break_runs(self):
-        # Two same-domain runs separated by an unsampled gap.
-        df = pd.DataFrame(
-            [
-                {"hole_id": "A", "from": 0.0, "to": 1.0, "value": 1.0, "domain": "G"},
-                {"hole_id": "A", "from": 1.0, "to": 2.0, "value": 1.0, "domain": "G"},
-                # gap from 2 to 5
-                {"hole_id": "A", "from": 5.0, "to": 6.0, "value": 9.0, "domain": "G"},
-                {"hole_id": "A", "from": 6.0, "to": 7.0, "value": 9.0, "domain": "G"},
-            ]
-        )
-        out = composite_intervals(
-            df, "value", length=2.0, mode="hard", boundary_col="domain"
-        )
-        # Expect one composite per contiguous run.
-        froms = sorted(out["from"].tolist())
-        assert froms == [0.0, 5.0]
 
 
 class TestTrueThickness:

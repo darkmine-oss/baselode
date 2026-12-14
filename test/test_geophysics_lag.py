@@ -4,7 +4,6 @@
 import copy
 import json
 import pathlib
-import subprocess
 
 import jsonschema
 import pytest
@@ -12,6 +11,8 @@ import pytest
 import baselode.geophysics
 import baselode.geophysics.corrections
 import baselode.geophysics.provenance
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REFERENCE = json.loads((ROOT/'test/data/geophysics_lag_reference.json').read_text())
@@ -209,7 +210,7 @@ def test_descriptors_share_extended_application_union():
 def test_live_python_javascript_bidirectional_mask_accounting(tmp_path):
     f = fixture(); f['python_output'] = corrected()
     source = tmp_path/'source.json'; target = tmp_path/'target.json'; source.write_text(json.dumps(f))
-    subprocess.run(['node', str(ROOT/'test/data/lag_parity.mjs'), str(source), str(target)], cwd=ROOT/'javascript/packages/baselode', capture_output=True, text=True, check=True)
+    js_parity.run_script('lag_parity.mjs', str(source), str(target))
     result = json.loads(target.read_text())
     for name in ['inspected', 'first', 'second']: assert result[name]['state'] == 'ok', result[name]['issues']
     assert [r['values']['mag'] for r in result['first']['observations']['records']] == f['expected_positive']

@@ -4,7 +4,6 @@
 import copy
 import json
 import pathlib
-import subprocess
 
 import jsonschema
 import pytest
@@ -12,6 +11,8 @@ import pytest
 import baselode.geophysics
 import baselode.geophysics.corrections
 import baselode.geophysics.gravity_topography
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -140,7 +141,7 @@ def test_optional_backend_and_output_budget(monkeypatch):
 
 def test_live_cross_runtime_topography_replay_and_backend_gate(tmp_path):
     p,t=reduced();f=fixture();source=tmp_path/'in.json';target=tmp_path/'out.json';source.write_text(json.dumps({**f,'plate_observations':p['observations'],'terrain_observations':t['observations'],'workflow':workflow()}))
-    subprocess.run(['node',str(ROOT/'test/data/gravity_topography_parity.mjs'),str(source),str(target)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('gravity_topography_parity.mjs', str(source),str(target))
     js=json.loads(target.read_text());assert js['inspect']['state']=='ok',js['inspect']['issues'];assert js['project']['state']=='ok',js['project']['issues'];assert js['gate']['state']=='needs_input' and js['gate']['completed_steps']==[]
     assert baselode.geophysics.inspect_corrections(js['project']['observations'])['state']=='ok'
 

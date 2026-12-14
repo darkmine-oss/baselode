@@ -1,12 +1,14 @@
 # Copyright (C) 2026 Darkmine Pty Ltd
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Independent bounded scalar/ridge solutions, nonuniqueness and kernel replay."""
-import copy,json,pathlib,subprocess,types
+import copy,json,pathlib,types
 import jsonschema
 import numpy as np
 import pytest
 import baselode.geophysics
 import baselode.geophysics.inversion
+
+import js_parity
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 def request():return json.loads((ROOT/'test/data/density_inversion_example.json').read_text())
 def run(p):
@@ -90,7 +92,7 @@ def test_optional_backend_contract_and_cycle(monkeypatch):
     with pytest.raises(ImportError,match=r'baselode\[inversion\]'):baselode.geophysics.invert_density(request())
 
 def test_native_descriptor_and_positive_negative_portable_replay(tmp_path):
-    examples=[request()]+[p for p,s in cases()];a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(examples));subprocess.run(['node',str(ROOT/'test/data/inversion_parity.mjs'),str(a),str(b)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True);js=json.loads(b.read_text());assert js['descriptor']==baselode.geophysics.describe_density_inversion()
+    examples=[request()]+[p for p,s in cases()];a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(examples));js_parity.run_script('inversion_parity.mjs', str(a),str(b));js=json.loads(b.read_text());assert js['descriptor']==baselode.geophysics.describe_density_inversion()
     for p,j in zip(examples,js['reports']):
         r=baselode.geophysics.validate_density_inversion(p)
         for key in ['state','request','diagnostics']:assert r[key]==j[key],(key,r,j)

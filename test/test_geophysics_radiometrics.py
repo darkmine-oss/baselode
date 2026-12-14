@@ -4,7 +4,6 @@
 import copy
 import json
 import pathlib
-import subprocess
 
 import jsonschema
 import numpy as np
@@ -12,6 +11,8 @@ import pytest
 
 import baselode.geophysics
 import baselode.geophysics.radiometrics
+
+import js_parity
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 
@@ -159,7 +160,7 @@ def test_quantitative_product_and_calibration_lineage_survive_export(tmp_path,op
 
 def test_live_native_python_javascript_masks_values_workflows_and_lineage(tmp_path):
     source=tmp_path/'in.json';target=tmp_path/'out.json';f=fixture();source.write_text(json.dumps({**f,'workflow':workflow(),'text_cases':json.loads((ROOT/'test/data/radiometrics_text_reference.json').read_text())}))
-    subprocess.run(['node',str(ROOT/'test/data/radiometrics_parity.mjs'),str(source),str(target)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('radiometrics_parity.mjs', str(source),str(target))
     js=json.loads(target.read_text())
     undeclared=baselode.geophysics.GeophysicsRaster.from_payload(js['undeclared']);assert undeclared.transform is None
     with pytest.raises(ValueError):baselode.geophysics.radiometric_ratios(undeclared,**f['ratio_options'])

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import sharedValidation from '../../../../test/data/drill_validation_cases.json';
 import { describe, expect, it } from 'vitest';
 import {
   validateDrillholeDb,
@@ -401,3 +402,29 @@ describe('synthesiseCollarStation', () => {
     expect(report.summary).toEqual({ error: 0, warning: 0, info: 0 });
   });
 });
+
+// Cases shared with test/test_drill_validate_db.py.
+describe('shared validation cases', () => {
+  const issueKey = (issue) => [issue.check, issue.table ?? '', String(issue.hole_id), issue.row_index ?? -1, issue.severity];
+  const compare = (first, second) => {
+    const a = issueKey(first);
+    const b = issueKey(second);
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i] < b[i]) return -1;
+      if (a[i] > b[i]) return 1;
+    }
+    return 0;
+  };
+  it.each(sharedValidation.cases.map((item) => [item.name, item]))('%s', (_name, item) => {
+    const report = validateDrillholeDb(
+      { collar: item.collar, survey: item.survey, intervalTables: item.interval_tables ?? null },
+      { allowFullCircle: item.options?.allow_full_circle ?? false },
+    );
+    const issues = report.issues
+      .map(({ check, severity, hole_id, table, row_index }) => ({ check, severity, hole_id, table, row_index }))
+      .sort(compare);
+    expect(issues).toEqual(item.expected_issues);
+    expect(report.summary).toEqual(item.expected_summary);
+  });
+});
+

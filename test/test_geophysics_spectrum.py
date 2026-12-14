@@ -6,7 +6,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 
 import jsonschema
 import numpy as np
@@ -14,6 +13,8 @@ import pytest
 
 import baselode.geophysics
 import baselode.geophysics.spectrum
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -150,7 +151,7 @@ def test_live_python_javascript_native_and_saved_workflow_report_parity(tmp_path
     survey, workflow = observation_fixture(); g = grid(8, 10); p = {**options(), 'window': 'hann_periodic'}
     source = tmp_path / 'in.json'; target = tmp_path / 'out.json'
     source.write_text(json.dumps({'raster': g.to_payload(), 'options': p, 'survey': survey, 'workflow': workflow}))
-    subprocess.run(['node', str(ROOT / 'test/data/spectrum_parity.mjs'), str(source), str(target)], cwd=ROOT / 'javascript/packages/baselode', check=True, capture_output=True, text=True)
+    js_parity.run_script('spectrum_parity.mjs', str(source), str(target))
     js = json.loads(target.read_text()); py = baselode.geophysics.analyze_grid_spectrum(g, p)
     assert js['spectrum']['state'] == 'ok' and js['workflow']['state'] == 'ok', js
     for key in ('radial', 'directional'):

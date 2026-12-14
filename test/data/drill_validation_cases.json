@@ -1,0 +1,567 @@
+{
+ "description": "validate_drillhole_db / validateDrillholeDb cases both test suites run: test/test_drill_validate_db.py and javascript/packages/baselode/tests/validateDrillholeDb.test.js. Issues compare on check, severity, hole_id, table and row_index, sorted by check, table, hole_id, row_index.",
+ "cases": [
+  {
+   "name": "clean database",
+   "collar": [
+    {
+     "hole_id": "D",
+     "max_depth": 15.0
+    }
+   ],
+   "survey": [
+    {
+     "hole_id": "D",
+     "depth": 0.0,
+     "azimuth": 0.0,
+     "dip": -45.0
+    },
+    {
+     "hole_id": "D",
+     "depth": 15.0,
+     "azimuth": 359.0,
+     "dip": -45.0
+    }
+   ],
+   "interval_tables": {
+    "geology": [
+     {
+      "hole_id": "D",
+      "from": 0.0,
+      "to": 15.0,
+      "rock": "BAS"
+     }
+    ]
+   },
+   "expected_summary": {
+    "error": 0,
+    "warning": 0,
+    "info": 0
+   },
+   "expected_issues": []
+  },
+  {
+   "name": "every check",
+   "collar": [
+    {
+     "hole_id": "A",
+     "max_depth": 10.0
+    },
+    {
+     "hole_id": "B",
+     "max_depth": 20.0
+    },
+    {
+     "hole_id": "B",
+     "max_depth": 20.0
+    },
+    {
+     "hole_id": "C",
+     "max_depth": 30.0
+    },
+    {
+     "hole_id": "D",
+     "max_depth": 15.0
+    }
+   ],
+   "survey": [
+    {
+     "hole_id": "A",
+     "depth": 0.0,
+     "azimuth": 10.0,
+     "dip": -60.0
+    },
+    {
+     "hole_id": "A",
+     "depth": 10.0,
+     "azimuth": 370.0,
+     "dip": -60.0
+    },
+    {
+     "hole_id": "B",
+     "depth": 0.0,
+     "azimuth": 90.0,
+     "dip": -95.0
+    },
+    {
+     "hole_id": "C",
+     "depth": 0.0,
+     "azimuth": null,
+     "dip": null
+    },
+    {
+     "hole_id": "D",
+     "depth": 0.0,
+     "azimuth": 360.0,
+     "dip": -45.0
+    },
+    {
+     "hole_id": "D",
+     "depth": 15.0,
+     "azimuth": 0.0,
+     "dip": -45.0
+    }
+   ],
+   "interval_tables": {
+    "assay": [
+     {
+      "hole_id": "A",
+      "from": 0.0,
+      "to": 2.0,
+      "cu": 0.1,
+      "au": "<0.005"
+     },
+     {
+      "hole_id": "A",
+      "from": 3.0,
+      "to": 5.0,
+      "cu": -99.0,
+      "au": "0.12"
+     },
+     {
+      "hole_id": "A",
+      "from": 4.0,
+      "to": 12.0,
+      "cu": 0.3,
+      "au": "0.12"
+     },
+     {
+      "hole_id": "B",
+      "from": 6.0,
+      "to": 4.0,
+      "cu": 0.2,
+      "au": "0.12"
+     },
+     {
+      "hole_id": "Z",
+      "from": 0.0,
+      "to": 1.0,
+      "cu": 0.5,
+      "au": "0.12"
+     }
+    ],
+    "geology": [
+     {
+      "hole_id": "D",
+      "from": 0.0,
+      "to": 15.0,
+      "rock": "BAS"
+     }
+    ]
+   },
+   "expected_summary": {
+    "error": 7,
+    "warning": 4,
+    "info": 2
+   },
+   "expected_issues": [
+    {
+     "check": "azimuth_range",
+     "severity": "error",
+     "hole_id": "A",
+     "table": "survey",
+     "row_index": 1
+    },
+    {
+     "check": "azimuth_range",
+     "severity": "error",
+     "hole_id": "D",
+     "table": "survey",
+     "row_index": 4
+    },
+    {
+     "check": "below_detection_limit",
+     "severity": "info",
+     "hole_id": "A",
+     "table": "assay",
+     "row_index": 0
+    },
+    {
+     "check": "dip_range",
+     "severity": "error",
+     "hole_id": "B",
+     "table": "survey",
+     "row_index": 2
+    },
+    {
+     "check": "duplicate_hole_ids",
+     "severity": "error",
+     "hole_id": "B",
+     "table": "collar",
+     "row_index": null
+    },
+    {
+     "check": "interval_gaps",
+     "severity": "info",
+     "hole_id": "A",
+     "table": "assay",
+     "row_index": null
+    },
+    {
+     "check": "interval_overlaps",
+     "severity": "warning",
+     "hole_id": "A",
+     "table": "assay",
+     "row_index": 1
+    },
+    {
+     "check": "intervals_beyond_max_depth",
+     "severity": "warning",
+     "hole_id": "A",
+     "table": "assay",
+     "row_index": 2
+    },
+    {
+     "check": "negative_lengths",
+     "severity": "error",
+     "hole_id": "B",
+     "table": "assay",
+     "row_index": 3
+    },
+    {
+     "check": "orphan_intervals",
+     "severity": "error",
+     "hole_id": "Z",
+     "table": "assay",
+     "row_index": 4
+    },
+    {
+     "check": "single_station_surveys",
+     "severity": "warning",
+     "hole_id": "B",
+     "table": "survey",
+     "row_index": 2
+    },
+    {
+     "check": "survey_no_usable_stations",
+     "severity": "warning",
+     "hole_id": "C",
+     "table": "survey",
+     "row_index": null
+    },
+    {
+     "check": "survey_null_orientation",
+     "severity": "error",
+     "hole_id": "C",
+     "table": "survey",
+     "row_index": 3
+    }
+   ]
+  },
+  {
+   "name": "every check, full-circle azimuths allowed",
+   "collar": [
+    {
+     "hole_id": "A",
+     "max_depth": 10.0
+    },
+    {
+     "hole_id": "B",
+     "max_depth": 20.0
+    },
+    {
+     "hole_id": "B",
+     "max_depth": 20.0
+    },
+    {
+     "hole_id": "C",
+     "max_depth": 30.0
+    },
+    {
+     "hole_id": "D",
+     "max_depth": 15.0
+    }
+   ],
+   "survey": [
+    {
+     "hole_id": "A",
+     "depth": 0.0,
+     "azimuth": 10.0,
+     "dip": -60.0
+    },
+    {
+     "hole_id": "A",
+     "depth": 10.0,
+     "azimuth": 370.0,
+     "dip": -60.0
+    },
+    {
+     "hole_id": "B",
+     "depth": 0.0,
+     "azimuth": 90.0,
+     "dip": -95.0
+    },
+    {
+     "hole_id": "C",
+     "depth": 0.0,
+     "azimuth": null,
+     "dip": null
+    },
+    {
+     "hole_id": "D",
+     "depth": 0.0,
+     "azimuth": 360.0,
+     "dip": -45.0
+    },
+    {
+     "hole_id": "D",
+     "depth": 15.0,
+     "azimuth": 0.0,
+     "dip": -45.0
+    }
+   ],
+   "interval_tables": {
+    "assay": [
+     {
+      "hole_id": "A",
+      "from": 0.0,
+      "to": 2.0,
+      "cu": 0.1,
+      "au": "<0.005"
+     },
+     {
+      "hole_id": "A",
+      "from": 3.0,
+      "to": 5.0,
+      "cu": -99.0,
+      "au": "0.12"
+     },
+     {
+      "hole_id": "A",
+      "from": 4.0,
+      "to": 12.0,
+      "cu": 0.3,
+      "au": "0.12"
+     },
+     {
+      "hole_id": "B",
+      "from": 6.0,
+      "to": 4.0,
+      "cu": 0.2,
+      "au": "0.12"
+     },
+     {
+      "hole_id": "Z",
+      "from": 0.0,
+      "to": 1.0,
+      "cu": 0.5,
+      "au": "0.12"
+     }
+    ]
+   },
+   "options": {
+    "allow_full_circle": true
+   },
+   "expected_summary": {
+    "error": 6,
+    "warning": 4,
+    "info": 2
+   },
+   "expected_issues": [
+    {
+     "check": "azimuth_range",
+     "severity": "error",
+     "hole_id": "A",
+     "table": "survey",
+     "row_index": 1
+    },
+    {
+     "check": "below_detection_limit",
+     "severity": "info",
+     "hole_id": "A",
+     "table": "assay",
+     "row_index": 0
+    },
+    {
+     "check": "dip_range",
+     "severity": "error",
+     "hole_id": "B",
+     "table": "survey",
+     "row_index": 2
+    },
+    {
+     "check": "duplicate_hole_ids",
+     "severity": "error",
+     "hole_id": "B",
+     "table": "collar",
+     "row_index": null
+    },
+    {
+     "check": "interval_gaps",
+     "severity": "info",
+     "hole_id": "A",
+     "table": "assay",
+     "row_index": null
+    },
+    {
+     "check": "interval_overlaps",
+     "severity": "warning",
+     "hole_id": "A",
+     "table": "assay",
+     "row_index": 1
+    },
+    {
+     "check": "intervals_beyond_max_depth",
+     "severity": "warning",
+     "hole_id": "A",
+     "table": "assay",
+     "row_index": 2
+    },
+    {
+     "check": "negative_lengths",
+     "severity": "error",
+     "hole_id": "B",
+     "table": "assay",
+     "row_index": 3
+    },
+    {
+     "check": "orphan_intervals",
+     "severity": "error",
+     "hole_id": "Z",
+     "table": "assay",
+     "row_index": 4
+    },
+    {
+     "check": "single_station_surveys",
+     "severity": "warning",
+     "hole_id": "B",
+     "table": "survey",
+     "row_index": 2
+    },
+    {
+     "check": "survey_no_usable_stations",
+     "severity": "warning",
+     "hole_id": "C",
+     "table": "survey",
+     "row_index": null
+    },
+    {
+     "check": "survey_null_orientation",
+     "severity": "error",
+     "hole_id": "C",
+     "table": "survey",
+     "row_index": 3
+    }
+   ]
+  },
+  {
+   "name": "collar and survey only",
+   "collar": [
+    {
+     "hole_id": "A",
+     "max_depth": 10.0
+    },
+    {
+     "hole_id": "B",
+     "max_depth": 20.0
+    },
+    {
+     "hole_id": "B",
+     "max_depth": 20.0
+    },
+    {
+     "hole_id": "C",
+     "max_depth": 30.0
+    },
+    {
+     "hole_id": "D",
+     "max_depth": 15.0
+    }
+   ],
+   "survey": [
+    {
+     "hole_id": "A",
+     "depth": 0.0,
+     "azimuth": 10.0,
+     "dip": -60.0
+    },
+    {
+     "hole_id": "A",
+     "depth": 10.0,
+     "azimuth": 370.0,
+     "dip": -60.0
+    },
+    {
+     "hole_id": "B",
+     "depth": 0.0,
+     "azimuth": 90.0,
+     "dip": -95.0
+    },
+    {
+     "hole_id": "C",
+     "depth": 0.0,
+     "azimuth": null,
+     "dip": null
+    },
+    {
+     "hole_id": "D",
+     "depth": 0.0,
+     "azimuth": 360.0,
+     "dip": -45.0
+    },
+    {
+     "hole_id": "D",
+     "depth": 15.0,
+     "azimuth": 0.0,
+     "dip": -45.0
+    }
+   ],
+   "expected_summary": {
+    "error": 5,
+    "warning": 2,
+    "info": 0
+   },
+   "expected_issues": [
+    {
+     "check": "azimuth_range",
+     "severity": "error",
+     "hole_id": "A",
+     "table": "survey",
+     "row_index": 1
+    },
+    {
+     "check": "azimuth_range",
+     "severity": "error",
+     "hole_id": "D",
+     "table": "survey",
+     "row_index": 4
+    },
+    {
+     "check": "dip_range",
+     "severity": "error",
+     "hole_id": "B",
+     "table": "survey",
+     "row_index": 2
+    },
+    {
+     "check": "duplicate_hole_ids",
+     "severity": "error",
+     "hole_id": "B",
+     "table": "collar",
+     "row_index": null
+    },
+    {
+     "check": "single_station_surveys",
+     "severity": "warning",
+     "hole_id": "B",
+     "table": "survey",
+     "row_index": 2
+    },
+    {
+     "check": "survey_no_usable_stations",
+     "severity": "warning",
+     "hole_id": "C",
+     "table": "survey",
+     "row_index": null
+    },
+    {
+     "check": "survey_null_orientation",
+     "severity": "error",
+     "hole_id": "C",
+     "table": "survey",
+     "row_index": 3
+    }
+   ]
+  }
+ ]
+}
