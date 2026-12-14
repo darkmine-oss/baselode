@@ -181,15 +181,21 @@ export function buildTadpoleConfig(points, {
   }
 
   // A fixed dip axis, as in Python's plot_tadpole_log: autorange collapses
-  // to one tick when every dip is equal. Widen for negative dips.
+  // to one tick when every dip is equal. Widen for negative dips, and to fit
+  // every head and tail end (a large tailScale can reach past 95).
   const anyNegativeDip = data.some((trace) => trace.x.some((dip) => dip < 0));
+  let [xMin, xMax] = anyNegativeDip ? [-95, 95] : [-2, 95];
+  for (const shape of shapes) {
+    xMin = Math.min(xMin, shape.x0, shape.x1);
+    xMax = Math.max(xMax, shape.x0, shape.x1);
+  }
   const layout = {
     shapes,
     height: 400,
     margin: { l: 40, r: 10, t: 10, b: 40 },
     xaxis: {
       title: { text: 'Dip (°)' },
-      range: anyNegativeDip ? [-95, 95] : [-2, 95],
+      range: [xMin, xMax],
       fixedrange: true,
       zeroline: true,
       tickvals: [-90, -60, -30, 0, 30, 60, 90],

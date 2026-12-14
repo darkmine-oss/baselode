@@ -41,6 +41,11 @@ describe('tadpole dip axis', () => {
     expect(layout.xaxis.autorange).toBeUndefined();
   });
 
+  it('widens to fit long tails', () => {
+    const { layout } = buildTadpoleConfig([{ depth: 1, dip: 90, azimuth: 90 }], { tailScale: 10 });
+    expect(layout.xaxis.range[1]).toBeCloseTo(100);
+  });
+
   it('widens for negative dips', () => {
     const { layout } = buildTadpoleConfig([{ depth: 1, dip: -30, azimuth: 0 }]);
     expect(layout.xaxis.range).toEqual([-95, 95]);
