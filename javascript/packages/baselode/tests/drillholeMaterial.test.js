@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { createDrillholeTubeMaterial, createDrillholeUniforms } from '../src/viz/drillholeMaterial.js';
 
 // Words reserved in GLSL ES 1.00 or 3.00 that are easy to pick as names.
@@ -28,6 +29,18 @@ function injectedShaders() {
 }
 
 describe('createDrillholeTubeMaterial', () => {
+  it('keeps hole colours out of tone mapping, so tubes match the line LOD', () => {
+    expect(createDrillholeTubeMaterial(createDrillholeUniforms()).toneMapped).toBe(false);
+  });
+
+  it("takes the scene's environment map so its own envMapIntensity applies", () => {
+    const envMap = new THREE.Texture();
+    const material = createDrillholeTubeMaterial(createDrillholeUniforms(), { envMap });
+    expect(material.envMap).toBe(envMap);
+    expect(material.envMapIntensity).toBe(0.7);
+    expect(createDrillholeTubeMaterial(createDrillholeUniforms()).envMap).toBeNull();
+  });
+
   it('compiles as GLSL ES 1.00, so WebGL 1 renderers can use it', () => {
     const { vertex, fragment } = injectedShaders();
     for (const source of [vertex, fragment]) {
