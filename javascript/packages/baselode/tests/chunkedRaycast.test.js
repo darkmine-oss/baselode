@@ -133,36 +133,51 @@ describe('chunked raycasting', () => {
     expect(expectSameHits(mesh, rays(mesh, 300, 6))).toBeGreaterThan(10);
   });
 
+  // A ray down past the terrain's east edge (x 502000), beyond the chunk
+  // boxes' padding: it reaches the surface only once the surface moves
+  // 1000 east, so it hits only if the chunk boxes followed.
+  const eastOfTerrain = () => new THREE.Raycaster(new THREE.Vector3(502500, 6501000, 5000), new THREE.Vector3(0, 0, -1));
+  const expectHitsThatMatch = (mesh, raycaster) => {
+    const expected = plainHits(mesh, raycaster);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(comparable(raycaster.intersectObject(mesh, false))).toEqual(comparable(expected));
+  };
+
   it('follows the mesh when it moves and the geometry when it changes', () => {
     const mesh = terrain(60, 9);
-    const raycaster = new THREE.Raycaster(new THREE.Vector3(501000, 6501000, 2000), new THREE.Vector3(0, 0, -1));
-    const before = raycaster.intersectObject(mesh, false)[0].point.z;
+    const down = new THREE.Raycaster(new THREE.Vector3(501000, 6501000, 2000), new THREE.Vector3(0, 0, -1));
+    const before = down.intersectObject(mesh, false)[0].point.z;
     mesh.position.z = 100;
     mesh.updateMatrixWorld();
-    expect(raycaster.intersectObject(mesh, false)[0].point.z).toBeCloseTo(before + 100, 4);
+    expect(down.intersectObject(mesh, false)[0].point.z).toBeCloseTo(before + 100, 4);
+    const raycaster = eastOfTerrain();
+    expect(raycaster.intersectObject(mesh, false)).toHaveLength(0);
     const position = mesh.geometry.attributes.position;
-    for (let i = 0; i < position.count; i += 1) position.setZ(i, position.getZ(i) + 1000);
+    for (let i = 0; i < position.count; i += 1) position.setX(i, position.getX(i) + 1000);
     position.needsUpdate = true;
     mesh.geometry.computeBoundingSphere();
     mesh.geometry.boundingBox = null;
-    expect(comparable(raycaster.intersectObject(mesh, false))).toEqual(comparable(plainHits(mesh, raycaster)));
-    expect(raycaster.intersectObject(mesh, false)[0].point.z).toBeCloseTo(before + 1100, 3);
+    expectHitsThatMatch(mesh, raycaster);
   });
 
   it('rebuilds its chunks when the position or index attribute is replaced', () => {
     const mesh = terrain(60, 11);
-    const raycaster = new THREE.Raycaster(new THREE.Vector3(501000, 6501000, 5000), new THREE.Vector3(0, 0, -1));
-    expect(raycaster.intersectObject(mesh, false).length).toBeGreaterThan(0);
+    const raycaster = eastOfTerrain();
+    expect(raycaster.intersectObject(mesh, false)).toHaveLength(0);
     const moved = mesh.geometry.attributes.position.clone();
-    for (let i = 0; i < moved.count; i += 1) moved.setZ(i, moved.getZ(i) + 2000);
+    for (let i = 0; i < moved.count; i += 1) moved.setX(i, moved.getX(i) + 1000);
     mesh.geometry.setAttribute('position', moved);
     mesh.geometry.computeBoundingSphere();
     mesh.geometry.boundingBox = null;
-    expect(comparable(raycaster.intersectObject(mesh, false))).toEqual(comparable(plainHits(mesh, raycaster)));
-    // Same length, different triangles.
-    const reversed = Array.from(mesh.geometry.index.array).reverse();
-    mesh.geometry.setIndex(reversed);
-    expect(comparable(raycaster.intersectObject(mesh, false))).toEqual(comparable(plainHits(mesh, raycaster)));
+    expectHitsThatMatch(mesh, raycaster);
+    // An index of the same length: first every triangle the first one (a
+    // corner cell), then the whole surface.
+    const source = Array.from(mesh.geometry.index.array);
+    const down = new THREE.Raycaster(new THREE.Vector3(502000, 6501000, 5000), new THREE.Vector3(0, 0, -1));
+    mesh.geometry.setIndex(source.map((_, i) => source[i % 3]));
+    expect(down.intersectObject(mesh, false)).toHaveLength(0);
+    mesh.geometry.setIndex(source);
+    expectHitsThatMatch(mesh, down);
   });
 
   it('matches three.js for draw ranges starting mid-triangle and for material groups', () => {
