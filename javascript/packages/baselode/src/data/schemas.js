@@ -5,9 +5,8 @@
 
 // Bundles the JSON Schema document generated from the Python
 // `baselode.datamodel` constants.  Regenerate via
-// `python -m baselode.datamodel.regen_schemas` — the regen script
-// writes here AND to `test/data/baselode_schemas.json`; a parity test
-// asserts both copies match the generator's current output, so the
+// `python -m baselode.datamodel.regen_schemas`; a Python parity test
+// asserts this file matches the generator's current output, so the
 // two languages can never disagree on field types / units / relations.
 
 // Vite / Rollup / Vitest all support direct JSON imports natively;

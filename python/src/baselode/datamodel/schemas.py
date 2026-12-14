@@ -11,7 +11,8 @@ inter-table foreign keys, and per-table required-field lists.
 
 The output schemas serve two roles:
 
-1. **Parity contract** — committed to ``test/data/baselode_schemas.json``
+1. **Parity contract** — committed to
+   ``javascript/packages/baselode/src/data/baselode_schemas.json``
    so the Python and JavaScript layers share one source of truth for
    field types / units / relations, beyond the symbol-presence check
    the existing parity tests already enforce.

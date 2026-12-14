@@ -1,0 +1,12 @@
+# Temporary (TRK-785): proves release.yml's call of ci.yml works before merge.
+name: TRK-785 reusable CI check
+on:
+  push:
+    branches:
+      - feature/TRK-785-ci-housekeeping
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: CI
+    uses: ./.github/workflows/ci.yml

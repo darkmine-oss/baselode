@@ -3,11 +3,16 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
+  # release.yml runs these same checks before tagging a release.
+  workflow_call:
 
-# To make this a required check on PRs, go to
-# Settings → Branches → Branch protection rules → main and add the
-# "Python tests (3.10)", "Python tests (3.12)" and "JavaScript tests" status checks below
-# "Require status checks to pass before merging".
+# The "main-tests" ruleset requires the "JavaScript tests" and
+# "Python tests (3.12)" checks by name: rename those jobs only together with
+# the ruleset.
+
+# Read-only, including when release.yml calls this workflow.
+permissions:
+  contents: read
 
 jobs:
   test-python:
