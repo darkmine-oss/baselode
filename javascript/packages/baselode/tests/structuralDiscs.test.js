@@ -167,7 +167,7 @@ describe('structural discs', () => {
     updateStructuralDiscsFrame(sceneCtx);
     const runs = sceneCtx.structuralMeshes;
     expect(runs).toHaveLength(2);
-    expect(runs.map((m) => Array.from(m.userData.order))).toEqual([[0], [1, 2]]);
+    expect(runs.map((m) => m.userData.order)).toEqual([[0], [1, 2]]);
     // three.js's sort keys put the overlay between the runs.
     const projScreen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const key = (object, centre) => new THREE.Vector4(centre.x, centre.y, centre.z, 1)
@@ -182,10 +182,91 @@ describe('structural discs', () => {
       expect(structuralDiscAt(hit).hole_id).toBe(`H${i}`);
     }
     // Without the overlay, the discs are one run again.
+    // Without the overlay, the discs are one run again and the extra run
+    // mesh is released.
+    const extra = runs[1];
+    let released = 0;
+    extra.addEventListener('dispose', () => { released += 1; });
     overlay.visible = false;
     updateStructuralDiscsFrame(sceneCtx);
-    expect(runs[1].visible).toBe(false);
-    expect(Array.from(runs[0].userData.order)).toEqual([0, 1, 2]);
+    expect(sceneCtx.structuralMeshes).toHaveLength(1);
+    expect(extra.parent).toBeNull();
+    expect(released).toBe(1);
+    expect(Array.from(sceneCtx.structuralMeshes[0].userData.order)).toEqual([0, 1, 2]);
+  });
+
+  // Discs at x = 500000 + 20i seen from the east, and a transparent overlay.
+  function eastView(count = 3) {
+    const scene = new THREE.Scene();
+    const group = buildStructuralDiscs(rows(count));
+    scene.add(group);
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    camera.position.set(500000 + count * 20 + 200, 6500000, 300);
+    camera.lookAt(500000, 6500000, 300);
+    const sceneCtx = { scene, camera, structuralGroup: group, structuralMeshes: [discMesh(group)], blocks: [], drillMeshes: [] };
+    const overlay = () => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+      mesh.rotation.y = Math.PI / 2;
+      scene.add(mesh);
+      return mesh;
+    };
+    return { scene, group, camera, sceneCtx, overlay };
+  }
+
+  it('splits at a layer moved since the last render', () => {
+    const { sceneCtx, overlay } = eastView();
+    const o = overlay();
+    o.position.set(499000, 6500000, 300); // beyond every disc
+    sceneCtx.scene.updateMatrixWorld();
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(sceneCtx.structuralMeshes).toHaveLength(1);
+    o.position.x = 500010; // moved, world matrix not yet updated
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(sceneCtx.structuralMeshes.map((m) => m.userData.order)).toEqual([[0], [1, 2]]);
+  });
+
+  it('gives each extra run only the room it needs', () => {
+    const { sceneCtx, overlay } = eastView(100);
+    // Layers between every pair of discs: 100 runs.
+    for (let i = 0; i < 99; i += 1) overlay().position.set(500010 + i * 20, 6500000, 300);
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(sceneCtx.structuralMeshes).toHaveLength(100);
+    const instances = sceneCtx.structuralMeshes.reduce((sum, m) => sum + m.instanceMatrix.count, 0);
+    expect(instances).toBeLessThanOrEqual(2 * 100 + 99);
+  });
+
+  it('keeps disc meshes cloneable and serialisable after sorting', () => {
+    const { scene, group, sceneCtx, overlay } = eastView();
+    overlay().position.set(500010, 6500000, 300);
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(() => JSON.stringify(scene.toJSON())).not.toThrow();
+    const copy = group.clone();
+    const copyPrimary = copy.children.find((c) => c.userData.isStructuralDiscs && !c.userData.isStructuralDiscRun);
+    // The copy sorts from its own instances.
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    camera.position.set(499800, 6500000, 300);
+    camera.lookAt(500100, 6500000, 300);
+    sortStructuralDiscs(copyPrimary, camera);
+    expect(copyPrimary.userData.order).toEqual([2, 1, 0]);
+    copy.updateMatrixWorld();
+    const hit = rayDownOnto(1).intersectObject(copyPrimary, false)[0];
+    expect(structuralDiscAt(hit).hole_id).toBe('H1');
+  });
+
+  it('breaks depth ties with a layer by creation order, as three.js does', () => {
+    // Orthographic plan view: discs at z 0, 10, 20 and a raster made after
+    // them at z 10 tie with the middle disc, which is older, so draws first.
+    const scene = new THREE.Scene();
+    const group = buildStructuralDiscs([0, 10, 20].map((z, i) => ({ x: 0, y: 0, z, dip: 0, azimuth: 0, hole_id: `Z${i}` })));
+    scene.add(group);
+    const raster = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+    raster.position.z = 10;
+    scene.add(raster);
+    const camera = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 1000);
+    camera.position.set(0, 0, 500);
+    const sceneCtx = { scene, camera, structuralGroup: group, structuralMeshes: [discMesh(group)], blocks: [], drillMeshes: [] };
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(sceneCtx.structuralMeshes.map((m) => m.userData.order)).toEqual([[0, 1], [2]]);
   });
 
   it('hides the selection outline with the discs', () => {

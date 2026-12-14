@@ -170,13 +170,45 @@ export function buildStructuralDiscs(structures, opts = {}) {
     isStructuralDiscs: true,
     structures: discs.map((d) => d.data),
     // Draw slot -> measurement index (slots are reordered back to front).
-    order: Uint32Array.from({ length: n }, (_, i) => i),
-    matrices,
-    colors,
-    centres,
+    order: Array.from({ length: n }, (_, i) => i),
   };
+  discState.set(mesh, { matrices, colors, centres, segments: [mesh] });
   group.add(mesh);
   return group;
+}
+
+// Runtime state of a disc mesh, kept out of userData (which three.js copies
+// through JSON when cloning or serialising): per-measurement matrices,
+// colours and centres, and the run meshes. Run meshes map to their primary.
+const discState = new WeakMap();
+const runPrimary = new WeakMap();
+
+function stateOf(primary) {
+  let state = discState.get(primary);
+  if (state) return state;
+  // A clone or a deserialised mesh: rebuild from its instances and those
+  // of its sibling run meshes, through their draw orders.
+  const runs = (primary.parent?.children || [])
+    .filter((c) => c !== primary && c.isInstancedMesh && c.userData?.isStructuralDiscRun);
+  const n = primary.userData.structures.length;
+  const matrices = new Float32Array(n * 16);
+  const colors = new Float32Array(n * 3);
+  const centres = new Float64Array(n * 3);
+  for (const mesh of [primary, ...runs]) {
+    const order = mesh.userData.order || [];
+    for (let k = 0; k < order.length; k += 1) {
+      const i = order[k];
+      matrices.set(mesh.instanceMatrix.array.subarray(k * 16, k * 16 + 16), i * 16);
+      if (mesh.instanceColor) colors.set(mesh.instanceColor.array.subarray(k * 3, k * 3 + 3), i * 3);
+      centres[i * 3] = matrices[i * 16 + 12];
+      centres[i * 3 + 1] = matrices[i * 16 + 13];
+      centres[i * 3 + 2] = matrices[i * 16 + 14];
+    }
+  }
+  for (const mesh of runs) runPrimary.set(mesh, primary);
+  state = { matrices, colors, centres, segments: [primary, ...runs] };
+  discState.set(primary, state);
+  return state;
 }
 
 // three.js draws a separate double-sided transparent mesh twice, back faces
@@ -249,17 +281,18 @@ export function structuralDiscAt(hit) {
  * @returns {boolean} whether any instances were reordered
  */
 export function sortStructuralDiscs(mesh, camera, opts = {}) {
-  const ud = mesh?.userData;
-  if (!ud?.isStructuralDiscs || !camera) return false;
-  const primary = ud.primary || mesh;
-  const shared = primary.userData;
-  primary.updateWorldMatrix(true, false);
+  if (!mesh?.userData?.isStructuralDiscs || !camera) return false;
+  const primary = runPrimary.get(mesh) || mesh;
+  const state = stateOf(primary);
+  const { centres, matrices, colors } = state;
+  const n = primary.userData.structures.length;
+  // Other layers' world matrices as the renderer will have them.
+  if (opts.scene) opts.scene.updateMatrixWorld();
+  else primary.updateWorldMatrix(true, false);
   camera.updateWorldMatrix(true, false);
   const projScreen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   // Clip-space z of each disc centre, as three.js sorts transparent objects.
   const toClip = new THREE.Matrix4().multiplyMatrices(projScreen, primary.matrixWorld).elements;
-  const { centres, matrices, colors } = shared;
-  const n = shared.structures.length;
   const depth = new Float64Array(n);
   for (let i = 0; i < n; i += 1) {
     const x = centres[i * 3];
@@ -267,29 +300,28 @@ export function sortStructuralDiscs(mesh, camera, opts = {}) {
     const z = centres[i * 3 + 2];
     depth[i] = toClip[2] * x + toClip[6] * y + toClip[10] * z + toClip[14];
   }
-  const next = Uint32Array.from({ length: n }, (_, i) => i)
+  const next = Array.from({ length: n }, (_, i) => i)
     .sort((a, b) => (depth[b] - depth[a]) || (a - b));
-  // Runs: split where another transparent object sorts between discs.
+  // Runs: split where another transparent object sorts between discs. At
+  // equal depth three.js draws the older object first; the discs date from
+  // the primary mesh.
   const keys = opts.scene ? transparentSortKeys(opts.scene, projScreen, depth[next[n - 1]], depth[next[0]]) : [];
   const runs = [];
   let start = 0;
   for (const key of keys) {
     let end = start;
-    while (end < n && depth[next[end]] > key) end += 1;
-    if (end > start) runs.push([start, end]);
+    while (end < n && (depth[next[end]] > key.z || (depth[next[end]] === key.z && primary.id < key.id))) end += 1;
+    if (end > start) runs.push(next.slice(start, end));
     start = end;
   }
-  if (start < n) runs.push([start, n]);
+  if (start < n) runs.push(next.slice(start));
 
-  const segments = discSegments(primary, runs.length);
-  let changed = false;
-  runs.forEach(([from, to], r) => {
-    const segment = segments[r];
-    const order = next.subarray(from, to);
+  let changed = fitRunMeshes(primary, state, runs.map((run) => run.length));
+  runs.forEach((order, r) => {
+    const segment = state.segments[r];
     const sud = segment.userData;
-    const same = sud.order.length === order.length && sud.order.every((v, k) => v === order[k]);
     segment.visible = true;
-    if (same) return;
+    if (sud.order.length === order.length && sud.order.every((v, k) => v === order[k])) return;
     changed = true;
     const instanceMatrices = segment.instanceMatrix.array;
     const instanceColors = segment.instanceColor?.array;
@@ -298,7 +330,7 @@ export function sortStructuralDiscs(mesh, camera, opts = {}) {
       instanceMatrices.set(matrices.subarray(i * 16, i * 16 + 16), k * 16);
       if (instanceColors) instanceColors.set(colors.subarray(i * 3, i * 3 + 3), k * 3);
     }
-    sud.order = Uint32Array.from(order);
+    sud.order = order;
     segment.count = order.length;
     segment.instanceMatrix.needsUpdate = true;
     if (segment.instanceColor) segment.instanceColor.needsUpdate = true;
@@ -308,24 +340,17 @@ export function sortStructuralDiscs(mesh, camera, opts = {}) {
     const first = order[0];
     const centre = new THREE.Vector3(centres[first * 3], centres[first * 3 + 1], centres[first * 3 + 2]);
     let reach = 0;
-    for (let k = 0; k < order.length; k += 1) {
-      const i = order[k];
+    for (const i of order) {
       reach = Math.max(reach, Math.hypot(centres[i * 3] - centre.x, centres[i * 3 + 1] - centre.y, centres[i * 3 + 2] - centre.z));
     }
     if (!primary.geometry.boundingSphere) primary.geometry.computeBoundingSphere();
     segment.boundingSphere = new THREE.Sphere(centre, reach + primary.geometry.boundingSphere.radius);
   });
-  for (let r = runs.length; r < segments.length; r += 1) {
-    if (segments[r].visible || segments[r].count) changed = true;
-    segments[r].visible = false;
-    segments[r].count = 0;
-    segments[r].userData.order = new Uint32Array(0);
-  }
   return changed;
 }
 
-// Sort keys (clip-space z, as three.js computes them) of other visible
-// transparent meshes, lines and points that fall inside the discs' range,
+// Sort keys (clip-space z and id, as three.js sorts) of other visible
+// transparent meshes, lines and points within the discs' depth range,
 // farthest first.
 function transparentSortKeys(scene, projScreen, nearest, farthest) {
   const keys = [];
@@ -335,40 +360,64 @@ function transparentSortKeys(scene, projScreen, nearest, farthest) {
     if (!(object.isMesh || object.isLine || object.isPoints)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     if (!materials.some((m) => m?.transparent && m.visible !== false)) return;
-    const sphere = object.boundingSphere !== undefined
-      ? (object.boundingSphere || (object.computeBoundingSphere?.(), object.boundingSphere))
-      : (object.geometry?.boundingSphere || (object.geometry?.computeBoundingSphere?.(), object.geometry?.boundingSphere));
+    let sphere;
+    if (object.boundingSphere !== undefined) {
+      if (object.boundingSphere === null) object.computeBoundingSphere?.();
+      sphere = object.boundingSphere;
+    } else {
+      if (object.geometry && object.geometry.boundingSphere === null) object.geometry.computeBoundingSphere();
+      sphere = object.geometry?.boundingSphere;
+    }
     if (!sphere) return;
     centre.set(sphere.center.x, sphere.center.y, sphere.center.z, 1).applyMatrix4(object.matrixWorld).applyMatrix4(projScreen);
-    if (centre.z < farthest && centre.z > nearest) keys.push(centre.z);
+    if (centre.z <= farthest && centre.z >= nearest) keys.push({ z: centre.z, id: object.id });
   });
-  return keys.sort((a, b) => b - a);
+  return keys.sort((a, b) => (b.z - a.z) || (a.id - b.id));
 }
 
-// The primary disc mesh and as many sibling run meshes as needed, sharing
-// its geometry, material and per-measurement data.
-function discSegments(primary, count) {
-  const shared = primary.userData;
-  if (!shared.segments) shared.segments = [primary];
-  const segments = shared.segments;
-  while (segments.length < count && primary.parent) {
-    const segment = new THREE.InstancedMesh(primary.geometry, primary.material, shared.structures.length);
+// Make the run meshes fit the runs: the primary takes the first run (it
+// holds every disc); each further run gets a sibling mesh with room for at
+// least its discs, sharing the primary's geometry and material. Meshes
+// too small are replaced and unused ones released, so instance memory
+// stays within a small multiple of the disc count. Returns whether the set
+// of run meshes changed.
+function fitRunMeshes(primary, state, sizes) {
+  const segments = state.segments;
+  let changed = false;
+  for (let r = 1; r < sizes.length; r += 1) {
+    const existing = segments[r];
+    if (existing && existing.instanceMatrix.count >= sizes[r]) continue;
+    if (existing) releaseRunMesh(existing);
+    let capacity = 1;
+    while (capacity < sizes[r]) capacity *= 2;
+    const segment = new THREE.InstancedMesh(primary.geometry, primary.material, capacity);
     segment.position.copy(primary.position);
     segment.frustumCulled = false;
-    if (!segment.instanceColor) segment.setColorAt(0, new THREE.Color());
+    segment.setColorAt(0, new THREE.Color());
     segment.count = 0;
     segment.userData = {
       type: 'structure',
       isStructuralDiscs: true,
-      primary,
-      structures: shared.structures,
-      order: new Uint32Array(0),
+      isStructuralDiscRun: true,
+      structures: primary.userData.structures,
+      order: [],
     };
-    primary.parent.add(segment);
+    runPrimary.set(segment, primary);
+    primary.parent?.add(segment);
     segment.updateWorldMatrix(false, false); // pickable before the next render
-    segments.push(segment);
+    segments[r] = segment;
+    changed = true;
   }
-  return segments;
+  while (segments.length > Math.max(1, sizes.length)) {
+    releaseRunMesh(segments.pop());
+    changed = true;
+  }
+  return changed;
+}
+
+function releaseRunMesh(segment) {
+  segment.removeFromParent();
+  segment.dispose(); // its instance buffers; geometry and material are shared
 }
 
 /**
@@ -450,12 +499,12 @@ export function setStructuralDiscs(sceneCtx, structures, holes, opts = {}) {
  */
 export function updateStructuralDiscsFrame(sceneCtx) {
   if (!sceneCtx?.structuralGroup?.visible || !sceneCtx.camera) return;
-  const primary = sceneCtx.structuralGroup.children.find((c) => c.userData?.isStructuralDiscs && !c.userData.primary);
+  const primary = sceneCtx.structuralGroup.children.find((c) => c.userData?.isStructuralDiscs && !c.userData.isStructuralDiscRun);
   if (!primary) return;
   sortStructuralDiscs(primary, sceneCtx.camera, { scene: sceneCtx.scene });
   // Runs added for other transparent layers are picked like the first.
-  const segments = primary.userData.segments || [primary];
-  if (segments.length !== sceneCtx.structuralMeshes.length) {
+  const segments = stateOf(primary).segments;
+  if (segments.length !== sceneCtx.structuralMeshes.length || segments.some((m, k) => m !== sceneCtx.structuralMeshes[k])) {
     sceneCtx.structuralMeshes = segments.slice();
     syncSelectables(sceneCtx);
   }
