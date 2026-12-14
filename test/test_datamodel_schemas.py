@@ -209,3 +209,21 @@ class TestColumnContract:
         })
         out = baselode.drill.data.load_geology(geology, keep_all=False)
         assert out["comments"].tolist() == ["Fresh granite"]
+
+    def test_coalescing_keeps_each_alias_value_and_type(self):
+        df = baselode.drill.data.standardize_columns(pd.DataFrame({
+            "HoleID": pd.array([None, 7], dtype="Int64"), "hole_id": ["001", "B2"],
+            "Lith1": pd.Categorical([None, "GRA"]), "lithology": pd.Categorical(["BIF", "XX"]),
+        }))
+        assert df["hole_id"].tolist() == ["001", 7]
+        assert df["geology_code"].tolist() == ["BIF", "GRA"]
+
+    def test_long_geology_merges_a_comments_attribute_with_free_text(self):
+        long = pd.DataFrame({
+            "hole_id": ["A", "A", "A", "A"], "from": [0.0, 0.0, 10.0, 10.0], "to": [10.0, 10.0, 20.0, 20.0],
+            "geology_code": ["lith1", "comments", "lith1", "lith1"], "value": ["BIF", "logged comment", "GRN", "GRN"],
+            "description": ["free text", "free text", "granite", None],
+        })
+        wide = baselode.drill.data.load_geology(long, flat=False, keep_all=False)
+        assert "comments" in wide.columns
+        assert wide["comments"].tolist() == ["logged comment", "granite"]

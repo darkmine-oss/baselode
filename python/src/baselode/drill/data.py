@@ -190,7 +190,13 @@ def _flatten_long_interval_table(df, label, code_candidates, value_candidates, t
         text[text_cols] = text[text_cols].mask(text[text_cols].eq(""))
         text = text.groupby(base_cols, sort=False).first().reset_index()
         text.columns = [str(col).strip() for col in text.columns]
-        wide = wide.merge(text, on=[str(col).strip() for col in base_cols], how="left")
+        wide = wide.merge(text, on=[str(col).strip() for col in base_cols], how="left", suffixes=("", "__text"))
+        # An attribute pivoted to the same name (e.g. a "comments" code)
+        # comes first; the free text fills its gaps.
+        for col in text_cols:
+            extra = f"{str(col).strip()}__text"
+            if extra in wide.columns:
+                wide[str(col).strip()] = _coalesce([wide[str(col).strip()], wide.pop(extra)])
     return wide
 
 
@@ -242,12 +248,33 @@ def _coalesce_duplicate_columns(df):
     merged = {}
     for name in dict.fromkeys(df.columns):
         same = df.loc[:, df.columns == name]
-        value = same.iloc[:, 0]
-        for i in range(1, same.shape[1]):
-            other = same.iloc[:, i]
-            value = value.mask(_is_missing(value) & ~_is_missing(other), other)
-        merged[name] = value
+        merged[name] = _coalesce(same.iloc[:, i] for i in range(same.shape[1]))
     return pd.DataFrame(merged, index=df.index)
+
+
+def _coalesce(columns):
+    """Each row's first populated value across *columns*, in order.
+
+    Columns of differing or categorical dtypes are combined as ``object`` so
+    no value is cast to another column's type (``"001"`` stays a string).
+
+    Parameters
+    ----------
+    columns : iterable of pandas.Series
+        Aligned columns, highest priority first.
+
+    Returns
+    -------
+    pandas.Series
+    """
+    columns = list(columns)
+    dtypes = {str(col.dtype) for col in columns}
+    if len(columns) > 1 and (len(dtypes) > 1 or any(isinstance(col.dtype, pd.CategoricalDtype) for col in columns)):
+        columns = [col.astype(object) for col in columns]
+    value = columns[0]
+    for other in columns[1:]:
+        value = value.mask(_is_missing(value) & ~_is_missing(other), other)
+    return value
 
 
 def load_table(source,
