@@ -37,6 +37,7 @@ Some features need extra dependencies. Install them with `pip install "baselode[
 | Extra | Adds |
 |---|---|
 | `viz` | Folium collar maps |
+| `sql` | SQL table sources for the drillhole and block-model loaders (SQLAlchemy, used through pandas) |
 | `las` | LAS well-log files (lasio) |
 | `raster` | GeoTIFF and other GDAL grids (rasterio). ER Mapper `.ers` grids load without it. |
 | `api` | Remote data APIs (requests) |

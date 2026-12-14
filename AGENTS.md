@@ -58,7 +58,7 @@ import pyproj
 ### One exception: optional baselode extras
 
 Packages declared under `[project.optional-dependencies]` in
-`python/pyproject.toml` (for example `viz`, `las`, `api`, `raster`,
+`python/pyproject.toml` (for example `viz`, `sql`, `las`, `api`, `raster`,
 `potential-fields`; see that file for the full list) are genuinely
 optional — they're only present when the user installs the matching extra
 (`pip install baselode[api]`, etc.). For *those specific imports only*, the
