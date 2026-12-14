@@ -233,11 +233,14 @@ function normalizeAxisTitle(t) {
 export function applyStriplogLayoutDefaults(layout = {}) {
   const xTitle = normalizeAxisTitle(layout.xaxis && layout.xaxis.title);
   const yTitle = normalizeAxisTitle(layout.yaxis && layout.yaxis.title);
+  const chartTitle = plotlyTitle(layout.title);
   return {
     ...layout,
     // Respect an explicit margin (e.g. widened right gutter for a colour bar);
     // otherwise fall back to the compact strip-log default.
     margin: layout.margin || STRIPLOG_COMPACT_MARGIN,
+    // A chart title pushes the compact top margin open instead of being clipped.
+    title: chartTitle ? { automargin: true, ...chartTitle } : undefined,
     // Strip logs read down-hole, so hover horizontally along depth: a spike line
     // at the hovered depth and a single unified box listing every trace's value
     // there. Depth is the shared Y axis, hence unify on Y.

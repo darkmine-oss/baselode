@@ -65,6 +65,15 @@ describe('library layouts use title objects', () => {
     });
   }
 
+  it('lets a strip-log chart title push the top margin open', () => {
+    for (const name of ['pointLog', 'depthAnnotations', 'dipAzimuth']) {
+      const { layout } = builders[name]();
+      expect(layout.title.automargin).toBe(true);
+      expect(layout.title.text).toBeTruthy();
+    }
+    expect(builders.comments().layout.title).toBeUndefined();
+  });
+
   it('keeps the tadpole axis titles', () => {
     const { layout } = builders.tadpole();
     expect(layout.xaxis.title.text).toBe('Dip (°)');
