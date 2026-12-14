@@ -4,6 +4,7 @@
 
 """Both Plotly templates come from ``baselode_style.json``, shared with JS."""
 
+import pandas as pd
 import plotly.graph_objects as go
 import plotly.io as pio
 
@@ -77,3 +78,9 @@ def test_default_striplog_leaves_room_for_depth_labels():
     assert fig.layout.margin.l == margin["l"]
     assert fig.layout.margin.b == margin["b"]
     assert fig.layout.yaxis.automargin is True
+
+
+def test_tadpole_log_hovers_along_depth():
+    df = pd.DataFrame({"depth": [10.0, 20.0], "dip": [45.0, 45.0], "azimuth": [90.0, 180.0]})
+    fig = baselode.drill.view.plot_tadpole_log(df, md_col="depth", dip_col="dip", az_col="azimuth")
+    assert fig.layout.hovermode == "y unified"

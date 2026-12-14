@@ -41,20 +41,21 @@ from baselode.colours import (
     commodity_colour_for_property,
     ASSAY_COLOR_PALETTE_10,
     MULTI_SERIES_COLORWAY,
-    NO_DATA_COLOUR,
     build_plotly_colorscale,
     series_colour,
     with_alpha,
 )
 from baselode.drill.columns import GRADED_COLOR_BY
-from baselode.template import BASELODE_STYLE, BASELODE_TEMPLATE_NAME
+import baselode.colours
+import baselode.template
+from baselode.template import BASELODE_TEMPLATE_NAME
 
 
 # Strip-log layout defaults, shared with the JS package (baselode_style.json).
-STRIPLOG_COMPACT_MARGIN = dict(BASELODE_STYLE["striplog"]["margin"])
-STRIPLOG_AXIS_TICK_FONT_SIZE = BASELODE_STYLE["striplog"]["tick_font_size"]
-STRIPLOG_AXIS_TITLE_FONT_SIZE = BASELODE_STYLE["striplog"]["title_font_size"]
-STRIPLOG_XAXIS_TITLE_STANDOFF = BASELODE_STYLE["striplog"]["xaxis_title_standoff"]
+STRIPLOG_COMPACT_MARGIN = dict(baselode.template.BASELODE_STYLE["striplog"]["margin"])
+STRIPLOG_AXIS_TICK_FONT_SIZE = baselode.template.BASELODE_STYLE["striplog"]["tick_font_size"]
+STRIPLOG_AXIS_TITLE_FONT_SIZE = baselode.template.BASELODE_STYLE["striplog"]["title_font_size"]
+STRIPLOG_XAXIS_TITLE_STANDOFF = baselode.template.BASELODE_STYLE["striplog"]["xaxis_title_standoff"]
 
 # Chart types whose value axis may meaningfully switch to a log scale.
 # ``log_scale`` is silently ignored for every other chart type.
@@ -422,7 +423,7 @@ def _build_category_coloured_numeric(interval_df, value_col, chart_type, color_b
         return MULTI_SERIES_COLORWAY[idx % len(MULTI_SERIES_COLORWAY)]
 
     colour_for_cat = {cat: _colour_for(cat, idx) for idx, cat in enumerate(unique_cats)}
-    uncategorised = NO_DATA_COLOUR
+    uncategorised = baselode.colours.NO_DATA_COLOUR
 
     is_bar = chart_type == "bar"
     is_line = chart_type == "line"
@@ -1921,6 +1922,9 @@ def plot_tadpole_log(df,
     fig.update_layout(
         template=template if template is not None else BASELODE_TEMPLATE_NAME,
         margin=dict(l=40, r=10, t=10, b=40),
+        # Hover along depth, as the JS tadpole log does: the template's
+        # 'x unified' would pick by dip and show another depth's reading.
+        hovermode="y unified",
         xaxis=dict(
             title="Dip (°)",
             range=[-2, 95],
