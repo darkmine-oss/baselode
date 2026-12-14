@@ -8,6 +8,7 @@
 import { getColour, resolveColourMap, resolvePatternMap, COMMODITY_COLOURS } from './colourMap.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
 import BASELODE_STYLE from '../data/baselode_style.json' with { type: 'json' };
+import { plotlyTitle } from './plotlyTitle.js';
 import { ASSAY_COLOR_PALETTE_10 } from './assayColorScale.js';
 import { formatPropertyLabel, resolvePropertyLabelParts } from '../data/propertyLabels.js';
 
@@ -218,8 +219,7 @@ function applyDepthAxisRange(config, points, startFromZero) {
 }
 
 function normalizeAxisTitle(t) {
-  if (!t) return {};
-  return typeof t === 'string' ? { text: t } : t;
+  return plotlyTitle(t) || {};
 }
 
 /**
@@ -233,11 +233,14 @@ function normalizeAxisTitle(t) {
 export function applyStriplogLayoutDefaults(layout = {}) {
   const xTitle = normalizeAxisTitle(layout.xaxis && layout.xaxis.title);
   const yTitle = normalizeAxisTitle(layout.yaxis && layout.yaxis.title);
+  const chartTitle = plotlyTitle(layout.title);
   return {
     ...layout,
     // Respect an explicit margin (e.g. widened right gutter for a colour bar);
     // otherwise fall back to the compact strip-log default.
     margin: layout.margin || STRIPLOG_COMPACT_MARGIN,
+    // A chart title pushes the compact top margin open instead of being clipped.
+    title: chartTitle ? { automargin: true, ...chartTitle } : undefined,
     // Strip logs read down-hole, so hover horizontally along depth: a spike line
     // at the hovered depth and a single unified box listing every trace's value
     // there. Depth is the shared Y axis, hence unify on Y.
@@ -449,7 +452,7 @@ function buildCategoricalConfig(points, property, colourMap, template, meta, pat
     barmode: 'overlay',
     bargap: 0,
     xaxis: { range: [0, 1], visible: false, fixedrange: true },
-    yaxis: { title: 'Depth (m)', autorange: 'reversed', zeroline: false },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed', zeroline: false },
     showlegend: false,
     // No in-plot title: the property is already shown by the track's picker,
     // and a title reserves header space that pushes the bands out of depth
@@ -468,8 +471,8 @@ function numericCustomdata(points) {
 /** Build the shared numeric layout (depth axis reversed, value axis titled). */
 function numericLayout(property, meta, template, extraXaxis) {
   return {
-    xaxis: { title: formatPropertyLabel(property, meta), zeroline: false, ...extraXaxis },
-    yaxis: { title: 'Depth (m)', autorange: 'reversed', zeroline: false },
+    xaxis: { title: plotlyTitle(formatPropertyLabel(property, meta)), zeroline: false, ...extraXaxis },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed', zeroline: false },
     barmode: 'overlay',
     showlegend: false,
     template: template !== undefined ? template : BASELODE_TEMPLATE,
@@ -994,8 +997,8 @@ export function buildMultiAssayConfig({ series = [], mode = 'multi-line', templa
   });
 
   const layout = {
-    xaxis: { title: 'Value (stacked)', zeroline: false },
-    yaxis: { title: 'Depth (m)', autorange: 'reversed', zeroline: false },
+    xaxis: { title: { text: 'Value (stacked)' }, zeroline: false },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed', zeroline: false },
     barmode: stacked ? 'stack' : 'overlay',
     showlegend: true,
     legend: { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 9 } },
@@ -1325,14 +1328,14 @@ function buildTwoCurveFillFromPoints({
 
   const layout = {
     xaxis: {
-      title: `${propertyA} / ${propertyB}`,
+      title: { text: `${propertyA} / ${propertyB}` },
       zeroline: false,
       ...(logScale ? { type: 'log' } : {}),
     },
-    yaxis: { title: 'Depth (m)', autorange: 'reversed', zeroline: false },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed', zeroline: false },
     showlegend: true,
     legend: { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 9 } },
-    title: title || undefined,
+    title: plotlyTitle(title),
     template: template !== undefined ? template : BASELODE_TEMPLATE,
   };
 
@@ -1438,12 +1441,12 @@ function buildCompositionFromSeries({
     barmode: 'stack',
     bargap: 0,
     xaxis: normalize
-      ? { title: 'Fraction', range: [0, 1], tickformat: '.0%', zeroline: false }
-      : { title: 'Value', zeroline: false },
-    yaxis: { title: 'Depth (m)', autorange: 'reversed', zeroline: false },
+      ? { title: { text: 'Fraction' }, range: [0, 1], tickformat: '.0%', zeroline: false }
+      : { title: { text: 'Value' }, zeroline: false },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed', zeroline: false },
     showlegend: true,
     legend: { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 9 } },
-    title: title || undefined,
+    title: plotlyTitle(title),
     template: template !== undefined ? template : BASELODE_TEMPLATE,
   };
 

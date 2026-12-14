@@ -2,9 +2,10 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import Layout from './components/Layout';
+import PageErrorBoundary from './components/PageErrorBoundary';
 import Home from './pages/Home';
 import Drillhole from './pages/Drillhole';
 import Drillhole2D from './pages/Drillhole2D';
@@ -21,10 +22,12 @@ import GeophysicsRaster from './pages/GeophysicsRaster';
 import './App.css';
 
 function App() {
+  const { pathname } = useLocation();
   return (
     <>
     <Analytics />
     <Layout>
+      <PageErrorBoundary key={pathname}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/drillhole" element={<Drillhole />} />
@@ -40,6 +43,7 @@ function App() {
         <Route path="/geophysics-raster" element={<GeophysicsRaster />} />
         {/* <Route path="/raster-demo" element={<RasterDemo />} /> */}
       </Routes>
+      </PageErrorBoundary>
     </Layout>
     </>
   );

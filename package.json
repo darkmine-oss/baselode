@@ -1,0 +1,8 @@
+{
+  "name": "baselode-monorepo",
+  "private": true,
+  "workspaces": [
+    "javascript/packages/baselode",
+    "demo-viewer-react/app"
+  ]
+}

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import * as THREE from 'three';
+import { ignoreSceneEnvironment } from './ignoreSceneEnvironment.js';
 import { useChunkedRaycast } from './chunkedRaycast.js';
 import { getColorForValue } from '../data/blockModelLoader.js';
 import { fitCameraToBounds } from './baselode3dCameraControls.js';
@@ -133,12 +134,12 @@ export function setBlocks(sceneCtx, data, selectedProperty, stats, options = {})
   geometry.setAttribute('color',    new THREE.Float32BufferAttribute(colors,    3));
   geometry.setIndex(indices);
 
-  const material = new THREE.MeshLambertMaterial({
+  const material = ignoreSceneEnvironment(new THREE.MeshLambertMaterial({
     vertexColors: true,
     transparent: opacity < 1,
     opacity,
     side: THREE.DoubleSide,
-  });
+  }));
 
   const mesh = useChunkedRaycast(new THREE.Mesh(geometry, material));
   mesh.position.set(ox, oy, oz);

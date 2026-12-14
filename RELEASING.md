@@ -60,7 +60,7 @@ Tags follow semver with a `v` prefix: `v0.2.0`, `v0.2.1`, etc.
 
 - The Python package reads the version from the tag via `setuptools-scm`.
 - The JS `prepack` hook reads the tag via `version:from-tag` and stamps
-  `package.json` / `package-lock.json` before building.
+  `package.json` before building.
 
 ## Pre-release checklist
 
