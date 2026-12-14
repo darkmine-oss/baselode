@@ -1,0 +1,557 @@
+{
+ "description": "compositing cases both test suites run: test/test_drill_composite.py and javascript/packages/baselode/tests/composite.test.js. Expected rows list every output column; numbers compare to 1e-9. An `error` case must raise, with that text in the message (case ignored).",
+ "value_col": "value",
+ "cases": [
+  {
+   "name": "soft: length-weighted average per bin",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 2.0
+    },
+    {
+     "hole_id": "A",
+     "from": 2.0,
+     "to": 3.0,
+     "value": 3.0
+    },
+    {
+     "hole_id": "A",
+     "from": 3.0,
+     "to": 4.0,
+     "value": 4.0
+    },
+    {
+     "hole_id": "A",
+     "from": 4.0,
+     "to": 5.0,
+     "value": 5.0
+    }
+   ],
+   "options": {
+    "length": 2.0
+   },
+   "expected": [
+    {
+     "from": 0.0,
+     "to": 2.0,
+     "value": 1.5,
+     "hole_id": "A"
+    },
+    {
+     "from": 2.0,
+     "to": 4.0,
+     "value": 3.5,
+     "hole_id": "A"
+    },
+    {
+     "from": 4.0,
+     "to": 6.0,
+     "value": 5.0,
+     "hole_id": "A"
+    }
+   ]
+  },
+  {
+   "name": "soft: default mode is soft",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 2.0
+    },
+    {
+     "hole_id": "A",
+     "from": 2.0,
+     "to": 3.0,
+     "value": 3.0
+    }
+   ],
+   "options": {
+    "length": 1.5
+   },
+   "expected": [
+    {
+     "from": 0.0,
+     "to": 1.5,
+     "value": 1.3333333333333333,
+     "hole_id": "A"
+    },
+    {
+     "from": 1.5,
+     "to": 3.0,
+     "value": 2.6666666666666665,
+     "hole_id": "A"
+    }
+   ]
+  },
+  {
+   "name": "soft: method sum keeps value times length",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 2.0
+    },
+    {
+     "hole_id": "A",
+     "from": 2.0,
+     "to": 3.0,
+     "value": 3.0
+    },
+    {
+     "hole_id": "A",
+     "from": 3.0,
+     "to": 4.0,
+     "value": 4.0
+    },
+    {
+     "hole_id": "A",
+     "from": 4.0,
+     "to": 5.0,
+     "value": 5.0
+    }
+   ],
+   "options": {
+    "length": 2.0,
+    "method": "sum"
+   },
+   "expected": [
+    {
+     "from": 0.0,
+     "to": 2.0,
+     "value": 3.0,
+     "hole_id": "A"
+    },
+    {
+     "from": 2.0,
+     "to": 4.0,
+     "value": 7.0,
+     "hole_id": "A"
+    },
+    {
+     "from": 4.0,
+     "to": 6.0,
+     "value": 5.0,
+     "hole_id": "A"
+    }
+   ]
+  },
+  {
+   "name": "soft: no rows",
+   "rows": [],
+   "options": {},
+   "expected": []
+  },
+  {
+   "name": "hard: never straddles a contact",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 1.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 2.0,
+     "to": 3.0,
+     "value": 1.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 3.0,
+     "to": 4.0,
+     "value": 9.0,
+     "domain": "S"
+    },
+    {
+     "hole_id": "A",
+     "from": 4.0,
+     "to": 5.0,
+     "value": 9.0,
+     "domain": "S"
+    },
+    {
+     "hole_id": "A",
+     "from": 5.0,
+     "to": 6.0,
+     "value": 9.0,
+     "domain": "S"
+    }
+   ],
+   "options": {
+    "length": 2.0,
+    "mode": "hard",
+    "boundary_col": "domain"
+   },
+   "expected": [
+    {
+     "from": 0.0,
+     "to": 2.0,
+     "value": 1.0,
+     "hole_id": "A",
+     "domain": "G"
+    },
+    {
+     "from": 3.0,
+     "to": 5.0,
+     "value": 9.0,
+     "hole_id": "A",
+     "domain": "S"
+    }
+   ]
+  },
+  {
+   "name": "hard: residual discard drops a short tail",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 1.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 2.0,
+     "to": 3.0,
+     "value": 5.0,
+     "domain": "G"
+    }
+   ],
+   "options": {
+    "length": 2.0,
+    "mode": "hard",
+    "boundary_col": "domain",
+    "residual": "discard"
+   },
+   "expected": [
+    {
+     "from": 0.0,
+     "to": 2.0,
+     "value": 1.0,
+     "hole_id": "A",
+     "domain": "G"
+    }
+   ]
+  },
+  {
+   "name": "hard: residual add_to_previous extends the last bin",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 1.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 2.0,
+     "to": 3.0,
+     "value": 5.0,
+     "domain": "G"
+    }
+   ],
+   "options": {
+    "length": 2.0,
+    "mode": "hard",
+    "boundary_col": "domain",
+    "residual": "add_to_previous"
+   },
+   "expected": [
+    {
+     "from": 0.0,
+     "to": 3.0,
+     "value": 2.333333333333333,
+     "hole_id": "A",
+     "domain": "G"
+    }
+   ]
+  },
+  {
+   "name": "hard: residual distribute uses equal bins",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 2.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 4.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 2.0,
+     "to": 3.0,
+     "value": 6.0,
+     "domain": "G"
+    }
+   ],
+   "options": {
+    "length": 2.0,
+    "mode": "hard",
+    "boundary_col": "domain",
+    "residual": "distribute"
+   },
+   "expected": [
+    {
+     "from": 0.0,
+     "to": 1.5,
+     "value": 2.6666666666666665,
+     "hole_id": "A",
+     "domain": "G"
+    },
+    {
+     "from": 1.5,
+     "to": 3.0,
+     "value": 5.333333333333333,
+     "hole_id": "A",
+     "domain": "G"
+    }
+   ]
+  },
+  {
+   "name": "hard: add_to_previous keeps a domain shorter than one bin",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 0.5,
+     "value": 3.0,
+     "domain": "G"
+    }
+   ],
+   "options": {
+    "length": 2.0,
+    "mode": "hard",
+    "boundary_col": "domain",
+    "residual": "add_to_previous"
+   },
+   "expected": [
+    {
+     "from": 0.0,
+     "to": 0.5,
+     "value": 3.0,
+     "hole_id": "A",
+     "domain": "G"
+    }
+   ]
+  },
+  {
+   "name": "hard: an unsampled gap breaks a run",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 1.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 5.0,
+     "to": 6.0,
+     "value": 9.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 6.0,
+     "to": 7.0,
+     "value": 9.0,
+     "domain": "G"
+    }
+   ],
+   "options": {
+    "length": 2.0,
+    "mode": "hard",
+    "boundary_col": "domain"
+   },
+   "expected": [
+    {
+     "from": 0.0,
+     "to": 2.0,
+     "value": 1.0,
+     "hole_id": "A",
+     "domain": "G"
+    },
+    {
+     "from": 5.0,
+     "to": 7.0,
+     "value": 9.0,
+     "hole_id": "A",
+     "domain": "G"
+    }
+   ]
+  },
+  {
+   "name": "rejects zero length",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 2.0
+    }
+   ],
+   "options": {
+    "length": 0.0
+   },
+   "error": "length"
+  },
+  {
+   "name": "rejects negative length",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 2.0
+    }
+   ],
+   "options": {
+    "length": -1.5
+   },
+   "error": "length"
+  },
+  {
+   "name": "rejects an unknown method",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 2.0
+    }
+   ],
+   "options": {
+    "method": "median"
+   },
+   "error": "method"
+  },
+  {
+   "name": "hard mode needs a boundary column",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 2.0
+    }
+   ],
+   "options": {
+    "mode": "hard"
+   },
+   "error": "boundary"
+  },
+  {
+   "name": "rejects an unknown residual rule",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0,
+     "domain": "G"
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 2.0,
+     "domain": "G"
+    }
+   ],
+   "options": {
+    "mode": "hard",
+    "boundary_col": "domain",
+    "residual": "bogus"
+   },
+   "error": "residual"
+  }
+ ]
+}

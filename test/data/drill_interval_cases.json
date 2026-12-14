@@ -1,0 +1,544 @@
+{
+ "description": "Interval-helper cases both test suites run: test/test_drill_intervals.py and javascript/packages/baselode/tests/intervals.test.js. Rows compare on the keys listed in each expected row; numbers compare to 1e-9.",
+ "cases": [
+  {
+   "name": "interval length per row",
+   "call": "interval_length",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.5,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 1.5,
+     "to": 3.0,
+     "grade": 0.2
+    }
+   ],
+   "expected": [
+    1.5,
+    1.5
+   ]
+  },
+  {
+   "name": "midpoint per row",
+   "call": "from_to_midpoints",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 10.0,
+     "grade": 0.1
+    }
+   ],
+   "expected": [
+    5.0
+   ]
+  },
+  {
+   "name": "touching intervals have no gaps",
+   "call": "detect_gaps",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "grade": 0.2
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "single gap",
+   "call": "detect_gaps",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 2.5,
+     "to": 3.0,
+     "grade": 0.2
+    }
+   ],
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.5,
+     "length": 1.5
+    }
+   ]
+  },
+  {
+   "name": "gaps below min_gap are ignored",
+   "call": "detect_gaps",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 1.001,
+     "to": 2.0,
+     "grade": 0.2
+    },
+    {
+     "hole_id": "A",
+     "from": 5.0,
+     "to": 6.0,
+     "grade": 0.3
+    }
+   ],
+   "options": {
+    "min_gap": 0.5
+   },
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 2.0,
+     "to": 5.0,
+     "length": 3.0
+    }
+   ]
+  },
+  {
+   "name": "gaps are found per hole",
+   "call": "detect_gaps",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 2.0,
+     "to": 3.0,
+     "grade": 0.2
+    },
+    {
+     "hole_id": "B",
+     "from": 5.0,
+     "to": 6.0,
+     "grade": 0.3
+    }
+   ],
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "length": 1.0
+    }
+   ]
+  },
+  {
+   "name": "touching intervals do not overlap",
+   "call": "detect_overlaps",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "grade": 0.2
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "single overlap",
+   "call": "detect_overlaps",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.5,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "grade": 0.2
+    }
+   ],
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 1.5,
+     "length": 0.5,
+     "first_index": 0,
+     "second_index": 1
+    }
+   ]
+  },
+  {
+   "name": "overlaps are found per hole",
+   "call": "detect_overlaps",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.5,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "grade": 0.2
+    },
+    {
+     "hole_id": "B",
+     "from": 0.0,
+     "to": 1.0,
+     "grade": 0.3
+    },
+    {
+     "hole_id": "B",
+     "from": 2.0,
+     "to": 3.0,
+     "grade": 0.4
+    }
+   ],
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 1.5,
+     "length": 0.5,
+     "first_index": 0,
+     "second_index": 1
+    }
+   ]
+  },
+  {
+   "name": "split through inner depths",
+   "call": "split_at",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 10.0,
+     "grade": 0.5
+    }
+   ],
+   "depths": {
+    "A": [
+     3.0,
+     7.0
+    ]
+   },
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 3.0,
+     "grade": 0.5
+    },
+    {
+     "hole_id": "A",
+     "from": 3.0,
+     "to": 7.0,
+     "grade": 0.5
+    },
+    {
+     "hole_id": "A",
+     "from": 7.0,
+     "to": 10.0,
+     "grade": 0.5
+    }
+   ]
+  },
+  {
+   "name": "split ignores depths at interval ends",
+   "call": "split_at",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 10.0,
+     "grade": 0.5
+    }
+   ],
+   "depths": {
+    "A": [
+     0.0,
+     10.0
+    ]
+   },
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 10.0,
+     "grade": 0.5
+    }
+   ]
+  },
+  {
+   "name": "a depth list applies to every hole",
+   "call": "split_at",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 10.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "B",
+     "from": 0.0,
+     "to": 10.0,
+     "grade": 0.2
+    }
+   ],
+   "depths": [
+    5.0
+   ],
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 5.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 5.0,
+     "to": 10.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "B",
+     "from": 0.0,
+     "to": 5.0,
+     "grade": 0.2
+    },
+    {
+     "hole_id": "B",
+     "from": 5.0,
+     "to": 10.0,
+     "grade": 0.2
+    }
+   ]
+  },
+  {
+   "name": "clip drops intervals outside the window",
+   "call": "clip",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 5.0,
+     "to": 6.0,
+     "grade": 0.2
+    }
+   ],
+   "from_depth": 2.0,
+   "to_depth": 4.0,
+   "expected": []
+  },
+  {
+   "name": "clip trims straddling intervals",
+   "call": "clip",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 3.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 4.0,
+     "to": 8.0,
+     "grade": 0.2
+    }
+   ],
+   "from_depth": 1.0,
+   "to_depth": 6.0,
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 3.0,
+     "grade": 0.1
+    },
+    {
+     "hole_id": "A",
+     "from": 4.0,
+     "to": 6.0,
+     "grade": 0.2
+    }
+   ]
+  },
+  {
+   "name": "merge aligns tables on a common support",
+   "call": "merge_tables",
+   "tables": {
+    "assay": [
+     {
+      "hole_id": "A",
+      "from": 0.0,
+      "to": 5.0,
+      "cu": 0.1
+     },
+     {
+      "hole_id": "A",
+      "from": 5.0,
+      "to": 10.0,
+      "cu": 0.2
+     }
+    ],
+    "litho": [
+     {
+      "hole_id": "A",
+      "from": 0.0,
+      "to": 3.0,
+      "rock": "x"
+     },
+     {
+      "hole_id": "A",
+      "from": 3.0,
+      "to": 10.0,
+      "rock": "y"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 3.0,
+     "assay_cu": 0.1,
+     "litho_rock": "x"
+    },
+    {
+     "hole_id": "A",
+     "from": 3.0,
+     "to": 5.0,
+     "assay_cu": 0.1,
+     "litho_rock": "y"
+    },
+    {
+     "hole_id": "A",
+     "from": 5.0,
+     "to": 10.0,
+     "assay_cu": 0.2,
+     "litho_rock": "y"
+    }
+   ]
+  },
+  {
+   "name": "merge leaves a missing table's columns empty",
+   "call": "merge_tables",
+   "tables": {
+    "assay": [
+     {
+      "hole_id": "A",
+      "from": 0.0,
+      "to": 5.0,
+      "cu": 0.1
+     }
+    ],
+    "litho": [
+     {
+      "hole_id": "B",
+      "from": 0.0,
+      "to": 5.0,
+      "rock": "x"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 5.0,
+     "assay_cu": 0.1,
+     "litho_rock": null
+    }
+   ]
+  },
+  {
+   "name": "interval_length accepts no rows",
+   "call": "interval_length",
+   "rows": [],
+   "expected": []
+  },
+  {
+   "name": "from_to_midpoints accepts no rows",
+   "call": "from_to_midpoints",
+   "rows": [],
+   "expected": []
+  },
+  {
+   "name": "detect_gaps accepts no rows",
+   "call": "detect_gaps",
+   "rows": [],
+   "expected": []
+  },
+  {
+   "name": "detect_overlaps accepts no rows",
+   "call": "detect_overlaps",
+   "rows": [],
+   "expected": []
+  },
+  {
+   "name": "split_at accepts no rows",
+   "call": "split_at",
+   "rows": [],
+   "depths": [
+    1.0
+   ],
+   "expected": []
+  },
+  {
+   "name": "clip accepts no rows",
+   "call": "clip",
+   "rows": [],
+   "from_depth": 0.0,
+   "to_depth": 1.0,
+   "expected": []
+  },
+  {
+   "name": "merge_tables accepts an empty table",
+   "call": "merge_tables",
+   "tables": {
+    "a": []
+   },
+   "expected": []
+  }
+ ]
+}
