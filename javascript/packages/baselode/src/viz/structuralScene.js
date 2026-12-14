@@ -145,9 +145,6 @@ export function buildStructuralDiscs(structures, opts = {}) {
   mesh.frustumCulled = false;
 
   const n = discs.length;
-  const matrices = new Float32Array(n * 16); // per measurement, local to the mesh
-  const colors = new Float32Array(n * 3);
-  const centres = new Float64Array(n * 3);
   const matrix = new THREE.Matrix4();
   const local = new THREE.Vector3();
   const unit = new THREE.Vector3(1, 1, 1);
@@ -155,11 +152,8 @@ export function buildStructuralDiscs(structures, opts = {}) {
   discs.forEach((d, i) => {
     local.subVectors(d.position, origin);
     matrix.compose(local, d.quaternion, unit);
-    matrix.toArray(matrices, i * 16);
-    color.setHex(d.color).toArray(colors, i * 3);
-    local.toArray(centres, i * 3);
     mesh.setMatrixAt(i, matrix);
-    mesh.setColorAt(i, color);
+    mesh.setColorAt(i, color.setHex(d.color));
   });
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -172,20 +166,10 @@ export function buildStructuralDiscs(structures, opts = {}) {
     // Draw slot -> measurement index (slots are reordered back to front).
     order: Array.from({ length: n }, (_, i) => i),
   };
-  discState.set(mesh, { matrices, colors, centres });
   group.add(mesh);
   return group;
 }
 
-// Runtime state of a disc mesh, kept out of userData (which three.js copies
-// through JSON when cloning or serialising): per-measurement matrices,
-// colours and centres, local to the mesh.
-const discState = new WeakMap();
-
-// Hits carry their measurement index, so a hit kept across frames still
-// names its disc after the instances are re-sorted.
-// Only the first geometry copy is raycast: the second draws the same
-// triangles' other faces and would report every crossing twice.
 // The disc mesh's class, so clones keep its picking (three.js clones
 // through the constructor). A mesh read back by ObjectLoader is a plain
 // InstancedMesh: it gets the same picking when first sorted.
@@ -195,6 +179,28 @@ class StructuralDiscsMesh extends THREE.InstancedMesh {
   }
 }
 
+// The selection outline's copy of one disc: drawn only for the outline
+// pass, never picked (in clones too).
+class StructuralOutlineMesh extends THREE.Mesh {
+  raycast() {}
+}
+
+function raycastNothing() {}
+
+// Give a cloned or deserialised disc mesh what three.js does not copy:
+// the face-pass shader hook and the picking rules.
+function adoptDiscMesh(mesh) {
+  drawBackThenFront(mesh.material);
+  if (!(mesh instanceof StructuralDiscsMesh)) mesh.raycast = raycastDiscs;
+  for (const sibling of mesh.parent?.children || []) {
+    if (sibling.userData?.isStructuralHighlight && !(sibling instanceof StructuralOutlineMesh)) sibling.raycast = raycastNothing;
+  }
+}
+
+// Hits carry their measurement index, so a hit kept across frames still
+// names its disc after the instances are re-sorted.
+// Only the first geometry copy is raycast: the second draws the same
+// triangles' other faces and would report every crossing twice.
 function raycastDiscs(raycaster, intersects) {
   const from = intersects.length;
   const range = this.geometry.drawRange;
@@ -212,32 +218,6 @@ function raycastDiscs(raycaster, intersects) {
     const hit = intersects[k];
     if (hit.object === this && Number.isInteger(hit.instanceId)) hit.measurementIndex = order[hit.instanceId];
   }
-}
-
-function stateOf(mesh) {
-  let state = discState.get(mesh);
-  if (state) return state;
-  // A clone or a deserialised mesh: rebuild from its instances, through
-  // its draw order.
-  const order = mesh.userData.order;
-  const n = mesh.userData.structures.length;
-  const matrices = new Float32Array(n * 16);
-  const colors = new Float32Array(n * 3);
-  const centres = new Float64Array(n * 3);
-  for (let k = 0; k < order.length; k += 1) {
-    const i = order[k];
-    matrices.set(mesh.instanceMatrix.array.subarray(k * 16, k * 16 + 16), i * 16);
-    if (mesh.instanceColor) colors.set(mesh.instanceColor.array.subarray(k * 3, k * 3 + 3), i * 3);
-    centres[i * 3] = matrices[i * 16 + 12];
-    centres[i * 3 + 1] = matrices[i * 16 + 13];
-    centres[i * 3 + 2] = matrices[i * 16 + 14];
-  }
-  // Deserialised materials lose the face-pass shader hook; restore it.
-  drawBackThenFront(mesh.material);
-  if (!(mesh instanceof StructuralDiscsMesh)) mesh.raycast = raycastDiscs;
-  state = { matrices, colors, centres };
-  discState.set(mesh, state);
-  return state;
 }
 
 // three.js draws a separate double-sided transparent mesh twice, back faces
@@ -310,32 +290,36 @@ export function structuralDiscAt(hit) {
  */
 export function sortStructuralDiscs(mesh, camera) {
   if (!mesh?.userData?.isStructuralDiscs || !camera) return false;
-  const { centres, matrices, colors } = stateOf(mesh);
-  const n = mesh.userData.structures.length;
+  adoptDiscMesh(mesh);
+  // Sorted from the instances as they stand, so edits made with
+  // setMatrixAt / setColorAt are kept.
+  const current = mesh.userData.order;
+  const n = current.length;
+  const instanceMatrices = mesh.instanceMatrix.array;
   mesh.updateWorldMatrix(true, false);
   camera.updateWorldMatrix(true, false);
   // Distance in front of the camera (view space), which orders discs as
   // three.js's clip-space depth does, for reversed depth buffers too.
   const toView = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld).elements;
   const depth = new Float64Array(n);
-  for (let i = 0; i < n; i += 1) {
-    const x = centres[i * 3];
-    const y = centres[i * 3 + 1];
-    const z = centres[i * 3 + 2];
-    depth[i] = -(toView[2] * x + toView[6] * y + toView[10] * z + toView[14]);
-  }
-  const order = Array.from({ length: n }, (_, i) => i)
-    .sort((a, b) => (depth[b] - depth[a]) || (a - b));
-  const current = mesh.userData.order;
-  if (current.length === n && current.every((v, k) => v === order[k])) return false;
-  const instanceMatrices = mesh.instanceMatrix.array;
-  const instanceColors = mesh.instanceColor?.array;
   for (let k = 0; k < n; k += 1) {
-    const i = order[k];
-    instanceMatrices.set(matrices.subarray(i * 16, i * 16 + 16), k * 16);
-    if (instanceColors) instanceColors.set(colors.subarray(i * 3, i * 3 + 3), k * 3);
+    const x = instanceMatrices[k * 16 + 12];
+    const y = instanceMatrices[k * 16 + 13];
+    const z = instanceMatrices[k * 16 + 14];
+    depth[k] = -(toView[2] * x + toView[6] * y + toView[10] * z + toView[14]);
   }
-  mesh.userData.order = order;
+  // Slots, farthest first; ties in measurement order.
+  const slots = Array.from({ length: n }, (_, k) => k)
+    .sort((a, b) => (depth[b] - depth[a]) || (current[a] - current[b]));
+  if (slots.every((slot, k) => slot === k)) return false;
+  const matrices = instanceMatrices.slice(0, n * 16);
+  const colors = mesh.instanceColor?.array.slice(0, n * 3);
+  for (let k = 0; k < n; k += 1) {
+    const slot = slots[k];
+    instanceMatrices.set(matrices.subarray(slot * 16, slot * 16 + 16), k * 16);
+    if (colors) mesh.instanceColor.array.set(colors.subarray(slot * 3, slot * 3 + 3), k * 3);
+  }
+  mesh.userData.order = slots.map((slot) => current[slot]);
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   return true;
@@ -343,10 +327,13 @@ export function sortStructuralDiscs(mesh, camera) {
 
 /**
  * An invisible copy of one structural disc, for the selection outline (the
- * outline pass would otherwise outline every instance). It sits in the
- * discs' group, so it hides with them.
+ * outline pass would otherwise outline every instance). It sits beside the
+ * disc mesh in its group, so it hides with the discs, follows the mesh's
+ * transform each frame, and carries the disc's measurement in its
+ * userData. (Not a child of the disc mesh: the outline pass hides every
+ * unselected mesh, with its children, while it draws the selection.)
  * @param {object} sceneCtx - Baselode3DScene instance
- * @param {{object: THREE.InstancedMesh, instanceId: number}} hit
+ * @param {{object: THREE.InstancedMesh, instanceId: number, measurementIndex?: number}} hit
  * @returns {THREE.Mesh|null}
  */
 export function getStructuralHighlightMesh(sceneCtx, hit) {
@@ -357,22 +344,37 @@ export function getStructuralHighlightMesh(sceneCtx, hit) {
   if (!proxy || proxy.geometry !== mesh.geometry || proxy.parent !== group) {
     proxy?.removeFromParent();
     proxy?.material.dispose();
-    proxy = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    proxy = new StructuralOutlineMesh(mesh.geometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     proxy.matrixAutoUpdate = false;
-    proxy.userData.isStructuralHighlight = true;
-    proxy.raycast = () => {}; // an outline only, never a pick
     sceneCtx._structuralHighlightMesh = proxy;
     group.add(proxy);
   }
-  // The selected object carries the measurement, as a separate disc did.
-  proxy.userData = { ...structuralDiscAt(hit), isStructuralHighlight: true };
-  // The disc's own matrix, wherever the instances now sit in draw order.
+  outlineSource.set(proxy, mesh);
   const index = Number.isInteger(hit.measurementIndex) ? hit.measurementIndex : mesh.userData.order[hit.instanceId];
-  const instance = new THREE.Matrix4().fromArray(stateOf(mesh).matrices, index * 16);
-  if (mesh.matrixAutoUpdate) mesh.updateMatrix(); // else the caller's matrix stands
-  proxy.matrix.multiplyMatrices(mesh.matrix, instance);
-  proxy.matrixWorldNeedsUpdate = true;
+  outlinedMeasurement.set(proxy, index);
+  // The selected object carries the measurement, as a separate disc did.
+  proxy.userData = { ...mesh.userData.structures[index], isStructuralHighlight: true };
+  proxy.visible = true;
+  placeOutline(proxy);
   return proxy;
+}
+
+const outlinedMeasurement = new WeakMap();
+const outlineSource = new WeakMap();
+
+// Put the outline on its disc: the disc mesh's local transform (the
+// caller's own matrix when matrixAutoUpdate is off) times the disc's
+// current instance matrix.
+function placeOutline(proxy) {
+  const mesh = outlineSource.get(proxy);
+  if (!mesh || mesh.parent !== proxy.parent) return;
+  const slot = mesh.userData.order.indexOf(outlinedMeasurement.get(proxy));
+  if (slot < 0) return;
+  if (mesh.matrixAutoUpdate) mesh.updateMatrix();
+  const placed = new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, slot * 16).premultiply(mesh.matrix);
+  if (placed.equals(proxy.matrix)) return;
+  proxy.matrix.copy(placed);
+  proxy.matrixWorldNeedsUpdate = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -426,6 +428,13 @@ export function updateStructuralDiscsFrame(sceneCtx) {
   if (!sceneCtx?.structuralGroup?.visible || !sceneCtx.camera) return;
   const mesh = sceneCtx.structuralGroup.children.find((c) => c.isInstancedMesh && c.userData?.isStructuralDiscs);
   if (mesh) sortStructuralDiscs(mesh, sceneCtx.camera);
+  // The outline copy draws only while it is the selection, and follows its
+  // disc: the mesh's transform and edits to the instance.
+  const proxy = sceneCtx._structuralHighlightMesh;
+  if (proxy?.parent) {
+    proxy.visible = sceneCtx._selectedObject === proxy;
+    if (proxy.visible) placeOutline(proxy);
+  }
 }
 
 /**

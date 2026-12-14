@@ -309,6 +309,87 @@ describe('structural discs', () => {
     expect(structuralDiscAt(hits[0]).hole_id).toBe('H0');
   });
 
+  it('keeps instance edits when the discs are re-sorted', () => {
+    const { group, camera } = eastView();
+    const mesh = discMesh(group);
+    sortStructuralDiscs(mesh, camera);
+    // Recolour measurement 0 and raise it 50, wherever it sits.
+    const slot = mesh.userData.order.indexOf(0);
+    mesh.setColorAt(slot, new THREE.Color(0x123456));
+    const m = new THREE.Matrix4();
+    mesh.getMatrixAt(slot, m);
+    m.elements[14] += 50;
+    mesh.setMatrixAt(slot, m);
+    const other = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    other.position.set(499800, 6500000, 300);
+    other.lookAt(500100, 6500000, 300);
+    expect(sortStructuralDiscs(mesh, other)).toBe(true);
+    const now = mesh.userData.order.indexOf(0);
+    expect(now).not.toBe(slot);
+    const c = new THREE.Color();
+    mesh.getColorAt(now, c);
+    expect(c.getHex()).toBe(0x123456);
+    mesh.getMatrixAt(now, m);
+    expect(m.elements[14]).toBe(50);
+  });
+
+  // Off-centre down through disc 0, avoiding the cap's shared centre vertex.
+  const offCentre = () => new THREE.Raycaster(new THREE.Vector3(500001, 6500001, 1000), new THREE.Vector3(0, 0, -1));
+
+  it('keeps cloned and reloaded outline copies out of raycasts', () => {
+    const { scene, group, camera } = eastView();
+    scene.updateMatrixWorld();
+    const sceneCtx = {};
+    getStructuralHighlightMesh(sceneCtx, offCentre().intersectObject(discMesh(group), false)[0]);
+    const copy = group.clone();
+    copy.updateMatrixWorld();
+    expect(offCentre().intersectObject(copy, true)).toHaveLength(2);
+    const loaded = new THREE.ObjectLoader().parse(JSON.parse(JSON.stringify(group.toJSON())));
+    let mesh = null;
+    loaded.traverse((o) => { if (o.isInstancedMesh) mesh = o; });
+    sortStructuralDiscs(mesh, camera);
+    loaded.updateMatrixWorld();
+    expect(offCentre().intersectObject(loaded, true)).toHaveLength(2);
+  });
+
+  it('draws the outline copy only while it is selected', () => {
+    const { scene, group, camera } = eastView();
+    scene.updateMatrixWorld();
+    const sceneCtx = { scene, camera, structuralGroup: group, _selectedObject: null };
+    const proxy = getStructuralHighlightMesh(sceneCtx, offCentre().intersectObject(discMesh(group), false)[0]);
+    sceneCtx._selectedObject = proxy;
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(proxy.visible).toBe(true);
+    sceneCtx._selectedObject = null;
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(proxy.visible).toBe(false);
+  });
+
+  it('keeps the outline on its disc when the disc mesh moves', () => {
+    const { scene, group } = eastView();
+    scene.updateMatrixWorld();
+    const mesh = discMesh(group);
+    const sceneCtx = { scene, camera: new THREE.PerspectiveCamera(), structuralGroup: group };
+    const proxy = getStructuralHighlightMesh(sceneCtx, offCentre().intersectObject(mesh, false)[0]);
+    sceneCtx._selectedObject = proxy;
+    mesh.position.z += 100;
+    updateStructuralDiscsFrame(sceneCtx);
+    scene.updateMatrixWorld();
+    const at = new THREE.Vector3().setFromMatrixPosition(proxy.matrixWorld);
+    expect(at.x).toBeCloseTo(500000, 3);
+    expect(at.z).toBeCloseTo(400, 3);
+  });
+
+  it('keeps the outline copy outside the disc mesh, which the outline pass hides', () => {
+    const { scene, group } = eastView();
+    scene.updateMatrixWorld();
+    const mesh = discMesh(group);
+    const proxy = getStructuralHighlightMesh({}, offCentre().intersectObject(mesh, false)[0]);
+    let underDiscs = false;
+    proxy.traverseAncestors((a) => { if (a === mesh) underDiscs = true; });
+    expect(underDiscs).toBe(false);
+  });
+
   it('hides the selection outline with the discs', () => {
     const scene = new THREE.Scene();
     const group = buildStructuralDiscs(rows());
