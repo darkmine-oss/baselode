@@ -106,7 +106,8 @@ for standard_col, variations in DEFAULT_COLUMN_MAP.items():
     for rank, variation in enumerate(variations):
         normalized = variation.lower().strip()
         _COLUMN_LOOKUP[normalized] = standard_col
-        _COLUMN_RANK[normalized] = rank
+        # An alias listed twice (e.g. companyId / companyid) keeps its first rank.
+        _COLUMN_RANK.setdefault(normalized, rank)
 
 
 def _frame(df):
@@ -234,9 +235,8 @@ def standardize_columns(df, column_map=None, source_column_map=None):
         key = col.lower().strip()
         mapped = lookup.get(key, key)
         renamed[col] = mapped
-        # User mappings and unmapped names outrank the default aliases.
-        user_mapped = key in normalized_map
-        ranks.append(-1 if user_mapped else _COLUMN_RANK.get(key, -1))
+        # Your own mappings first, then unmapped names, then default aliases.
+        ranks.append(-2 if key in normalized_map else _COLUMN_RANK.get(key, -1))
     out = df.rename(columns=renamed)
     if not out.columns.is_unique:
         out = _coalesce_duplicate_columns(out, ranks)

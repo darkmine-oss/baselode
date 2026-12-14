@@ -259,7 +259,8 @@ for (const [standardCol, variations] of Object.entries(DEFAULT_COLUMN_MAP)) {
   variations.forEach((variation, rank) => {
     const normalized = variation.toLowerCase().trim();
     _COLUMN_LOOKUP[normalized] = standardCol;
-    _COLUMN_RANK[normalized] = rank;
+    // An alias listed twice (e.g. companyId / companyid) keeps its first rank.
+    if (!Object.hasOwn(_COLUMN_RANK, normalized)) _COLUMN_RANK[normalized] = rank;
   });
 }
 

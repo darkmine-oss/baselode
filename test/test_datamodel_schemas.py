@@ -259,3 +259,10 @@ class TestColumnContract:
         assert wide["comments__text"].tolist() == ["keep"]
         assert wide["__baselode_text_comments"].tolist() == ["also keep"]
         assert wide["comments"].tolist() == ["banded"]
+
+    def test_alias_ranks_match_javascript(self):
+        standardize = baselode.drill.data.standardize_columns
+        assert standardize(pd.DataFrame({"Hole ID": ["A"], "HoleID": ["B"]}))["hole_id"].tolist() == ["B"]
+        mapped = standardize(pd.DataFrame({"hole_type": ["RC"], "Kind": ["DD"]}), source_column_map={"Kind": "hole_type"})
+        assert mapped["hole_type"].tolist() == ["DD"]
+        assert standardize(pd.DataFrame({"company_id": ["X"], "companyid": ["Y"]}))["project_id"].tolist() == ["Y"]

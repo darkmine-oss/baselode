@@ -76,6 +76,18 @@ describe('column contract shared with Python', () => {
     expect(standardize({ HoleID: 'C', Description: 'Band' })).toEqual({ hole_id: 'C', comments: 'Band' });
   });
 
+  it('ranks aliases as Python does: spelling, explicit mappings, repeated aliases', () => {
+    expect(standardizeColumns([{ 'Hole ID': 'A', HoleID: 'B' }])[0].hole_id).toBe('B');
+    expect(standardizeColumns([{ hole_type: 'RC', Kind: 'DD' }], null, { Kind: 'hole_type' })[0].hole_type).toBe('DD');
+    expect(standardizeColumns([{ company_id: 'X', companyid: 'Y' }])[0].project_id).toBe('Y');
+  });
+
+  it('still coalesces after the header cache is full', () => {
+    const standardize = createColumnStandardizer();
+    for (let i = 0; i < 4100; i += 1) standardize({ [`col_${i}`]: i });
+    expect(standardize({ hole_id: 'A', HoleID: null }).hole_id).toBe('A');
+  });
+
   it('gives a user column mapping priority over the default aliases', () => {
     const [row] = standardizeColumns([{ comment: 'default', Notes: 'mine' }], null, { notes: 'comments' });
     expect(row.comments).toBe('mine');

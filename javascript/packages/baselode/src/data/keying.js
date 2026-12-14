@@ -32,13 +32,17 @@ function columnLookup(sourceColumnMap) {
   return lookup;
 }
 
-// Priority of a source column among columns mapping to the same name: user
-// mappings and unmapped names first, then default aliases in list order.
+// Priority of a source column among columns mapping to the same name, lower
+// first: your own mappings, then unmapped names, then default aliases in list
+// order. Ranks use the source spelling (spaces kept), as Python does.
 function columnRanker(sourceColumnMap) {
   const overrides = columnOverrides(sourceColumnMap);
   return (col) => {
     const name = normalizeFieldName(col);
-    return !overrides?.has(name) && Object.hasOwn(_COLUMN_RANK, name) ? _COLUMN_RANK[name] : -1;
+    if (overrides?.has(name)) return -2;
+    const spelled = String(col ?? '').trim().toLowerCase();
+    if (Object.hasOwn(_COLUMN_RANK, spelled)) return _COLUMN_RANK[spelled];
+    return Object.hasOwn(_COLUMN_RANK, name) ? _COLUMN_RANK[name] : -1;
   };
 }
 
@@ -46,40 +50,42 @@ function isMissingValue(value) {
   return value === undefined || value === null || Number.isNaN(value) || (typeof value === 'string' && value.trim() === '');
 }
 
-// When several source columns map to one name, the highest-priority one
-// holding a value wins (blank strings count as missing), as in the Python
-// standardize_columns.
 function renameRow(row, mapColumn) {
   const renamed = {};
   for (const col of Object.keys(row)) renamed[mapColumn(col)] = row[col];
   return renamed;
 }
 
-// Like renameRow, but checks for two columns mapping to one name.
-function renameRowCoalescing(row, mapColumn, rankColumn) {
+// Rename in one pass, and where several columns map to one name keep the
+// value of the highest-priority column that has one (blank text counts as
+// missing); with no value anywhere, the highest-priority column's. Ties keep
+// the earlier column. Matches Python's standardize_columns.
+// `shared(key)` says whether more than one header can map to `key`; other
+// names are copied without bookkeeping.
+function renameRowCoalescing(row, mapColumn, rankColumn, shared = () => true) {
   const renamed = {};
-  const cols = Object.keys(row);
-  for (const col of cols) {
+  let ranks = null;
+  for (const col of Object.keys(row)) {
     const key = mapColumn(col);
-    // `in` also sees inherited names such as "constructor"; those rare
-    // columns just take the slower path below, which handles them the same.
-    if (key in renamed) return renameCollidingRow(row, cols, mapColumn, rankColumn);
-    renamed[key] = row[col];
-  }
-  return renamed;
-}
-
-function renameCollidingRow(row, cols, mapColumn, rankColumn) {
-  const groups = new Map();
-  cols.forEach((col, index) => {
-    const key = mapColumn(col);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push({ rank: rankColumn(col), index, value: row[col] });
-  });
-  const renamed = {};
-  for (const [key, group] of groups) {
-    group.sort((a, b) => a.rank - b.rank || a.index - b.index);
-    renamed[key] = (group.find((entry) => !isMissingValue(entry.value)) ?? group[0]).value;
+    const value = row[col];
+    if (!shared(key)) {
+      renamed[key] = value;
+      continue;
+    }
+    const rank = rankColumn(col);
+    ranks ??= new Map();
+    if (!ranks.has(key)) {
+      renamed[key] = value;
+      ranks.set(key, rank);
+      continue;
+    }
+    const current = renamed[key];
+    const better = rank < ranks.get(key);
+    const take = isMissingValue(current) ? (!isMissingValue(value) || better) : (!isMissingValue(value) && better);
+    if (take) {
+      renamed[key] = value;
+      ranks.set(key, rank);
+    }
   }
   return renamed;
 }
@@ -128,25 +134,38 @@ export function createColumnStandardizer(sourceColumnMap = null) {
   const lookup = columnLookup(sourceColumnMap);
   const rankColumn = columnRanker(sourceColumnMap);
   const renames = new Map();
-  // Set once two different headers have mapped to one name; until then no
-  // row can have colliding columns and the plain rename is enough.
+  const ranks = new Map();
+  // Set once two different headers have mapped to one name (or the header
+  // cache is full); until then no row can have colliding columns and the
+  // plain rename is enough.
   const sourcesPerName = new Map();
   let mayCollide = false;
   const mapColumn = (col) => {
     if (renames.has(col)) return renames.get(col);
     const key = normalizeFieldName(col);
     const mapped = lookup[key] || key;
-    const sources = (sourcesPerName.get(mapped) ?? 0) + 1;
-    if (sources > 1) mayCollide = true;
     if (renames.size < MAX_REMEMBERED_COLUMNS) {
+      const sources = (sourcesPerName.get(mapped) ?? 0) + 1;
+      if (sources > 1) mayCollide = true;
       renames.set(col, mapped);
       sourcesPerName.set(mapped, sources);
+    } else {
+      mayCollide = true;
     }
     return mapped;
   };
+  const cachedRank = (col) => {
+    if (ranks.has(col)) return ranks.get(col);
+    const rank = rankColumn(col);
+    if (ranks.size < MAX_REMEMBERED_COLUMNS) ranks.set(col, rank);
+    return rank;
+  };
+  // Once the cache is full, unrecorded headers may share any name.
+  const shared = (key) => renames.size >= MAX_REMEMBERED_COLUMNS || (sourcesPerName.get(key) ?? 0) > 1;
   return (row) => {
+    if (mayCollide) return renameRowCoalescing(row, mapColumn, cachedRank, shared);
     const renamed = renameRow(row, mapColumn);
-    return mayCollide ? renameRowCoalescing(row, mapColumn, rankColumn) : renamed;
+    return mayCollide ? renameRowCoalescing(row, mapColumn, cachedRank, shared) : renamed;
   };
 }
 
