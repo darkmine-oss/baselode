@@ -61,6 +61,19 @@ describe('IDW volume texture filtering', () => {
     expect(volume._texture.version).toBe(later);
   });
 
+  it('follows the context it is drawn with', () => {
+    const volume = new IDWVolumeRenderer();
+    volume.setGrid(grid());
+    render(volume, true);
+    expect(volume._texture.minFilter).toBe(THREE.LinearFilter);
+    render(volume, false); // another context, or a restored one without the extension
+    expect(volume._texture.minFilter).toBe(THREE.NearestFilter);
+    expect(volume._material.uniforms.uManualFilter.value).toBe(1);
+    render(volume, true);
+    expect(volume._texture.minFilter).toBe(THREE.LinearFilter);
+    expect(volume._material.uniforms.uManualFilter.value).toBe(0);
+  });
+
   it('assumes hardware filtering when the renderer cannot say', () => {
     const volume = new IDWVolumeRenderer();
     volume.setGrid(grid());
@@ -73,7 +86,8 @@ describe('IDW volume texture filtering', () => {
     const { fragmentShader } = new IDWVolumeRenderer()._material;
     expect(fragmentShader).toContain('uniform int       uManualFilter;');
     expect(fragmentShader).toContain('if (uManualFilter == 0) return texture(uVolumeTex, uvw).r;');
-    expect(fragmentShader.match(/texelFetch\(uVolumeTex/g)).toHaveLength(8);
-    expect(fragmentShader).toContain('float raw = sampleVolume(uvw);');
+    expect(fragmentShader.match(/texelFetch\(uVolumeTex/g)).toHaveLength(9); // one voxel in block mode, eight to filter
+    expect(fragmentShader).toContain('if (uBlockMode == 1) {\n    return texelFetch(uVolumeTex, clamp(ivec3(floor(pos * uVolumeDims)), ivec3(0), size - 1), 0).r;');
+    expect(fragmentShader).toContain('float raw = sampleVolume(uvw, pos);');
   });
 });

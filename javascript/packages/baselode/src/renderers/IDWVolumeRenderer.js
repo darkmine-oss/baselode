@@ -74,12 +74,18 @@ vec2 intersectAABB(vec3 ro, vec3 rd) {
   );
 }
 
-float sampleVolume(vec3 uvw) {
+float sampleVolume(vec3 uvw, vec3 pos) {
   if (uManualFilter == 0) return texture(uVolumeTex, uvw).r;
+  ivec3 size = ivec3(uVolumeDims);
+  // Block mode reads the voxel itself: going through texel centres and
+  // weights could let float rounding give a no-data neighbour a tiny
+  // weight, and its sentinel would swamp the value.
+  if (uBlockMode == 1) {
+    return texelFetch(uVolumeTex, clamp(ivec3(floor(pos * uVolumeDims)), ivec3(0), size - 1), 0).r;
+  }
   // Trilinear filtering by hand, with clamp-to-edge addressing as the
   // texture uses. No-data voxels hold the -1e30 sentinel and dominate the
   // sum exactly as they do under hardware filtering.
-  ivec3 size = ivec3(uVolumeDims);
   vec3  p    = uvw * uVolumeDims - 0.5;
   vec3  base = floor(p);
   vec3  f    = p - base;
@@ -144,7 +150,7 @@ void main() {
       uvw = (floor(pos * uVolumeDims) + 0.5) / uVolumeDims;
     }
 
-    float raw = sampleVolume(uvw);
+    float raw = sampleVolume(uvw, pos);
     if (raw < -1.0e29) continue;
 
     float span  = uDisplayMax - uDisplayMin;
@@ -427,15 +433,15 @@ export class IDWVolumeRenderer {
    * Use hardware filtering where the GPU filters 32-bit float textures,
    * and filter in the shader where it does not (without
    * OES_texture_float_linear a linearly filtered float texture is
-   * incomplete and the volume would not draw). Checked on first render.
+   * incomplete and the volume would not draw). Checked on each render.
    * @private
    */
   _chooseFiltering(renderer) {
-    if (this._floatLinear === undefined) {
-      const extensions = renderer?.extensions;
-      // Enabling the extension is what lets WebGL filter float textures.
-      this._floatLinear = extensions?.has ? Boolean(extensions.has('OES_texture_float_linear')) : true;
-    }
+    // Asked on every render (three.js caches the answer per context), so a
+    // different or restored context gets the filtering it supports.
+    // Enabling the extension is what lets WebGL filter float textures.
+    const extensions = renderer?.extensions;
+    this._floatLinear = extensions?.has ? Boolean(extensions.has('OES_texture_float_linear')) : true;
     this._applyFiltering();
   }
 
