@@ -1,0 +1,590 @@
+{
+  "description": "Baselode chart style shared by the Python and JavaScript packages: palettes and the light ('baselode') and dark ('baselode-dark') Plotly templates (the default colorway is the light template's layout.colorway).  Canonical copy: python/src/baselode/baselode_style.json; run `python scripts/sync_shared_json.py` after editing it.",
+  "palettes": {
+    "light": {
+      "bg": "#ffffff",
+      "panel": "#f8fafc",
+      "ink": "#1e293b",
+      "ink_soft": "#64748b",
+      "grid": "#e8e8e8",
+      "line": "#d0d0d0",
+      "accent": "#f59e0b",
+      "accent_2": "#fcd34d",
+      "muted_1": "#94a3b8",
+      "muted_2": "#cbd5e1",
+      "muted_3": "#e2e8f0",
+      "primary": "#8b1e3f",
+      "primary_2": "#a8324f"
+    },
+    "dark": {
+      "bg": "#1b1b1f",
+      "panel": "#25252a",
+      "ink": "#f0f0e4",
+      "ink_soft": "#c8c8b8",
+      "grid": "#2a2a26",
+      "line": "#3a3a34",
+      "accent": "#ffffbb",
+      "accent_2": "#f3ef9b",
+      "muted_1": "#8a8a80",
+      "muted_2": "#5e5e56",
+      "muted_3": "#3a3a34"
+    }
+  },
+  "templates": {
+    "baselode": {
+      "layout": {
+        "bargap": 0.18,
+        "bargroupgap": 0.08,
+        "colorway": [
+          "#8b1e3f",
+          "#2563eb",
+          "#16a34a",
+          "#f59e0b",
+          "#7c3aed",
+          "#0ea5e9",
+          "#ef4444",
+          "#10b981",
+          "#f97316",
+          "#8b5cf6"
+        ],
+        "font": {
+          "color": "#1e293b",
+          "family": "Inter, system-ui, sans-serif",
+          "size": 12
+        },
+        "hoverlabel": {
+          "bgcolor": "#ffffff",
+          "bordercolor": "#d0d0d0",
+          "font": {
+            "color": "#1e293b",
+            "size": 12
+          }
+        },
+        "hovermode": "x unified",
+        "legend": {
+          "bgcolor": "rgba(255,255,255,0.9)",
+          "bordercolor": "#e2e8f0",
+          "borderwidth": 1,
+          "font": {
+            "color": "#1e293b",
+            "size": 11
+          },
+          "orientation": "h",
+          "x": 0.0,
+          "xanchor": "left",
+          "y": 1.02,
+          "yanchor": "bottom"
+        },
+        "modebar": {
+          "remove": [
+            "select2d",
+            "lasso2d",
+            "autoScale2d"
+          ]
+        },
+        "paper_bgcolor": "#ffffff",
+        "plot_bgcolor": "#ffffff",
+        "title": {
+          "font": {
+            "color": "#1e293b",
+            "size": 14
+          },
+          "x": 0.05
+        },
+        "xaxis": {
+          "gridcolor": "#e8e8e8",
+          "gridwidth": 1,
+          "linecolor": "#d0d0d0",
+          "linewidth": 1,
+          "mirror": false,
+          "showgrid": true,
+          "showline": true,
+          "tickcolor": "#d0d0d0",
+          "tickfont": {
+            "color": "#64748b",
+            "size": 10
+          },
+          "ticklen": 4,
+          "ticks": "outside",
+          "tickwidth": 1,
+          "title": {
+            "font": {
+              "color": "#1e293b",
+              "size": 12
+            }
+          },
+          "zeroline": false
+        },
+        "yaxis": {
+          "gridcolor": "#e8e8e8",
+          "gridwidth": 1,
+          "linecolor": "#d0d0d0",
+          "linewidth": 1,
+          "mirror": false,
+          "showgrid": true,
+          "showline": true,
+          "tickcolor": "#d0d0d0",
+          "tickfont": {
+            "color": "#64748b",
+            "size": 10
+          },
+          "ticklen": 4,
+          "ticks": "outside",
+          "tickwidth": 1,
+          "title": {
+            "font": {
+              "color": "#1e293b",
+              "size": 12
+            }
+          },
+          "zeroline": false
+        }
+      },
+      "data": {
+        "scatter": [
+          {
+            "line": {
+              "color": "#8b1e3f",
+              "width": 2
+            },
+            "marker": {
+              "color": "#a8324f",
+              "line": {
+                "color": "#ffffff",
+                "width": 1.5
+              },
+              "size": 7
+            },
+            "mode": "lines+markers",
+            "type": "scatter"
+          }
+        ],
+        "bar": [
+          {
+            "marker": {
+              "color": "#8b1e3f",
+              "line": {
+                "color": "#ffffff",
+                "width": 0
+              }
+            },
+            "type": "bar"
+          }
+        ],
+        "histogram": [
+          {
+            "marker": {
+              "color": "#8b1e3f",
+              "line": {
+                "color": "#ffffff",
+                "width": 0
+              }
+            },
+            "type": "histogram"
+          }
+        ],
+        "box": [
+          {
+            "fillcolor": "#f59e0b",
+            "line": {
+              "color": "#1e293b",
+              "width": 1.5
+            },
+            "marker": {
+              "color": "#1e293b"
+            },
+            "type": "box"
+          }
+        ],
+        "violin": [
+          {
+            "fillcolor": "#f59e0b",
+            "line": {
+              "color": "#1e293b",
+              "width": 1.5
+            },
+            "marker": {
+              "color": "#1e293b"
+            },
+            "type": "violin"
+          }
+        ],
+        "heatmap": [
+          {
+            "colorbar": {
+              "outlinecolor": "#d0d0d0",
+              "tickcolor": "#d0d0d0",
+              "tickfont": {
+                "color": "#64748b"
+              }
+            },
+            "colorscale": [
+              [
+                0.0,
+                "#ffffff"
+              ],
+              [
+                0.2,
+                "#f1f5f9"
+              ],
+              [
+                0.4,
+                "#cbd5e1"
+              ],
+              [
+                0.6,
+                "#94a3b8"
+              ],
+              [
+                0.8,
+                "#475569"
+              ],
+              [
+                1.0,
+                "#1e293b"
+              ]
+            ],
+            "type": "heatmap"
+          }
+        ],
+        "contour": [
+          {
+            "colorbar": {
+              "outlinecolor": "#d0d0d0",
+              "tickcolor": "#d0d0d0",
+              "tickfont": {
+                "color": "#64748b"
+              }
+            },
+            "colorscale": [
+              [
+                0.0,
+                "#ffffff"
+              ],
+              [
+                0.25,
+                "#fef3c7"
+              ],
+              [
+                0.5,
+                "#f59e0b"
+              ],
+              [
+                0.75,
+                "#92400e"
+              ],
+              [
+                1.0,
+                "#1e293b"
+              ]
+            ],
+            "type": "contour"
+          }
+        ]
+      }
+    },
+    "baselode-dark": {
+      "layout": {
+        "bargap": 0.18,
+        "bargroupgap": 0.08,
+        "colorway": [
+          "#f0f0e4",
+          "#ffffbb",
+          "#8a8a80",
+          "#f3ef9b",
+          "#5e5e56",
+          "#3a3a34"
+        ],
+        "font": {
+          "family": "Inter, system-ui, sans-serif",
+          "color": "#f0f0e4",
+          "size": 12
+        },
+        "hoverlabel": {
+          "bgcolor": "#25252a",
+          "bordercolor": "#ffffbb",
+          "font": {
+            "family": "Inter, system-ui, sans-serif",
+            "color": "#f0f0e4",
+            "size": 12
+          }
+        },
+        "hovermode": "x unified",
+        "legend": {
+          "bgcolor": "rgba(37,37,42,0.88)",
+          "bordercolor": "#3a3a34",
+          "borderwidth": 1,
+          "font": {
+            "family": "Inter, system-ui, sans-serif",
+            "color": "#f0f0e4",
+            "size": 11
+          },
+          "orientation": "h",
+          "x": 0.0,
+          "xanchor": "left",
+          "y": 1.02,
+          "yanchor": "bottom"
+        },
+        "margin": {
+          "b": 60,
+          "l": 70,
+          "r": 30,
+          "t": 70
+        },
+        "paper_bgcolor": "#1b1b1f",
+        "plot_bgcolor": "#1b1b1f",
+        "polar": {
+          "angularaxis": {
+            "gridcolor": "#2a2a26",
+            "linecolor": "#f0f0e4",
+            "tickfont": {
+              "color": "#c8c8b8"
+            }
+          },
+          "bgcolor": "#1b1b1f",
+          "radialaxis": {
+            "gridcolor": "#2a2a26",
+            "linecolor": "#f0f0e4",
+            "tickfont": {
+              "color": "#c8c8b8"
+            }
+          }
+        },
+        "scene": {
+          "bgcolor": "#1b1b1f",
+          "xaxis": {
+            "backgroundcolor": "#1b1b1f",
+            "gridcolor": "#2a2a26",
+            "showbackground": true,
+            "zerolinecolor": "#3a3a34"
+          },
+          "yaxis": {
+            "backgroundcolor": "#1b1b1f",
+            "gridcolor": "#2a2a26",
+            "showbackground": true,
+            "zerolinecolor": "#3a3a34"
+          },
+          "zaxis": {
+            "backgroundcolor": "#1b1b1f",
+            "gridcolor": "#2a2a26",
+            "showbackground": true,
+            "zerolinecolor": "#3a3a34"
+          }
+        },
+        "ternary": {
+          "aaxis": {
+            "gridcolor": "#2a2a26",
+            "linecolor": "#f0f0e4"
+          },
+          "baxis": {
+            "gridcolor": "#2a2a26",
+            "linecolor": "#f0f0e4"
+          },
+          "bgcolor": "#1b1b1f",
+          "caxis": {
+            "gridcolor": "#2a2a26",
+            "linecolor": "#f0f0e4"
+          }
+        },
+        "title": {
+          "x": 0.05,
+          "font": {
+            "family": "Inter, system-ui, sans-serif",
+            "size": 14,
+            "color": "#f0f0e4"
+          }
+        },
+        "xaxis": {
+          "showline": true,
+          "linewidth": 1,
+          "linecolor": "#3a3a34",
+          "mirror": false,
+          "ticks": "outside",
+          "tickwidth": 1,
+          "tickcolor": "#8a8a80",
+          "ticklen": 6,
+          "showgrid": true,
+          "gridcolor": "#2a2a26",
+          "gridwidth": 1,
+          "zeroline": false,
+          "title": {
+            "font": {
+              "color": "#f0f0e4",
+              "size": 12
+            }
+          },
+          "tickfont": {
+            "color": "#c8c8b8",
+            "size": 10
+          }
+        },
+        "yaxis": {
+          "showline": true,
+          "linewidth": 1,
+          "linecolor": "#3a3a34",
+          "mirror": false,
+          "ticks": "outside",
+          "tickwidth": 1,
+          "tickcolor": "#8a8a80",
+          "ticklen": 6,
+          "showgrid": true,
+          "gridcolor": "#2a2a26",
+          "gridwidth": 1,
+          "zeroline": false,
+          "title": {
+            "font": {
+              "color": "#f0f0e4",
+              "size": 12
+            }
+          },
+          "tickfont": {
+            "color": "#c8c8b8",
+            "size": 10
+          }
+        }
+      },
+      "data": {
+        "scatter": [
+          {
+            "line": {
+              "color": "#f0f0e4",
+              "width": 2.5
+            },
+            "marker": {
+              "color": "#f0f0e4",
+              "line": {
+                "color": "#1b1b1f",
+                "width": 1.5
+              },
+              "size": 7
+            },
+            "mode": "lines+markers",
+            "type": "scatter"
+          }
+        ],
+        "bar": [
+          {
+            "marker": {
+              "color": "#f0f0e4",
+              "line": {
+                "color": "#1b1b1f",
+                "width": 0
+              }
+            },
+            "type": "bar"
+          }
+        ],
+        "histogram": [
+          {
+            "marker": {
+              "color": "#f0f0e4",
+              "line": {
+                "color": "#1b1b1f",
+                "width": 0
+              }
+            },
+            "type": "histogram"
+          }
+        ],
+        "box": [
+          {
+            "fillcolor": "#ffffbb",
+            "line": {
+              "color": "#f0f0e4",
+              "width": 1.5
+            },
+            "marker": {
+              "color": "#f0f0e4"
+            },
+            "type": "box"
+          }
+        ],
+        "violin": [
+          {
+            "fillcolor": "#ffffbb",
+            "line": {
+              "color": "#f0f0e4",
+              "width": 1.5
+            },
+            "marker": {
+              "color": "#f0f0e4"
+            },
+            "type": "violin"
+          }
+        ],
+        "heatmap": [
+          {
+            "colorbar": {
+              "outlinecolor": "#f0f0e4",
+              "tickcolor": "#f0f0e4",
+              "tickfont": {
+                "color": "#c8c8b8"
+              }
+            },
+            "colorscale": [
+              [
+                0.0,
+                "#1b1b1f"
+              ],
+              [
+                0.2,
+                "#2e2e28"
+              ],
+              [
+                0.4,
+                "#5e5e50"
+              ],
+              [
+                0.6,
+                "#c8c89a"
+              ],
+              [
+                0.8,
+                "#f3ef9b"
+              ],
+              [
+                1.0,
+                "#ffffbb"
+              ]
+            ],
+            "type": "heatmap"
+          }
+        ],
+        "contour": [
+          {
+            "colorbar": {
+              "outlinecolor": "#f0f0e4",
+              "tickcolor": "#f0f0e4",
+              "tickfont": {
+                "color": "#c8c8b8"
+              }
+            },
+            "colorscale": [
+              [
+                0.0,
+                "#1b1b1f"
+              ],
+              [
+                0.25,
+                "#2e2e28"
+              ],
+              [
+                0.5,
+                "#6b6b50"
+              ],
+              [
+                0.75,
+                "#f3ef9b"
+              ],
+              [
+                1.0,
+                "#ffffbb"
+              ]
+            ],
+            "type": "contour"
+          }
+        ]
+      }
+    }
+  }
+}

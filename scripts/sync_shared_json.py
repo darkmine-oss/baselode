@@ -2,11 +2,13 @@
 
 # Copyright (C) 2026 Darkmine Pty Ltd
 
-"""Copy the shared geophysics JSON from the Python package to the JS package.
+"""Copy the shared JSON from the Python package to the JS package.
 
 ``python/src/baselode/geophysics/*.json`` is the canonical copy of every
-descriptor and colour-scale file both packages ship.  The JavaScript package
-bundles byte-identical copies in ``javascript/packages/baselode/src/data``.
+geophysics descriptor and colour-scale file both packages ship, and
+``python/src/baselode/baselode_style.json`` the canonical chart style
+(palettes, colorway, Plotly templates).  The JavaScript package bundles
+byte-identical copies in ``javascript/packages/baselode/src/data``.
 Edit the Python copy, then run::
 
     python scripts/sync_shared_json.py          # copy changed files across
@@ -22,6 +24,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CANONICAL = ROOT / "python" / "src" / "baselode" / "geophysics"
+STYLE = ROOT / "python" / "src" / "baselode" / "baselode_style.json"
 JS_COPY = ROOT / "javascript" / "packages" / "baselode" / "src" / "data"
 # JSON the JS package keeps that is not a shared geophysics file.
 JS_ONLY = {"baselode_schemas.json"}
@@ -34,7 +37,7 @@ def shared_files():
     -------
     list of pathlib.Path
     """
-    return sorted(CANONICAL.glob("*.json"))
+    return sorted([*CANONICAL.glob("*.json"), STYLE], key=lambda path: path.name)
 
 
 def stale_copies():
@@ -81,8 +84,9 @@ def main(argv=None):
         for name in stale:
             print(f"out of sync: {name}")
         return 1 if stale or orphaned else 0
+    sources = {path.name: path for path in shared_files()}
     for name in stale:
-        shutil.copyfile(CANONICAL / name, JS_COPY / name)
+        shutil.copyfile(sources[name], JS_COPY / name)
         print(f"copied {name}")
     return 1 if orphaned else 0
 
