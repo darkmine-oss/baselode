@@ -27,13 +27,16 @@ export default class PageErrorBoundary extends Component {
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;
+    const message = String((error && error.message) || error);
+    // three.js throws this when it cannot get a WebGL 2 context.
+    const noWebgl2 = /creating WebGL context/i.test(message) && !webgl2Available();
     return (
       <div className="page-error" role="alert" style={{ padding: 24 }}>
         <h2>This page could not be shown</h2>
         <p>
-          {webgl2Available()
-            ? String(error.message || error)
-            : 'The 3D views need WebGL 2, which this browser or device does not provide.'}
+          {noWebgl2
+            ? 'The 3D views need WebGL 2, which this browser or device does not provide.'
+            : message}
         </p>
       </div>
     );
