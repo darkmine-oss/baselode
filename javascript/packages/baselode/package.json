@@ -65,7 +65,7 @@
   "scripts": {
     "version:from-tag": "node ./scripts/set-version-from-tag.mjs",
     "build": "vite build",
-    "build:module": "vite build --config vite.standalone.js && cp dist/baselode-module.js ../../../demo-viewer-dash/assets/baselode-module.js",
+    "build:module": "vite build && vite build --config vite.standalone.js && cp dist/baselode-module.js ../../../demo-viewer-dash/assets/baselode-module.js && cp dist/style.css ../../../demo-viewer-dash/assets/baselode-style.css",
     "prepack": "npm run version:from-tag && npm run build",
     "pack:check": "npm pack --dry-run",
     "publish:npm": "npm publish",
