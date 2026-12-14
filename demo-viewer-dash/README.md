@@ -26,8 +26,8 @@ pip install -e python/src
 
 # build the 3D viewer bundle and stylesheet into assets/ (first time, and
 # after changing the JavaScript library)
-npm ci --prefix javascript/packages/baselode
-npm run build:module --prefix javascript/packages/baselode
+npm ci    # the library is an npm workspace: install from the repo root
+npm run build:module -w javascript/packages/baselode
 
 # start the dev server with hot reload
 cd demo-viewer-dash

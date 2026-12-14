@@ -14,6 +14,7 @@
 
 import { AZIMUTH, COMMENTS, DEPTH, DIP, FROM, TO } from '../data/datamodel.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
+import { plotlyTitle } from './plotlyTitle.js';
 import {
   MULTI_SERIES_COLORWAY,
   STRIPLOG_AXIS_TICK_FONT_SIZE,
@@ -184,13 +185,13 @@ export function buildTadpoleConfig(points, {
     height: 400,
     margin: { l: 40, r: 10, t: 10, b: 40 },
     xaxis: {
-      title: 'Dip (°)',
+      title: { text: 'Dip (°)' },
       autorange: true,
       fixedrange: true,
       zeroline: true,
       tickvals: [-90, -60, -30, 0, 30, 60, 90],
     },
-    yaxis: { title: 'Depth (m)', autorange: 'reversed' },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed' },
     // Hover the nearest head (as Python does): the template's 'x unified'
     // picks readings by dip, and 'y unified' would hide a second reading at
     // the same depth.
@@ -272,7 +273,7 @@ export function buildStructuralStripConfig(intervals, {
     shapes,
     height: 400,
     xaxis: { range: [0, 1], visible: false, fixedrange: true },
-    yaxis: { title: 'Depth (m)', autorange: 'reversed' },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed' },
     showlegend: false,
     template: template !== undefined ? template : BASELODE_TEMPLATE,
   };
@@ -436,7 +437,7 @@ export function buildCommentsConfig(intervals, {
     xaxis: { range: [0, 1], visible: false, fixedrange: true },
     // No hover spike: the horizontal line would strike through the inline
     // comment text; the unified tooltip already marks the hovered depth.
-    yaxis: { title: 'Depth (m)', autorange: 'reversed', showspikes: false },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed', showspikes: false },
     showlegend: false,
     template: template !== undefined ? template : BASELODE_TEMPLATE,
   };
@@ -522,10 +523,10 @@ export function buildPointLogConfig({
       fixedrange: true,
       range: [-0.5, uniqueCats.length - 0.5],
     },
-    yaxis: { title: 'Depth (m)', autorange: 'reversed', zeroline: false },
-    legend: { title: categoryKey, font: { size: 9 } },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed', zeroline: false },
+    legend: { title: plotlyTitle(categoryKey), font: { size: 9 } },
     showlegend: true,
-    title: title || undefined,
+    title: plotlyTitle(title),
     template: template !== undefined ? template : BASELODE_TEMPLATE,
   };
 
@@ -603,9 +604,9 @@ export function buildDepthAnnotationsConfig({
 
   const layout = {
     xaxis: { range: [0, 1], visible: false, fixedrange: true },
-    yaxis: { title: 'Depth (m)', autorange: 'reversed', zeroline: false },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed', zeroline: false },
     showlegend: false,
-    title: title || undefined,
+    title: plotlyTitle(title),
     template: template !== undefined ? template : BASELODE_TEMPLATE,
   };
 
@@ -700,18 +701,18 @@ export function buildDipAzimuthConfig({
 
   const layout = applyStriplogLayoutDefaults({
     xaxis: {
-      title: 'Dip (°)',
+      title: { text: 'Dip (°)' },
       domain: [0, 0.46],
       range: [0, 90],
       fixedrange: true,
       zeroline: false,
       tickvals: [0, 30, 60, 90],
     },
-    yaxis: { title: 'Depth (m)', autorange: 'reversed', zeroline: false },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed', zeroline: false },
     hovermode: 'y unified',
     showlegend: showLegend,
     legend: { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 9 } },
-    title: title || undefined,
+    title: plotlyTitle(title),
     template: template !== undefined ? template : BASELODE_TEMPLATE,
   });
   // applyStriplogLayoutDefaults only knows the base axes; style the second
