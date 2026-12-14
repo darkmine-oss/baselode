@@ -7,13 +7,14 @@ are versioned from a single git tag in this repository.
 
 Merging to `main` triggers the `.github/workflows/release.yml` workflow, which:
 
-1. Reads the latest `vX.Y.Z` tag and creates the next patch tag automatically
-   (e.g. `v0.1.5` → `v0.1.6`).
-2. Runs the Python test suite (`pytest test -q`).
-3. Runs the JavaScript test suite (`npm test`).
-4. Builds the Python package and publishes it to PyPI using trusted publishing
+1. Runs the full pull-request CI suite (`ci.yml`).
+2. Reads the latest `vX.Y.Z` tag and creates the next patch tag automatically
+   (e.g. `v0.1.5` → `v0.1.6`).  This is the only place the version is
+   computed: the tag job passes it to both publish jobs, which use it as given
+   (`SETUPTOOLS_SCM_PRETEND_VERSION` for Python, `RELEASE_TAG` for npm).
+3. Builds the Python package and publishes it to PyPI using trusted publishing
    (OIDC — no long-lived token required).
-5. Builds the JavaScript package and publishes it to npm, also via trusted
+4. Builds the JavaScript package and publishes it to npm, also via trusted
    publishing (OIDC).  The job upgrades to npm 11 first because OIDC
    publishing needs npm 11.5.1+, newer than the npm bundled with Node 20
    (npm 12 needs Node 22+, so the 11.x line is pinned).
