@@ -25,3 +25,10 @@ body {
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+
+/* One visible keyboard-focus ring for form controls (the page rules only
+   tint the border on focus). */
+:where(input, select, textarea, button):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}

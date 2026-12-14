@@ -84,7 +84,6 @@
 }
 
 .select-wrapper select:focus {
-  outline: none;
   border-color: var(--color-outline);
 }
 
@@ -200,7 +199,6 @@
 }
 
 .plot-select:focus {
-  outline: none;
   border-color: var(--color-outline);
 }
 

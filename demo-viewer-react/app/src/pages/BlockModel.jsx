@@ -89,12 +89,15 @@ function BlockModel() {
     sectionRef.current = new SectionHelper(scene);
     sliceRef.current = new SliceHelper(scene);
 
+    // Follow the container's size (window resizes, and reflows such as the
+    // header settling once the web fonts load); the window listener is only
+    // a fallback where ResizeObserver is missing.
     const handleResize = () => scene.resize();
-    window.addEventListener('resize', handleResize);
-    // Also follow the container itself: its size can change without a window
-    // resize, e.g. when the header reflows once the web fonts load.
-    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(handleResize);
-    if (resizeObserver && scene.container) resizeObserver.observe(scene.container);
+    const resizeObserver = typeof ResizeObserver === 'undefined' || !scene.container
+      ? null
+      : new ResizeObserver(handleResize);
+    if (resizeObserver) resizeObserver.observe(scene.container);
+    else window.addEventListener('resize', handleResize);
 
     return () => {
       window.removeEventListener('resize', handleResize);

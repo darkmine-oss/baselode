@@ -67,7 +67,6 @@
 }
 
 .drillhole-select:focus {
-  outline: none;
   border-color: var(--color-outline);
 }
 
