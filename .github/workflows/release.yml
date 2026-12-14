@@ -83,7 +83,9 @@ jobs:
         working-directory: python
         run: |
           python -m twine check dist/*
-          ls dist/*-"${SETUPTOOLS_SCM_PRETEND_VERSION}"[.-]*
+          # Exactly one wheel and one sdist, both at the release version.
+          v="${SETUPTOOLS_SCM_PRETEND_VERSION}"
+          test "$(ls dist | sort)" = "$(printf 'baselode-%s-py3-none-any.whl\nbaselode-%s.tar.gz\n' "$v" "$v" | sort)"
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
