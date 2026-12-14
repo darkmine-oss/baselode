@@ -14,7 +14,12 @@
 
 import { AZIMUTH, COMMENTS, DEPTH, DIP, FROM, TO } from '../data/datamodel.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
-import { MULTI_SERIES_COLORWAY } from './drillholeViz.js';
+import {
+  MULTI_SERIES_COLORWAY,
+  STRIPLOG_AXIS_TICK_FONT_SIZE,
+  STRIPLOG_AXIS_TITLE_FONT_SIZE,
+  applyStriplogLayoutDefaults,
+} from './drillholeViz.js';
 
 // Mid-tone hues only — these markers render on both the light and dark
 // templates, so near-black slate/navy (invisible on dark) don't belong.
@@ -75,55 +80,6 @@ function pinDepthAxis(config, depthValues, startFromZero) {
     yaxis: { ...(config.layout?.yaxis || {}), autorange: false, range },
   };
   return config;
-}
-
-const STRIPLOG_COMPACT_MARGIN = { l: 42, r: 4, t: 4, b: 36 };
-const STRIPLOG_AXIS_TICK_FONT_SIZE = 10;
-const STRIPLOG_AXIS_TITLE_FONT_SIZE = 11;
-const STRIPLOG_XAXIS_TITLE_STANDOFF = 6;
-
-function applyStriplogLayoutDefaults(layout = {}) {
-  return {
-    ...layout,
-    margin: STRIPLOG_COMPACT_MARGIN,
-    // Strip logs read down-hole: hover along depth with a horizontal spike
-    // and one unified box (mirrors the numeric tracks). Without this the
-    // template's 'x unified' leaks in and draws a vertical spike.
-    hovermode: layout.hovermode || 'y unified',
-    autosize: true,
-    width: undefined,
-    xaxis: {
-      ...(layout.xaxis || {}),
-      tickfont: {
-        ...((layout.xaxis && layout.xaxis.tickfont) || {}),
-        size: STRIPLOG_AXIS_TICK_FONT_SIZE,
-      },
-      title: {
-        ...((layout.xaxis && layout.xaxis.title) || {}),
-        font: {
-          ...(((layout.xaxis && layout.xaxis.title && layout.xaxis.title.font) || {})),
-          size: STRIPLOG_AXIS_TITLE_FONT_SIZE,
-        },
-        standoff: (layout.xaxis && layout.xaxis.title && layout.xaxis.title.standoff)
-          ?? STRIPLOG_XAXIS_TITLE_STANDOFF,
-      },
-    },
-    yaxis: {
-      ...(layout.yaxis || {}),
-      automargin: true,
-      tickfont: {
-        ...((layout.yaxis && layout.yaxis.tickfont) || {}),
-        size: STRIPLOG_AXIS_TICK_FONT_SIZE,
-      },
-      title: {
-        ...((layout.yaxis && layout.yaxis.title) || {}),
-        font: {
-          ...(((layout.yaxis && layout.yaxis.title && layout.yaxis.title.font) || {})),
-          size: STRIPLOG_AXIS_TITLE_FONT_SIZE,
-        },
-      },
-    },
-  };
 }
 
 /**
