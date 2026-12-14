@@ -232,23 +232,34 @@ export function structuralDiscAt(hit) {
 /**
  * Reorder a structural disc mesh's instances back to front for `camera`, as
  * three.js orders separate transparent objects (by clip-space depth of their
- * centre, farthest first, ties in creation order). Does nothing when the
- * order is unchanged.
+ * centre, farthest first, ties in creation order).
+ *
+ * Separate disc meshes also sorted between other transparent objects. Pass
+ * `opts.scene` to keep that: the discs are split into runs at the depth of
+ * each other visible transparent mesh, line or point cloud in the scene,
+ * one instanced draw per run (sibling meshes in the same group, created as
+ * needed). Sprites (labels) are not split at: they draw without depth
+ * testing, so only which of a sprite and an overlapping disc blends on top
+ * can differ.
+ *
  * @param {THREE.InstancedMesh} mesh - from {@link buildStructuralDiscs}
  * @param {THREE.Camera} camera
- * @returns {boolean} whether the instances were reordered
+ * @param {object} [opts]
+ * @param {THREE.Object3D} [opts.scene] - the scene drawn with the discs
+ * @returns {boolean} whether any instances were reordered
  */
-export function sortStructuralDiscs(mesh, camera) {
+export function sortStructuralDiscs(mesh, camera, opts = {}) {
   const ud = mesh?.userData;
   if (!ud?.isStructuralDiscs || !camera) return false;
-  mesh.updateWorldMatrix(true, false);
+  const primary = ud.primary || mesh;
+  const shared = primary.userData;
+  primary.updateWorldMatrix(true, false);
   camera.updateWorldMatrix(true, false);
+  const projScreen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   // Clip-space z of each disc centre, as three.js sorts transparent objects.
-  const toClip = new THREE.Matrix4()
-    .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    .multiply(mesh.matrixWorld).elements;
-  const { centres, order, matrices, colors } = ud;
-  const n = order.length;
+  const toClip = new THREE.Matrix4().multiplyMatrices(projScreen, primary.matrixWorld).elements;
+  const { centres, matrices, colors } = shared;
+  const n = shared.structures.length;
   const depth = new Float64Array(n);
   for (let i = 0; i < n; i += 1) {
     const x = centres[i * 3];
@@ -258,45 +269,134 @@ export function sortStructuralDiscs(mesh, camera) {
   }
   const next = Uint32Array.from({ length: n }, (_, i) => i)
     .sort((a, b) => (depth[b] - depth[a]) || (a - b));
-  let same = true;
-  for (let k = 0; k < n && same; k += 1) same = next[k] === order[k];
-  if (same) return false;
-  const instanceMatrices = mesh.instanceMatrix.array;
-  const instanceColors = mesh.instanceColor?.array;
-  for (let k = 0; k < n; k += 1) {
-    const i = next[k];
-    instanceMatrices.set(matrices.subarray(i * 16, i * 16 + 16), k * 16);
-    if (instanceColors) instanceColors.set(colors.subarray(i * 3, i * 3 + 3), k * 3);
+  // Runs: split where another transparent object sorts between discs.
+  const keys = opts.scene ? transparentSortKeys(opts.scene, projScreen, depth[next[n - 1]], depth[next[0]]) : [];
+  const runs = [];
+  let start = 0;
+  for (const key of keys) {
+    let end = start;
+    while (end < n && depth[next[end]] > key) end += 1;
+    if (end > start) runs.push([start, end]);
+    start = end;
   }
-  ud.order = next;
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  return true;
+  if (start < n) runs.push([start, n]);
+
+  const segments = discSegments(primary, runs.length);
+  let changed = false;
+  runs.forEach(([from, to], r) => {
+    const segment = segments[r];
+    const order = next.subarray(from, to);
+    const sud = segment.userData;
+    const same = sud.order.length === order.length && sud.order.every((v, k) => v === order[k]);
+    segment.visible = true;
+    if (same) return;
+    changed = true;
+    const instanceMatrices = segment.instanceMatrix.array;
+    const instanceColors = segment.instanceColor?.array;
+    for (let k = 0; k < order.length; k += 1) {
+      const i = order[k];
+      instanceMatrices.set(matrices.subarray(i * 16, i * 16 + 16), k * 16);
+      if (instanceColors) instanceColors.set(colors.subarray(i * 3, i * 3 + 3), k * 3);
+    }
+    sud.order = Uint32Array.from(order);
+    segment.count = order.length;
+    segment.instanceMatrix.needsUpdate = true;
+    if (segment.instanceColor) segment.instanceColor.needsUpdate = true;
+    // three.js sorts the run by its bounding sphere's centre: the farthest
+    // disc's, so the run draws where that disc would have; the radius
+    // still covers every disc, for raycasting.
+    const first = order[0];
+    const centre = new THREE.Vector3(centres[first * 3], centres[first * 3 + 1], centres[first * 3 + 2]);
+    let reach = 0;
+    for (let k = 0; k < order.length; k += 1) {
+      const i = order[k];
+      reach = Math.max(reach, Math.hypot(centres[i * 3] - centre.x, centres[i * 3 + 1] - centre.y, centres[i * 3 + 2] - centre.z));
+    }
+    if (!primary.geometry.boundingSphere) primary.geometry.computeBoundingSphere();
+    segment.boundingSphere = new THREE.Sphere(centre, reach + primary.geometry.boundingSphere.radius);
+  });
+  for (let r = runs.length; r < segments.length; r += 1) {
+    if (segments[r].visible || segments[r].count) changed = true;
+    segments[r].visible = false;
+    segments[r].count = 0;
+    segments[r].userData.order = new Uint32Array(0);
+  }
+  return changed;
+}
+
+// Sort keys (clip-space z, as three.js computes them) of other visible
+// transparent meshes, lines and points that fall inside the discs' range,
+// farthest first.
+function transparentSortKeys(scene, projScreen, nearest, farthest) {
+  const keys = [];
+  const centre = new THREE.Vector4();
+  scene.traverseVisible((object) => {
+    if (object.userData?.isStructuralDiscs || object.userData?.isStructuralHighlight) return;
+    if (!(object.isMesh || object.isLine || object.isPoints)) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    if (!materials.some((m) => m?.transparent && m.visible !== false)) return;
+    const sphere = object.boundingSphere !== undefined
+      ? (object.boundingSphere || (object.computeBoundingSphere?.(), object.boundingSphere))
+      : (object.geometry?.boundingSphere || (object.geometry?.computeBoundingSphere?.(), object.geometry?.boundingSphere));
+    if (!sphere) return;
+    centre.set(sphere.center.x, sphere.center.y, sphere.center.z, 1).applyMatrix4(object.matrixWorld).applyMatrix4(projScreen);
+    if (centre.z < farthest && centre.z > nearest) keys.push(centre.z);
+  });
+  return keys.sort((a, b) => b - a);
+}
+
+// The primary disc mesh and as many sibling run meshes as needed, sharing
+// its geometry, material and per-measurement data.
+function discSegments(primary, count) {
+  const shared = primary.userData;
+  if (!shared.segments) shared.segments = [primary];
+  const segments = shared.segments;
+  while (segments.length < count && primary.parent) {
+    const segment = new THREE.InstancedMesh(primary.geometry, primary.material, shared.structures.length);
+    segment.position.copy(primary.position);
+    segment.frustumCulled = false;
+    if (!segment.instanceColor) segment.setColorAt(0, new THREE.Color());
+    segment.count = 0;
+    segment.userData = {
+      type: 'structure',
+      isStructuralDiscs: true,
+      primary,
+      structures: shared.structures,
+      order: new Uint32Array(0),
+    };
+    primary.parent.add(segment);
+    segment.updateWorldMatrix(false, false); // pickable before the next render
+    segments.push(segment);
+  }
+  return segments;
 }
 
 /**
  * An invisible copy of one structural disc, for the selection outline (the
- * outline pass would otherwise outline every instance).
+ * outline pass would otherwise outline every instance). It sits in the
+ * discs' group, so it hides with them.
  * @param {object} sceneCtx - Baselode3DScene instance
  * @param {{object: THREE.InstancedMesh, instanceId: number}} hit
  * @returns {THREE.Mesh|null}
  */
 export function getStructuralHighlightMesh(sceneCtx, hit) {
   const mesh = hit?.object;
-  if (!mesh?.userData?.isStructuralDiscs || !Number.isInteger(hit.instanceId) || !sceneCtx?.scene) return null;
+  const group = mesh?.parent;
+  if (!mesh?.userData?.isStructuralDiscs || !Number.isInteger(hit.instanceId) || !group) return null;
   let proxy = sceneCtx._structuralHighlightMesh;
-  if (!proxy || proxy.geometry !== mesh.geometry) {
+  if (!proxy || proxy.geometry !== mesh.geometry || proxy.parent !== group) {
     proxy?.removeFromParent();
     proxy?.material.dispose();
     proxy = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     proxy.matrixAutoUpdate = false;
+    proxy.userData.isStructuralHighlight = true;
     sceneCtx._structuralHighlightMesh = proxy;
-    sceneCtx.scene.add(proxy);
+    group.add(proxy);
   }
   const instance = new THREE.Matrix4();
   mesh.getMatrixAt(hit.instanceId, instance);
-  mesh.updateWorldMatrix(true, false);
-  proxy.matrix.multiplyMatrices(mesh.matrixWorld, instance);
+  mesh.updateMatrix();
+  proxy.matrix.multiplyMatrices(mesh.matrix, instance);
   proxy.matrixWorldNeedsUpdate = true;
   return proxy;
 }
@@ -350,7 +450,15 @@ export function setStructuralDiscs(sceneCtx, structures, holes, opts = {}) {
  */
 export function updateStructuralDiscsFrame(sceneCtx) {
   if (!sceneCtx?.structuralGroup?.visible || !sceneCtx.camera) return;
-  for (const mesh of sceneCtx.structuralMeshes) sortStructuralDiscs(mesh, sceneCtx.camera);
+  const primary = sceneCtx.structuralGroup.children.find((c) => c.userData?.isStructuralDiscs && !c.userData.primary);
+  if (!primary) return;
+  sortStructuralDiscs(primary, sceneCtx.camera, { scene: sceneCtx.scene });
+  // Runs added for other transparent layers are picked like the first.
+  const segments = primary.userData.segments || [primary];
+  if (segments.length !== sceneCtx.structuralMeshes.length) {
+    sceneCtx.structuralMeshes = segments.slice();
+    syncSelectables(sceneCtx);
+  }
 }
 
 /**
@@ -372,6 +480,8 @@ export function clearStructuralDiscs(sceneCtx) {
       if (child.isMesh) {
         child.geometry.dispose();
         child.material.dispose();
+        // Instanced meshes also own their instance buffers.
+        if (child.isInstancedMesh) child.dispose();
       }
     });
     sceneCtx.structuralGroup = null;

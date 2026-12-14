@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import {
   buildStructuralDiscs,
   clearStructuralDiscs,
+  setStructuralDiscsVisible,
   getStructuralHighlightMesh,
   sortStructuralDiscs,
   structuralDiscAt,
@@ -144,13 +145,81 @@ describe('structural discs', () => {
     expect(scene.children).toHaveLength(0);
   });
 
+  it('splits the discs around another transparent layer, as separate meshes sorted', () => {
+    // Discs at x = 500000, 500020, 500040 seen from the east; a transparent
+    // overlay (no depth writes, like a raster) stands between the first two.
+    const scene = new THREE.Scene();
+    const group = buildStructuralDiscs(rows());
+    scene.add(group);
+    const overlay = new THREE.Mesh(
+      new THREE.PlaneGeometry(500, 500),
+      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+    );
+    overlay.position.set(500010, 6500000, 300);
+    overlay.rotation.y = Math.PI / 2;
+    scene.add(overlay);
+    scene.updateMatrixWorld();
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    camera.position.set(500200, 6500000, 300);
+    camera.lookAt(500000, 6500000, 300);
+    camera.updateMatrixWorld();
+    const sceneCtx = { scene, camera, structuralGroup: group, structuralMeshes: [discMesh(group)], blocks: [], drillMeshes: [] };
+    updateStructuralDiscsFrame(sceneCtx);
+    const runs = sceneCtx.structuralMeshes;
+    expect(runs).toHaveLength(2);
+    expect(runs.map((m) => Array.from(m.userData.order))).toEqual([[0], [1, 2]]);
+    // three.js's sort keys put the overlay between the runs.
+    const projScreen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const key = (object, centre) => new THREE.Vector4(centre.x, centre.y, centre.z, 1)
+      .applyMatrix4(object.matrixWorld).applyMatrix4(projScreen).z;
+    const [far, near] = runs.map((m) => key(m, m.boundingSphere.center));
+    const between = key(overlay, overlay.geometry.boundingSphere.center);
+    expect(far).toBeGreaterThan(between);
+    expect(near).toBeLessThan(between);
+    // Each run's sphere still holds its discs, and picks resolve per run.
+    for (let i = 0; i < 3; i += 1) {
+      const hit = rayDownOnto(i).intersectObjects(runs, false)[0];
+      expect(structuralDiscAt(hit).hole_id).toBe(`H${i}`);
+    }
+    // Without the overlay, the discs are one run again.
+    overlay.visible = false;
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(runs[1].visible).toBe(false);
+    expect(Array.from(runs[0].userData.order)).toEqual([0, 1, 2]);
+  });
+
+  it('hides the selection outline with the discs', () => {
+    const scene = new THREE.Scene();
+    const group = buildStructuralDiscs(rows());
+    scene.add(group);
+    scene.updateMatrixWorld();
+    const sceneCtx = { scene, structuralGroup: group };
+    const proxy = getStructuralHighlightMesh(sceneCtx, rayDownOnto(0).intersectObject(discMesh(group), false)[0]);
+    expect(proxy.parent).toBe(group);
+    setStructuralDiscsVisible(sceneCtx, false);
+    let shown = true;
+    proxy.traverseAncestors((a) => { if (!a.visible) shown = false; });
+    expect(shown).toBe(false);
+  });
+
+  it('releases the instance buffers when the discs are cleared', () => {
+    const scene = new THREE.Scene();
+    const group = buildStructuralDiscs(rows());
+    scene.add(group);
+    let disposed = 0;
+    discMesh(group).addEventListener('dispose', () => { disposed += 1; });
+    const sceneCtx = { scene, structuralGroup: group, structuralMeshes: [discMesh(group)], blocks: [], drillMeshes: [] };
+    clearStructuralDiscs(sceneCtx);
+    expect(disposed).toBe(1);
+  });
+
   it('sorts each frame only while the discs are shown', () => {
     const group = buildStructuralDiscs(rows());
     const mesh = discMesh(group);
     const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
     camera.position.set(499800, 6500000, 300);
     camera.lookAt(500100, 6500000, 300);
-    const sceneCtx = { structuralGroup: group, structuralMeshes: [mesh], camera };
+    const sceneCtx = { structuralGroup: group, structuralMeshes: [mesh], camera, blocks: [], drillMeshes: [] };
     group.visible = false;
     updateStructuralDiscsFrame(sceneCtx);
     expect(Array.from(mesh.userData.order)).toEqual([0, 1, 2]);
