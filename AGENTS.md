@@ -22,7 +22,8 @@ way the existing `baselode.drill.data` module does it.
 
 ### One exception: FastAPI
 
-FastAPI route handlers and Pydantic models depend on annotations for request
+(There is no FastAPI code in the repository today; this applies if any is
+added.) FastAPI route handlers and Pydantic models depend on annotations for request
 validation, response schema generation, and OpenAPI docs. Use type hints
 freely there — but only there. If you find yourself writing FastAPI-style
 annotations in a non-FastAPI module, you're in the wrong file.
@@ -57,7 +58,8 @@ import pyproj
 ### One exception: optional baselode extras
 
 Packages declared under `[project.optional-dependencies]` in
-`python/pyproject.toml` (currently `viz`, `sql`, `las`, `api`) are genuinely
+`python/pyproject.toml` (for example `viz`, `sql`, `las`, `api`, `raster`,
+`potential-fields`; see that file for the full list) are genuinely
 optional — they're only present when the user installs the matching extra
 (`pip install baselode[api]`, etc.). For *those specific imports only*, the
 soft-import pattern is correct:

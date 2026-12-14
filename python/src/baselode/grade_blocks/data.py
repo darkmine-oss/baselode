@@ -24,12 +24,7 @@ and a set of triangle indices referencing those vertices, plus optional
 attributes (grade class, color, metadata).
 """
 
-from __future__ import annotations
-
 import json
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import IO, List, Union
 
 import numpy as np
 
@@ -38,7 +33,6 @@ import numpy as np
 # Data classes
 # ---------------------------------------------------------------------------
 
-@dataclass
 class GradeBlock:
     """A single grade block represented as a polyhedral triangle mesh.
 
@@ -58,21 +52,21 @@ class GradeBlock:
         Rendering hints, e.g. ``{"color": "#1FA44A", "opacity": 1.0}``.
     """
 
-    id: str
-    name: str
-    vertices: np.ndarray
-    triangles: np.ndarray
-    attributes: dict = field(default_factory=dict)
-    material: dict = field(default_factory=dict)
+    def __init__(self, id, name, vertices, triangles, attributes=None, material=None):
+        self.id = id
+        self.name = name
+        self.vertices = vertices
+        self.triangles = triangles
+        self.attributes = {} if attributes is None else attributes
+        self.material = {} if material is None else material
 
-    def __repr__(self) -> str:
+    def __repr__(self):
         return (
             f"GradeBlock(id={self.id!r}, name={self.name!r}, "
             f"vertices={len(self.vertices)}, triangles={len(self.triangles)})"
         )
 
 
-@dataclass
 class GradeBlockSet:
     """A collection of grade blocks parsed from a single JSON source.
 
@@ -85,11 +79,12 @@ class GradeBlockSet:
         Must equal ``"1.0"``.
     """
 
-    blocks: List[GradeBlock]
-    units: str
-    schema_version: str
+    def __init__(self, blocks, units, schema_version):
+        self.blocks = blocks
+        self.units = units
+        self.schema_version = schema_version
 
-    def __repr__(self) -> str:
+    def __repr__(self):
         return (
             f"GradeBlockSet(schema_version={self.schema_version!r}, "
             f"units={self.units!r}, blocks={len(self.blocks)})"
@@ -100,7 +95,7 @@ class GradeBlockSet:
 # Loader
 # ---------------------------------------------------------------------------
 
-def load_grade_blocks_json(path_or_file: Union[str, Path, IO]) -> GradeBlockSet:
+def load_grade_blocks_json(path_or_file):
     """Load grade blocks from a JSON file path or file-like object.
 
     Parameters
@@ -135,7 +130,7 @@ def load_grade_blocks_json(path_or_file: Union[str, Path, IO]) -> GradeBlockSet:
     if not isinstance(raw_blocks, list):
         raise ValueError("'blocks' must be a JSON array.")
 
-    blocks: List[GradeBlock] = []
+    blocks = []
     for i, raw in enumerate(raw_blocks):
         block_id = raw.get("id")
         if block_id is None:

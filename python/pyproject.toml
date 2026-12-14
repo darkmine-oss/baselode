@@ -32,7 +32,8 @@ dependencies = [
     "plotly>=5.0",
     "geopandas>=0.13",
     "pyproj>=3.4",
-  "pyarrow>=12.0",
+    "pyarrow>=12.0",
+    "shapely>=2.0",
 ]
 
 [project.optional-dependencies]
