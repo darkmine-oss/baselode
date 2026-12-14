@@ -14,6 +14,7 @@ import {
   minimumCurvatureDesurvey,
   classifyColumns,
   COMMODITY_COLOURS,
+  MULTI_SERIES_COLORWAY,
 } from 'baselode';
 import 'baselode/style.css';
 import proj4 from 'proj4';
@@ -197,12 +198,17 @@ function Drillhole() {
   // Render structural discs once both holes and structureRows are available
   useEffect(() => {
     if (sceneRef.current && holes?.length && structureRows?.length) {
-      // The GSWA sample logs the structure type as 'defect'; the discs read
-      // 'structure_type' for their colour and click payload.
+      // The GSWA sample logs the structure type as a 'defect' code (fr, jt,
+      // vn, ...); the discs read 'structure_type' for their colour and click
+      // payload, and their default colours are keyed by full names, so give
+      // each code its own colour.
       const rows = structureRows.map((row) => (row.structure_type == null && row.defect != null
         ? { ...row, structure_type: row.defect }
         : row));
-      sceneRef.current.setStructuralDiscs(rows, holes, { radius: 5, opacity: 0.75 });
+      const types = [...new Set(rows.map((row) => row.structure_type).filter((t) => t != null && `${t}`.trim()))]
+        .map((t) => `${t}`.toLowerCase().trim()).sort();
+      const colorMap = Object.fromEntries([...new Set(types)].map((t, i) => [t, MULTI_SERIES_COLORWAY[i % MULTI_SERIES_COLORWAY.length]]));
+      sceneRef.current.setStructuralDiscs(rows, holes, { radius: 5, opacity: 0.75, colorMap });
     }
   }, [holes, structureRows]);
 
