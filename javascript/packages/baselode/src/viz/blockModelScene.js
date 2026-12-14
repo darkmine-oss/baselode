@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import * as THREE from 'three';
+import { useChunkedRaycast } from './chunkedRaycast.js';
 import { getColorForValue } from '../data/blockModelLoader.js';
 import { fitCameraToBounds } from './baselode3dCameraControls.js';
 import { syncSelectables } from './sceneSelectables.js';
@@ -135,7 +136,7 @@ export function setBlocks(sceneCtx, data, selectedProperty, stats, options = {})
     side: THREE.DoubleSide,
   });
 
-  const mesh = new THREE.Mesh(geometry, material);
+  const mesh = useChunkedRaycast(new THREE.Mesh(geometry, material));
   mesh.userData._isMergedBlocks = true;
   mesh.userData._quadToBlock = quadToBlock;
   mesh.userData._offset = { x: offX, y: offY, z: offZ };

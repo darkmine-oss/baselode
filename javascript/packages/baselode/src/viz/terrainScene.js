@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import * as THREE from 'three';
+import { useChunkedRaycast } from './chunkedRaycast.js';
 
 const DEFAULT_MAX_DIMENSION = 300;
 
@@ -303,7 +304,7 @@ export function createTerrainSurface(options = {}) {
     side: THREE.DoubleSide,
   });
 
-  const mesh = new THREE.Mesh(geometry, material);
+  const mesh = useChunkedRaycast(new THREE.Mesh(geometry, material));
   mesh.visible = visible;
   mesh.renderOrder = renderOrder;
 
