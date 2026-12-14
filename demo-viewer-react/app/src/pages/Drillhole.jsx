@@ -197,7 +197,12 @@ function Drillhole() {
   // Render structural discs once both holes and structureRows are available
   useEffect(() => {
     if (sceneRef.current && holes?.length && structureRows?.length) {
-      sceneRef.current.setStructuralDiscs(structureRows, holes, { radius: 5, opacity: 0.75 });
+      // The GSWA sample logs the structure type as 'defect'; the discs read
+      // 'structure_type' for their colour and click payload.
+      const rows = structureRows.map((row) => (row.structure_type == null && row.defect != null
+        ? { ...row, structure_type: row.defect }
+        : row));
+      sceneRef.current.setStructuralDiscs(rows, holes, { radius: 5, opacity: 0.75 });
     }
   }, [holes, structureRows]);
 
