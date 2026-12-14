@@ -54,6 +54,11 @@ npm ci
 npm run verify    # tests, build, type checks and package checks
 ```
 
+The library and the React demo share one npm workspace with one lockfile
+(`package.json` and `package-lock.json` at the repo root). `npm ci` from either
+folder installs into the root `node_modules`. The docs site keeps its own
+lockfile in `docs/`.
+
 Both suites run in CI on every pull request and must pass before merging.
 
 ## 4. Making a change

@@ -6,7 +6,7 @@ The hosted version is at **[demo.baselode.net](https://demo.baselode.net)**.
 
 ## Running locally
 
-The app depends on the local `baselode` library package (linked via `file:../../javascript/packages/baselode`). Use the combined dev script to watch both simultaneously:
+The app and the local `baselode` library package are one npm workspace (`package.json` at the repo root), so a single install covers both and they use the same versions of shared packages such as React, three.js and Plotly. Use the combined dev script to watch both simultaneously:
 
 ```bash
 # from repo root

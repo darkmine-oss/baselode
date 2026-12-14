@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import * as THREE from 'three';
+import { ignoreSceneEnvironment } from './ignoreSceneEnvironment.js';
 import { useChunkedRaycast } from './chunkedRaycast.js';
 
 const DEFAULT_MAX_DIMENSION = 300;
@@ -301,12 +302,12 @@ export function createTerrainSurface(options = {}) {
     };
   }
 
-  const material = new THREE.MeshLambertMaterial({
+  const material = ignoreSceneEnvironment(new THREE.MeshLambertMaterial({
     color: 0x8a8a7a,
     transparent: opacity < 1,
     opacity,
     side: THREE.DoubleSide,
-  });
+  }));
 
   const mesh = useChunkedRaycast(new THREE.Mesh(geometry, material));
   // Geometry is relative to the bounds centre; the mesh carries the offset.

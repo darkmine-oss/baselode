@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { resolveTag, versionFromTag } from './versionFromTagCore.mjs';
 
+// Only package.json carries the version: the library has no lockfile of its
+// own (it is an npm workspace), and npm does not pack the workspace lockfile.
 function updatePackageVersion(version) {
   const here = dirname(fileURLToPath(import.meta.url));
   const packageJsonPath = join(here, '..', 'package.json');
@@ -14,30 +16,6 @@ function updatePackageVersion(version) {
     pkg.version = version;
     writeFileSync(packageJsonPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
     console.log(`Updated package.json version -> ${version}`);
-  }
-
-  // Keep package-lock.json in sync so npm does not regenerate it during publish.
-  const lockPath = join(here, '..', 'package-lock.json');
-  try {
-    const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
-    let changed = false;
-    if (lock.version !== version) {
-      lock.version = version;
-      changed = true;
-    }
-    // The root package entry is also stored under packages['']
-    if (lock.packages?.['']?.version !== version) {
-      lock.packages[''].version = version;
-      changed = true;
-    }
-    if (changed) {
-      writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`, 'utf8');
-      console.log(`Updated package-lock.json version -> ${version}`);
-    } else {
-      console.log(`package-lock.json already at version ${version}`);
-    }
-  } catch {
-    // No lock file present — nothing to do.
   }
 }
 

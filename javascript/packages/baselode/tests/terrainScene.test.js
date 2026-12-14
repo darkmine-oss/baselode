@@ -266,6 +266,13 @@ describe('setTerrainOpacity / setTerrainVisibility', () => {
   let ctx;
   beforeEach(() => { ctx = makeSceneCtx(); });
 
+  it('is lit by the scene lights only, not the scene environment', () => {
+    const layer = createTerrainSurface({ grid: flatGrid(3, 3), bounds: BOUNDS });
+    const shader = { fragmentShader: '#include <lights_fragment_maps>' };
+    layer.mesh.material.onBeforeCompile(shader);
+    expect(shader.fragmentShader).toBe('');
+  });
+
   it('updates material opacity and clamps out-of-range values', () => {
     const layer = createTerrainSurface({ grid: flatGrid(3, 3), bounds: BOUNDS });
     setTerrain(ctx, layer);
