@@ -4,7 +4,8 @@ import forwardDescriptor from './geophysics_exact_tmi_operator.json';
 import inverseDescriptor from './geophysics_exact_tmi_inversion.json';
 import {boundedJSON,number,keys,object,NeedsInput,ResourceError} from './geophysicsForwardCommon.js';
 import {_preparePotentialFieldOperator,_preparePotentialFieldGridInversion} from './geophysicsPotentialFieldOperator.js';
-const clone=v=>JSON.parse(JSON.stringify(v));
+import {clone,producer} from './geophysicsShared.js';
+
 function prepare(request,inverse){
  const p=boundedJSON(request,8388608,false,300000),required=['schema','version','operator_request','field_norm_floor_nT'];
  if(inverse)required.push('observed','parameters','regularization','solver','initial_values');
@@ -18,7 +19,7 @@ function prepare(request,inverse){
  return {...info,request:p};
 }
 function validate(request,inverse){
- const kind=inverse?'exact_tmi_inversion':'exact_tmi_operator';const r={schema:'baselode.geophysics.'+kind+'_validation',version:1,state:'ok',issues:[],request:null,active_cell_ids:[],excluded:{},diagnostics:{},predicted:null,backend:null,linear_predicted:null,vector_fields:null,total_field_norms_nT:null,producer:{library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1}};
+ const kind=inverse?'exact_tmi_inversion':'exact_tmi_operator';const r={schema:'baselode.geophysics.'+kind+'_validation',version:1,state:'ok',issues:[],request:null,active_cell_ids:[],excluded:{},diagnostics:{},predicted:null,backend:null,linear_predicted:null,vector_fields:null,total_field_norms_nT:null,producer:producer()};
  if(inverse)Object.assign(r,{parameters:[],fitted_forward_request:null,misfit:null,linear_misfit:null,objective:null,convergence:null,initial_predicted:null});
  try{const info=prepare(request,inverse);Object.assign(r,{request:info.request,active_cell_ids:info.indices.map(i=>info.request.operator_request.grid.cell_ids[i]),excluded:info.excluded,diagnostics:info.diagnostics});boundedJSON(r,16777216,true,1000000);}
  catch(error){const context=error instanceof NeedsInput,resource=error instanceof ResourceError;Object.assign(r,{state:context?'needs_input':'rejected',issues:[{code:context?'context':resource?'resource':'contract',message:error.message}],request:null,active_cell_ids:[],excluded:{},diagnostics:{}});}

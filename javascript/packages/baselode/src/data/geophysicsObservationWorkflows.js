@@ -10,14 +10,14 @@ import { gridGeophysicsObservations } from './geophysicsGridding.js';
 import { jsonValue, encodeProvenance } from './geophysicsProvenance.js';
 import { createGeophysicsRaster } from './geophysicsRaster.js';
 import { runGeophysicsWorkflow } from './geophysicsWorkflows.js';
+import {clone,producer} from './geophysicsShared.js';
 
-const clone = (value) => JSON.parse(JSON.stringify(value));
+
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = (value, names) => object(value) && Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value,name));
 const identifier = (value) => typeof value === 'string' && value.trim()===value && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value);
 const operations = new Map(descriptor.operations.map(item => [item.id,item]));
 const limits = descriptor.resources;
-const producer = () => ({library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1});
 class WorkflowError extends Error {
   constructor(state,code,path,message) { super(message); this.state=state; this.code=code; this.path=path; }
 }

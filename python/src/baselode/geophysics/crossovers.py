@@ -6,6 +6,8 @@ import json
 import math
 import pathlib
 
+import baselode.geophysics.observations
+
 _DESCRIPTOR = json.loads((pathlib.Path(__file__).parent / "geophysics_crossovers.json").read_text())
 _LIMITS = _DESCRIPTOR["resources"]
 
@@ -50,7 +52,7 @@ def _linear(left, right, fraction):
 
 
 def _number(value):
-    return type(value) in (int, float) and math.isfinite(value) and abs(value) <= 1e100
+    return baselode.geophysics.observations._number(value)
 
 
 def _compute(data, params):

@@ -33,3 +33,17 @@ export function pickFirstPresent(normalized = {}, keys = [], fallback) {
   }
   return fallback;
 }
+/**
+ * A value as a finite number, or `fallback` when it is not one.
+ *
+ * Uses `Number()`, so `null`, `''` and `false` read as 0 (as every copy
+ * this replaced did); `desurvey.js` keeps its own stricter reader.
+ *
+ * @param {*} value
+ * @param {*} [fallback=undefined]
+ * @returns {number|*}
+ */
+export function toFiniteNumber(value, fallback = undefined) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}

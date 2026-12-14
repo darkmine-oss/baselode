@@ -3,7 +3,8 @@
 import descriptor from './geophysics_gravity_prisms.json';
 import {NeedsInput,ResourceError} from './geophysicsForwardCommon.js';
 import {preparePrismGeometry} from './geophysicsPrismGeometry.js';
-const clone=v=>JSON.parse(JSON.stringify(v)),limits=descriptor.resources;
+import {clone,producer} from './geophysicsShared.js';
+const limits=descriptor.resources;
 /** Shared prism schemas and explicit Python-backend/native-validation capabilities. */
 export function describeGeophysicsGravityPrisms(){return clone(descriptor);}
 function prepare(request){
@@ -12,7 +13,7 @@ function prepare(request){
 }
 /** Core-only portable validation. Numerical execution uses Python baselode[potential-fields]. */
 export function validateGeophysicsGravityPrisms(request){
- const result={schema:'baselode.geophysics.gravity_prisms_validation',version:1,state:'ok',issues:[],request:null,diagnostics:{},producer:{library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1}};
+ const result={schema:'baselode.geophysics.gravity_prisms_validation',version:1,state:'ok',issues:[],request:null,diagnostics:{},producer:producer()};
  try{Object.assign(result,prepare(request));}catch(error){const context=error instanceof NeedsInput,resource=error instanceof ResourceError;Object.assign(result,{state:context?'needs_input':'rejected',issues:[{code:context?'context':resource?'resource':'contract',message:error.message}],request:null,diagnostics:{}});}
  return result;
 }

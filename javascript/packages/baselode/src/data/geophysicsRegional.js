@@ -6,9 +6,10 @@ import {geophysicsAlignmentGeometry} from './geophysicsAlignment.js';
 import {geophysicsCoordinateUnit} from './geophysicsProcessing.js';
 import {appendInput,encodeProvenance} from './geophysicsProvenance.js';
 import {isObservationText,isObservationLabel,trimObservationText,unicodeStrings} from './geophysicsObservations.js';
-const clone=v=>JSON.parse(JSON.stringify(v));
+import {clone,isPortableNumber as number} from './geophysicsShared.js';
+
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
-const number=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e100;
+
 const label=v=>isObservationLabel(v)&&!['unknown','unspecified'].includes(trimObservationText(v).toLowerCase());
 const terms=[['1'],['1','u','v'],['1','u','v','u^2','u*v','v^2']];
 const huber=['huber_threshold','max_iterations','convergence_tolerance'];

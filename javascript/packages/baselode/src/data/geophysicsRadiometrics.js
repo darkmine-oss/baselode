@@ -4,10 +4,11 @@ import {trimObservationText,isObservationText,isObservationLabel,unicodeStrings}
 import descriptor from './geophysics_radiometrics.json';
 import {createGeophysicsRaster} from './geophysicsRaster.js';
 import {appendInput,encodeProvenance,jsonValue} from './geophysicsProvenance.js';
-const clone=v=>JSON.parse(JSON.stringify(v));
+import {clone,isPortableNumber as number} from './geophysicsShared.js';
+
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const label=v=>isObservationLabel(v)&&!['unknown','unspecified'].includes(trimObservationText(v).toLowerCase());
-const number=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e100;
+
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const valid=(v,nodata)=>v!==null&&v!==undefined&&Number.isFinite(v)&&v!==nodata;
 export class RadiometricNeedsInput extends Error {}

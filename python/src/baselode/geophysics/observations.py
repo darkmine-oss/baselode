@@ -55,8 +55,27 @@ def _trim(value):
     return value.strip(_WHITESPACE) if isinstance(value, str) else value
 
 
+# Largest magnitude a portable geophysics number may have (the JavaScript
+# package's NUMERIC_BOUND in geophysicsShared.js).
+NUMERIC_BOUND = 1e100
+
+
 def _number(value):
-    return type(value) in (int, float) and math.isfinite(value) and abs(value) <= 1e100
+    """Whether *value* is a finite ``int`` or ``float`` within +/-NUMERIC_BOUND.
+
+    Booleans and numeric strings are not numbers.  The magnitude is checked
+    before ``math.isfinite`` so an integer too large for a float is rejected
+    rather than raising ``OverflowError``.
+
+    Parameters
+    ----------
+    value : object
+
+    Returns
+    -------
+    bool
+    """
+    return type(value) in (int, float) and abs(value) <= NUMERIC_BOUND and math.isfinite(value)
 
 
 def _label(value):

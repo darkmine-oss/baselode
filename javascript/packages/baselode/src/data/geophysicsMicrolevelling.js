@@ -6,9 +6,10 @@ import {geophysicsAlignmentGeometry} from './geophysicsAlignment.js';
 import {geophysicsCoordinateUnit,geophysicsFourierBands,fftSize} from './geophysicsProcessing.js';
 import {appendInput,encodeProvenance,jsonValue} from './geophysicsProvenance.js';
 import {isObservationText,isObservationLabel,trimObservationText,unicodeStrings} from './geophysicsObservations.js';
-const clone=value=>JSON.parse(JSON.stringify(value));
+import {clone,isPortableNumber as number} from './geophysicsShared.js';
+
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
-const number=value=>typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=1e100;
+
 const label=value=>isObservationLabel(value)&&!['unknown','unspecified'].includes(trimObservationText(value).toLowerCase());
 const valid=(value,nodata)=>typeof value==='number'&&Number.isFinite(value)&&value!==nodata;
 export class MicrolevellingNeedsInput extends Error {}

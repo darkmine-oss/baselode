@@ -3,7 +3,8 @@
 import descriptor from './geophysics_magnetic_prisms.json';
 import {keys,number,NeedsInput,ResourceError} from './geophysicsForwardCommon.js';
 import {preparePrismGeometry} from './geophysicsPrismGeometry.js';
-const clone=v=>JSON.parse(JSON.stringify(v)),limits=descriptor.resources,coords=['x_m','y_m','z_m'];
+import {clone,producer} from './geophysicsShared.js';
+const limits=descriptor.resources,coords=['x_m','y_m','z_m'];
 const parameters=['magnetization_x_A_m','magnetization_y_A_m','magnetization_z_up_A_m'];
 /** Shared external-only magnetic-prism schema and Python numerical capabilities. */
 export function describeGeophysicsMagneticPrisms(){return clone(descriptor);}
@@ -20,7 +21,7 @@ function prepare(request){
 }
 /** Core-only request preparation. Execute numerically with Python baselode[potential-fields]. */
 export function validateGeophysicsMagneticPrisms(request){
- const report={schema:'baselode.geophysics.magnetic_prisms_validation',version:1,state:'ok',issues:[],request:null,diagnostics:{},producer:{library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1}};
+ const report={schema:'baselode.geophysics.magnetic_prisms_validation',version:1,state:'ok',issues:[],request:null,diagnostics:{},producer:producer()};
  try{Object.assign(report,prepare(request));}catch(error){const context=error instanceof NeedsInput,resource=error instanceof ResourceError;Object.assign(report,{state:context?'needs_input':'rejected',request:null,diagnostics:{},issues:[{code:context?'context':resource?'resource':'contract',message:error.message}]});}
  return report;
 }

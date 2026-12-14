@@ -27,6 +27,7 @@ import {
   BASELODE_DATA_MODEL_DRILL_ASSAY,
   BASELODE_DATA_MODEL_DRILL_GEOLOGY
 } from './datamodel.js';
+import { toFiniteNumber as toNumber } from './csvRowUtils.js';
 
 // Re-export for backwards compatibility
 export { DEFAULT_COLUMN_MAP } from './datamodel.js';
@@ -39,15 +40,6 @@ function toArray(source) {
   if (!source) return [];
   if (Array.isArray(source)) return [...source];
   return [];
-}
-
-/**
- * Convert value to finite number or undefined
- * @private
- */
-function toNumber(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : undefined;
 }
 
 /**

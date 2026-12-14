@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 import {boundedJSON,number,label,object,NeedsInput,ResourceError} from './geophysicsForwardCommon.js';
 export {number,label,object,NeedsInput,ResourceError};
-export const clone=v=>JSON.parse(JSON.stringify(v));
+export {clone,producer} from './geophysicsShared.js';
+import {producer} from './geophysicsShared.js';
 export function json(v,result=false,maxNodes=null,maxDepth=null){return boundedJSON(v,result?67108864:16777216,result,maxNodes??(result?3000000:1000000),maxDepth);}
 export function keys(v,required,optional=[],nullable=[]){if(!object(v)||Object.keys(v).some(k=>!required.includes(k)&&!optional.includes(k)))throw Error('unknown fields or invalid object');if(required.some(k=>!Object.hasOwn(v,k)||(v[k]===null&&!nullable.includes(k))))throw new NeedsInput('supply every required ensemble field');}
 export function integer(v,lo,hi){number(v,lo,hi);if(!Number.isInteger(v))throw Error('integer required');return v;}
@@ -12,5 +13,4 @@ export function failureOptions(o,n){if(!['abort','collect'].includes(o.failure_p
 export function threshold(v,quantity,units){keys(v,['quantity','units','direction','threshold']);if(v.quantity!==quantity||v.units!==units)throw new NeedsInput('threshold quantity/units must match the compared field');if(!['absolute','positive','negative'].includes(v.direction))throw Error('unsupported anomaly direction');number(v.threshold,1e-12,1e8);}
 export function raise(r){if(r.state==='ok')return;const message=r.issues?.[0]?.message??'member validation failed';if(r.state==='needs_input')throw new NeedsInput(message);if(r.issues?.[0]?.code==='resource')throw new ResourceError(message);throw Error(message);}
 export function same(a,b){if(a===b)return true;if(Array.isArray(a)||Array.isArray(b))return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>same(v,b[i]));if(object(a)&&object(b)){const ak=Object.keys(a).sort(),bk=Object.keys(b).sort();return same(ak,bk)&&ak.every(k=>same(a[k],b[k]));}return false;}
-export function producer(){return {library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1};}
 export function error(r,e,processing=false){const context=e instanceof NeedsInput,resource=e instanceof ResourceError;Object.assign(r,{state:context?'needs_input':'rejected',issues:[{code:context?'context':resource?'resource':'contract',message:e.message}],request:null,members:[],coverage:null});if(processing)Object.assign(r,{maps:null,mean_raster:null,resource_estimate:null});else Object.assign(r,{statistics:null,budget:null,diagnostics:{}});}

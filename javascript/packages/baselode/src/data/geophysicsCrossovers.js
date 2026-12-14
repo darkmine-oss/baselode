@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later */
 import descriptor from './geophysics_crossovers.json';
+import {isPortableNumber as number} from './geophysicsShared.js';
 const limits = descriptor.resources;
 export class CrossoverResourceError extends Error {}
 export function describeGeophysicsCrossovers() { return JSON.parse(JSON.stringify(descriptor)); }
@@ -15,7 +16,7 @@ export function crossoverRms(values) {
   return scale ? Math.sqrt(crossoverSum(values.map((v) => (v / scale) ** 2)) / values.length) * scale : 0;
 }
 const linear = (left, right, t) => t === 0 ? left : (t === 1 ? right : (left === null || right === null ? null : left + (right - left) * t));
-const number = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e100;
+
 export function computeCrossovers(data, params) {
   const records = data.records; const channel = params.channel; const tol = params.intersection_tolerance;
   const lines = []; const segments = []; let longSegments = 0; let previous = null;

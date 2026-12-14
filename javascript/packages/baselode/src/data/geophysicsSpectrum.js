@@ -6,7 +6,8 @@ import {geophysicsAlignmentGeometry} from './geophysicsAlignment.js';
 import {geophysicsCoordinateUnit,geophysicsFft2,geophysicsPlane,fftSize} from './geophysicsProcessing.js';
 import {appendInput,encodeProvenance,jsonValue} from './geophysicsProvenance.js';
 import {isObservationText,isObservationLabel,trimObservationText,unicodeStrings} from './geophysicsObservations.js';
-const clone=v=>JSON.parse(JSON.stringify(v));
+import {clone} from './geophysicsShared.js';
+
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const label=v=>isObservationLabel(v)&&!['unknown','unspecified'].includes(trimObservationText(v).toLowerCase());
 class NeedsInput extends Error {}
