@@ -133,6 +133,14 @@ describe('buildDrillholeColorLayer', () => {
     expect(labels[0]).toBe('0.100 – 0.101');
   });
 
+  it('quantile legend labels stay distinct across a rounding boundary', () => {
+    const intervals = [0.6245, 0.6255].map((v, i) => ({ from: i * 5, to: i * 5 + 5, value: v }));
+    const layer = buildDrillholeColorLayer(meta(), { mode: 'numeric', scaleMode: 'quantile', depthTexels: 100, intervalsByHole: { DDH001: intervals } });
+    const labels = layer.legend.entries.map((e) => e.label);
+    expect(labels.length).toBe(2);
+    expect(new Set(labels).size).toBe(2);
+  });
+
   it('quantile legend for a constant value has one entry', () => {
     const intervals = [0, 1, 2].map((i) => ({ from: i * 10, to: i * 10 + 10, value: 4 }));
     const layer = buildDrillholeColorLayer(meta(), { mode: 'numeric', scaleMode: 'quantile', depthTexels: 32, intervalsByHole: { DDH001: intervals } });

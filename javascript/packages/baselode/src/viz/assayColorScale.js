@@ -68,8 +68,8 @@ export function buildEqualRangeColorScale(values = [], colors = ASSAY_COLOR_PALE
     edges.push(lower, upper);
     return { index, min: lower, max: upper };
   });
-  const extraDecimals = decimalsToSeparate(edges);
-  bins.forEach((bin) => { bin.label = formatBinLabel(bin.min, bin.max, extraDecimals); });
+  const minDecimals = decimalsToSeparate(edges);
+  bins.forEach((bin) => { bin.label = formatBinLabel(bin.min, bin.max, minDecimals); });
 
   const step = (max - min) / binCount;
 
@@ -83,17 +83,27 @@ export function buildEqualRangeColorScale(values = [], colors = ASSAY_COLOR_PALE
 }
 
 /**
- * Decimals needed so the closest pair of distinct bin edges print apart
- * (capped at 6), e.g. 3 for edges 0.100 and 0.101.
+ * Fewest decimals (on top of the magnitude-based default, capped at 8) at
+ * which distinct bin edges print as distinct numbers, e.g. 3 for edges
+ * 0.100 and 0.101, 4 for 0.6245 and 0.6255.
  * @private
  */
 function decimalsToSeparate(edges) {
-  const distinct = [...new Set(edges)].sort((a, b) => a - b);
-  let gap = Infinity;
-  for (let i = 1; i < distinct.length; i++) gap = Math.min(gap, distinct[i] - distinct[i - 1]);
-  if (!Number.isFinite(gap) || gap <= 0) return 0;
-  // The tolerance stops a float gap such as 0.000999… asking for an extra digit.
-  return Math.min(6, Math.max(0, Math.ceil(-Math.log10(gap) - 1e-6)));
+  const distinct = [...new Set(edges.filter(Number.isFinite))];
+  for (let decimals = 0; decimals < 8; decimals++) {
+    const printed = new Set(distinct.map((v) => formatEdge(v, decimals)));
+    if (printed.size === distinct.length) return decimals;
+  }
+  return 8;
+}
+
+function formatEdge(v, minDecimals) {
+  if (!Number.isFinite(v)) return 'n/a';
+  let decimals = 3;
+  if (Math.abs(v) >= 1000) decimals = 0;
+  else if (Math.abs(v) >= 10) decimals = 1;
+  else if (Math.abs(v) >= 0.1) decimals = 2;
+  return v.toFixed(Math.max(decimals, minDecimals));
 }
 
 /**
@@ -101,15 +111,7 @@ function decimalsToSeparate(edges) {
  * @private
  */
 function formatBinLabel(min, max, minDecimals = 0) {
-  const formatVal = (v) => {
-    if (!Number.isFinite(v)) return 'n/a';
-    let decimals = 3;
-    if (Math.abs(v) >= 1000) decimals = 0;
-    else if (Math.abs(v) >= 10) decimals = 1;
-    else if (Math.abs(v) >= 0.1) decimals = 2;
-    return v.toFixed(Math.max(decimals, minDecimals));
-  };
-  return `${formatVal(min)} – ${formatVal(max)}`;
+  return `${formatEdge(min, minDecimals)} – ${formatEdge(max, minDecimals)}`;
 }
 
 /**
