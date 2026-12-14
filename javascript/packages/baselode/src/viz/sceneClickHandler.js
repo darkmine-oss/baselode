@@ -5,6 +5,7 @@
 import { applySelection } from './selectionGlow.js';
 import { getBlockHighlightMesh } from './blockModelScene.js';
 import { pickDrillhole, setSelectedDrillhole } from './drillholeScene.js';
+import { getStructuralHighlightMesh, structuralDiscAt } from './structuralScene.js';
 
 /**
  * Raycast against `selectables` using the current pointer position and apply
@@ -33,6 +34,10 @@ export function updateSelectionFromPointer(sceneCtx) {
       applySelection(sceneCtx, getBlockHighlightMesh(sceneCtx, blockRow, obj.userData._offset));
       return;
     }
+  }
+  if (obj?.userData?.isStructuralDiscs) {
+    applySelection(sceneCtx, getStructuralHighlightMesh(sceneCtx, hit));
+    return;
   }
   applySelection(sceneCtx, obj);
 }
@@ -88,7 +93,18 @@ export function pickScene(sceneCtx) {
   }
   if (sceneCtx.structuralMeshes.length > 0) {
     const hit = raycaster.intersectObjects(sceneCtx.structuralMeshes, true)[0];
-    if (hit) candidates.push({ type: 'structure', point: hit.point, distance: hit.distance, object: hit.object, ...hit.object.userData });
+    const data = hit ? structuralDiscAt(hit) : null;
+    if (data) {
+      candidates.push({
+        ...data,
+        type: 'structure',
+        point: hit.point,
+        distance: hit.distance,
+        object: hit.object,
+        instanceId: hit.instanceId,
+        measurementIndex: hit.measurementIndex,
+      });
+    }
   }
   const drill = pickDrillhole(sceneCtx, raycaster);
   if (drill) candidates.push({ type: 'drillhole', ...drill });
@@ -145,7 +161,7 @@ export function attachCanvasClickHandler(sceneCtx) {
     if (hit.type === 'structure') {
       setSelectedDrillhole(sceneCtx, null);
       if (sceneCtx.drillholeClickHandler) {
-        const { object, point, distance, type, ...userData } = hit;
+        const { object, point, distance, type, instanceId, measurementIndex, ...userData } = hit;
         sceneCtx.drillholeClickHandler({ type: 'structure', ...userData });
       }
       return;

@@ -1374,11 +1374,17 @@ const annotations = annotationsFromIntervals(assays);
 ### Structural disc builder
 
 ```js
-import { buildStructuralDiscs } from 'baselode';
+import { buildStructuralDiscs, sortStructuralDiscs } from 'baselode';
 
-const discs = buildStructuralDiscs(structuralPoints, traces);
-// Returns Three.js-ready disc descriptors for each structural measurement
+// Rows with 3D positions and dip/azimuth (see computeStructuralPositions)
+const discs = buildStructuralDiscs(positionedStructures, { radius: 5, opacity: 0.75 });
+scene.add(discs); // a THREE.Group holding one InstancedMesh
+
+// Before each render of your own scene: keep the transparent discs back to front
+sortStructuralDiscs(discs.children[0], camera);
 ```
+
+`Baselode3DScene.setStructuralDiscs(structures, holes, opts)` does all of this for you: it positions the measurements along the hole traces, builds the discs and sorts them each frame.
 
 ### Polygonal grade blocks — 3D rendering
 
