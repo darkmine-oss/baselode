@@ -10,6 +10,7 @@ The canonical files live in ``python/src/baselode/geophysics``; run
 
 import json
 import pathlib
+import runpy
 
 import pytest
 
@@ -39,3 +40,25 @@ def test_js_copy_is_byte_identical(name):
 def test_js_has_no_unshared_geophysics_json():
     js_names = {path.name for path in JS_COPY.glob("*.json")}
     assert js_names - set(SHARED) - JS_ONLY == set()
+
+
+def test_sync_script_check_reports_drift_and_orphans(tmp_path, monkeypatch, capsys):
+    script = runpy.run_path(str(ROOT / "scripts" / "sync_shared_json.py"))
+    canonical = tmp_path / "py"
+    js_copy = tmp_path / "js"
+    canonical.mkdir()
+    js_copy.mkdir()
+    (canonical / "geophysics_a.json").write_text('{"a": 1}')
+    (js_copy / "geophysics_a.json").write_text('{"a": 1}')
+    (js_copy / "baselode_schemas.json").write_text("{}")
+    main = script["main"]
+    main.__globals__.update(CANONICAL=canonical, JS_COPY=js_copy, ROOT=tmp_path)
+    assert main(["--check"]) == 0
+    (js_copy / "geophysics_retired.json").write_text("{}")
+    assert main(["--check"]) == 1
+    assert "geophysics_retired.json" in capsys.readouterr().out
+    (js_copy / "geophysics_retired.json").unlink()
+    (canonical / "geophysics_a.json").write_text('{"a": 2}')
+    assert main(["--check"]) == 1
+    assert main([]) == 0
+    assert (js_copy / "geophysics_a.json").read_text() == '{"a": 2}'

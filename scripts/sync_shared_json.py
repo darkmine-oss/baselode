@@ -23,6 +23,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CANONICAL = ROOT / "python" / "src" / "baselode" / "geophysics"
 JS_COPY = ROOT / "javascript" / "packages" / "baselode" / "src" / "data"
+# JSON the JS package keeps that is not a shared geophysics file.
+JS_ONLY = {"baselode_schemas.json"}
 
 
 def shared_files():
@@ -50,19 +52,39 @@ def stale_copies():
     return stale
 
 
+def orphaned_copies():
+    """Return the names of JS JSON files with no canonical copy.
+
+    These are left behind when a canonical file is renamed or removed; the
+    script reports them but never deletes them.
+
+    Returns
+    -------
+    list of str
+    """
+    canonical = {path.name for path in shared_files()}
+    return sorted(
+        path.name for path in JS_COPY.glob("*.json")
+        if path.name not in canonical and path.name not in JS_ONLY
+    )
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="report differences without copying")
     args = parser.parse_args(argv)
     stale = stale_copies()
+    orphaned = orphaned_copies()
+    for name in orphaned:
+        print(f"no canonical copy (remove it from the JS package or add it to {CANONICAL.relative_to(ROOT)}): {name}")
     if args.check:
         for name in stale:
             print(f"out of sync: {name}")
-        return 1 if stale else 0
+        return 1 if stale or orphaned else 0
     for name in stale:
         shutil.copyfile(CANONICAL / name, JS_COPY / name)
         print(f"copied {name}")
-    return 0
+    return 1 if orphaned else 0
 
 
 if __name__ == "__main__":
