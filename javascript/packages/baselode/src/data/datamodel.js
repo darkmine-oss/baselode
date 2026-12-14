@@ -247,11 +247,20 @@ export const DEFAULT_COLUMN_MAP = schemasDoc.columns.column_map;
  * @private
  */
 export const _COLUMN_LOOKUP = {};
+
+/**
+ * Position of each normalized alias in its column's alias list. When several
+ * source columns map to one baselode column the earlier alias wins, as in
+ * Python (so `geology_description` beats the generic `description`).
+ * @private
+ */
+export const _COLUMN_RANK = {};
 for (const [standardCol, variations] of Object.entries(DEFAULT_COLUMN_MAP)) {
-  for (const variation of variations) {
+  variations.forEach((variation, rank) => {
     const normalized = variation.toLowerCase().trim();
     _COLUMN_LOOKUP[normalized] = standardCol;
-  }
+    _COLUMN_RANK[normalized] = rank;
+  });
 }
 
 /**

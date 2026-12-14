@@ -13,6 +13,7 @@ import {
 } from '../src/data/columnMeta.js';
 import { loadGeology, standardizeColumns } from '../src/data/datasetLoader.js';
 import { parseAssayHoleIdsWithAssaysFromRows } from '../src/data/assayLoader.js';
+import { createColumnStandardizer } from '../src/data/keying.js';
 
 const MODELS = {
   drill_collar: 'BASELODE_DATA_MODEL_DRILL_COLLAR',
@@ -55,7 +56,29 @@ describe('column contract shared with Python', () => {
       { Comment: undefined, GeologyDescription: 'Basalt', comments: 'later' },
       { Description: null, StructComment: '' },
     ]);
-    expect(rows.map((row) => row.comments)).toEqual(['Joint', 'Vein', 'Basalt', null]);
+    // `comments` is an earlier alias than `geologydescription`, so it wins;
+    // with no value anywhere, the highest-priority column (StructComment) is kept.
+    expect(rows.map((row) => row.comments)).toEqual(['Joint', 'Vein', 'later', '']);
+  });
+
+  it('prefers the earlier alias, whatever the column order, and skips blank text', () => {
+    const rows = standardizeColumns([
+      { description: 'Band', geology_description: 'FG' },
+      { Description: '   ', GeologyComment: 'Fresh granite' },
+    ]);
+    expect(rows.map((row) => row.comments)).toEqual(['FG', 'Fresh granite']);
+  });
+
+  it('coalesces in the cached standardizer once colliding headers appear', () => {
+    const standardize = createColumnStandardizer();
+    expect(standardize({ HoleID: 'A', Description: 'Band' })).toEqual({ hole_id: 'A', comments: 'Band' });
+    expect(standardize({ HoleID: 'B', Description: 'Band', geology_description: 'FG' })).toEqual({ hole_id: 'B', comments: 'FG' });
+    expect(standardize({ HoleID: 'C', Description: 'Band' })).toEqual({ hole_id: 'C', comments: 'Band' });
+  });
+
+  it('gives a user column mapping priority over the default aliases', () => {
+    const [row] = standardizeColumns([{ comment: 'default', Notes: 'mine' }], null, { notes: 'comments' });
+    expect(row.comments).toBe('mine');
   });
 
   it('does not count a comment-only interval as an assay result', () => {

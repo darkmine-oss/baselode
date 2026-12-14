@@ -97,11 +97,16 @@ DEFAULT_COLUMN_MAP = {
 
 # Pivot the DEFAULT_COLUMN_MAP for efficient reverse lookup
 # Maps normalized column names -> standardized baselode column names
+# and their position in that column's alias list.  When several source
+# columns map to one baselode column, the earlier alias wins (so
+# ``geology_description`` beats the generic ``description``).
 _COLUMN_LOOKUP = {}
+_COLUMN_RANK = {}
 for standard_col, variations in DEFAULT_COLUMN_MAP.items():
-    for variation in variations:
+    for rank, variation in enumerate(variations):
         normalized = variation.lower().strip()
         _COLUMN_LOOKUP[normalized] = standard_col
+        _COLUMN_RANK[normalized] = rank
 
 
 def _frame(df):
@@ -187,16 +192,26 @@ def _flatten_long_interval_table(df, label, code_candidates, value_candidates, t
     wide.columns = [str(col).strip() for col in wide.columns]
     if text_cols:
         text = df[base_cols + text_cols].copy()
-        text[text_cols] = text[text_cols].mask(text[text_cols].eq(""))
+        for col in text_cols:
+            text[col] = text[col].mask(_is_missing(text[col]))
         text = text.groupby(base_cols, sort=False).first().reset_index()
         text.columns = [str(col).strip() for col in text.columns]
-        wide = wide.merge(text, on=[str(col).strip() for col in base_cols], how="left", suffixes=("", "__text"))
-        # An attribute pivoted to the same name (e.g. a "comments" code)
-        # comes first; the free text fills its gaps.
-        for col in text_cols:
-            extra = f"{str(col).strip()}__text"
-            if extra in wide.columns:
-                wide[str(col).strip()] = _coalesce([wide[str(col).strip()], wide.pop(extra)])
+        # Join the text under temporary names no source column uses, then
+        # fill each text column (or the gaps of an attribute pivoted to the
+        # same name, e.g. a "comments" code, which comes first).
+        names = [str(col).strip() for col in text_cols]
+        taken = set(wide.columns) | set(text.columns)
+        temporary = {}
+        for name in names:
+            temp = f"__baselode_text_{name}"
+            while temp in taken:
+                temp = f"_{temp}"
+            taken.add(temp)
+            temporary[name] = temp
+        wide = wide.merge(text.rename(columns=temporary), on=[str(col).strip() for col in base_cols], how="left")
+        for name, temp in temporary.items():
+            joined = wide.pop(temp)
+            wide[name] = _coalesce([wide[name], joined]) if name in wide.columns else joined
     return wide
 
 
@@ -204,6 +219,7 @@ def standardize_columns(df, column_map=None, source_column_map=None):
     column_map = column_map or DEFAULT_COLUMN_MAP
 
     lookup = dict(_COLUMN_LOOKUP)
+    normalized_map = {}
     if source_column_map:
         normalized_map = {
             str(raw_name).lower().strip(): str(expected_name).lower().strip()
@@ -213,32 +229,43 @@ def standardize_columns(df, column_map=None, source_column_map=None):
         lookup.update(normalized_map)
 
     renamed = {}
+    ranks = []
     for col in df.columns:
         key = col.lower().strip()
         mapped = lookup.get(key, key)
         renamed[col] = mapped
+        # User mappings and unmapped names outrank the default aliases.
+        user_mapped = key in normalized_map
+        ranks.append(-1 if user_mapped else _COLUMN_RANK.get(key, -1))
     out = df.rename(columns=renamed)
     if not out.columns.is_unique:
-        out = _coalesce_duplicate_columns(out)
+        out = _coalesce_duplicate_columns(out, ranks)
     return out
 
 
+def _is_blank(value):
+    return isinstance(value, str) and not value.strip()
+
+
 def _is_missing(series):
-    """Mask of missing values: NaN / None, or an empty string."""
-    return series.isna() | series.eq("")
+    """Mask of missing values: NaN / None, or a blank (whitespace-only) string."""
+    return series.isna() | series.map(_is_blank).astype(bool)
 
 
-def _coalesce_duplicate_columns(df):
+def _coalesce_duplicate_columns(df, ranks):
     """Merge same-named columns, keeping each row's first populated value.
 
-    Used when several source columns map to one baselode column.  Empty
-    strings count as missing, as in the JavaScript loader, so a blank
+    Used when several source columns map to one baselode column.  Columns
+    are tried in alias-priority order (*ranks*, then column order), and
+    blank strings count as missing, as in the JavaScript loader, so a blank
     ``Description`` does not hide a populated ``StructComment``.
 
     Parameters
     ----------
     df : pandas.DataFrame
         Frame whose columns may repeat.
+    ranks : list of int
+        Priority of each column, lower first.
 
     Returns
     -------
@@ -247,8 +274,8 @@ def _coalesce_duplicate_columns(df):
     """
     merged = {}
     for name in dict.fromkeys(df.columns):
-        same = df.loc[:, df.columns == name]
-        merged[name] = _coalesce(same.iloc[:, i] for i in range(same.shape[1]))
+        positions = sorted((i for i, col in enumerate(df.columns) if col == name), key=lambda i: (ranks[i], i))
+        merged[name] = _coalesce(df.iloc[:, i] for i in positions)
     return pd.DataFrame(merged, index=df.index)
 
 
