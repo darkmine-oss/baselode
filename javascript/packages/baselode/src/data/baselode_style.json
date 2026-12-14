@@ -1,5 +1,5 @@
 {
-  "description": "Baselode chart style shared by the Python and JavaScript packages: palettes and the light ('baselode') and dark ('baselode-dark') Plotly templates (the default colorway is the light template's layout.colorway).  Canonical copy: python/src/baselode/baselode_style.json; run `python scripts/sync_shared_json.py` after editing it.",
+  "description": "Baselode chart style shared by the Python and JavaScript packages: palettes, data colours (the assay ramp, the multi-series colorway and the no-data and presence colours), strip-log layout defaults (margin, axis font sizes and x-axis title spacing) and the light ('baselode') and dark ('baselode-dark') Plotly templates (the default colorway is the light template's layout.colorway).  Canonical copy: python/src/baselode/baselode_style.json; run `python scripts/sync_shared_json.py` after editing it.",
   "palettes": {
     "light": {
       "bg": "#ffffff",
@@ -29,6 +29,45 @@
       "muted_2": "#5e5e56",
       "muted_3": "#3a3a34"
     }
+  },
+  "data_colours": {
+    "assay_ramp": [
+      "#1d1147",
+      "#3b0f70",
+      "#641a80",
+      "#8c2981",
+      "#b73779",
+      "#de4968",
+      "#f7705c",
+      "#fe9f6d",
+      "#fece91",
+      "#fcfdbf"
+    ],
+    "multi_series": [
+      "#4e79a7",
+      "#f28e2b",
+      "#59a14f",
+      "#e15759",
+      "#b07aa1",
+      "#76b7b2",
+      "#edc948",
+      "#ff9da7",
+      "#9c755f",
+      "#bab0ac"
+    ],
+    "no_data": "#9ca3af",
+    "presence": "#ff8c42"
+  },
+  "striplog": {
+    "margin": {
+      "l": 42,
+      "r": 4,
+      "t": 4,
+      "b": 36
+    },
+    "tick_font_size": 10,
+    "title_font_size": 11,
+    "xaxis_title_standoff": 6
   },
   "templates": {
     "baselode": {

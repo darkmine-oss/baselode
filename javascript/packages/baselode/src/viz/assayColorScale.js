@@ -2,6 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+import BASELODE_STYLE from '../data/baselode_style.json' with { type: 'json' };
 
 /**
  * Default 10-color palette for assay visualization — a sequential,
@@ -11,18 +12,7 @@
  * diverging blue↔red palette where half the range is wasted on a
  * meaningless midpoint).
  */
-export const ASSAY_COLOR_PALETTE_10 = [
-  '#1d1147',
-  '#3b0f70',
-  '#641a80',
-  '#8c2981',
-  '#b73779',
-  '#de4968',
-  '#f7705c',
-  '#fe9f6d',
-  '#fece91',
-  '#fcfdbf'
-];
+export const ASSAY_COLOR_PALETTE_10 = BASELODE_STYLE.data_colours.assay_ramp;
 
 /**
  * Build an equal-range color scale from numeric values
@@ -67,6 +57,7 @@ export function buildEqualRangeColorScale(values = [], colors = ASSAY_COLOR_PALE
   }
 
   // Use percentile-based binning for better distribution
+  const edges = [];
   const bins = colors.map((_, index) => {
     const percentileLow = index / binCount;
     const percentileHigh = (index + 1) / binCount;
@@ -74,14 +65,11 @@ export function buildEqualRangeColorScale(values = [], colors = ASSAY_COLOR_PALE
     const idxHigh = Math.min(sorted.length - 1, Math.floor(percentileHigh * sorted.length));
     const lower = sorted[idxLow];
     const upper = index === binCount - 1 ? max : sorted[idxHigh];
-    
-    return {
-      index,
-      min: lower,
-      max: upper,
-      label: formatBinLabel(lower, upper)
-    };
+    edges.push(lower, upper);
+    return { index, min: lower, max: upper };
   });
+  const minDecimals = decimalsToSeparate(edges);
+  bins.forEach((bin) => { bin.label = formatBinLabel(bin.min, bin.max, minDecimals); });
 
   const step = (max - min) / binCount;
 
@@ -95,18 +83,35 @@ export function buildEqualRangeColorScale(values = [], colors = ASSAY_COLOR_PALE
 }
 
 /**
+ * Fewest decimals (on top of the magnitude-based default, capped at 8) at
+ * which distinct bin edges print as distinct numbers, e.g. 3 for edges
+ * 0.100 and 0.101, 4 for 0.6245 and 0.6255.
+ * @private
+ */
+function decimalsToSeparate(edges) {
+  const distinct = [...new Set(edges.filter(Number.isFinite))];
+  for (let decimals = 0; decimals < 8; decimals++) {
+    const printed = new Set(distinct.map((v) => formatEdge(v, decimals)));
+    if (printed.size === distinct.length) return decimals;
+  }
+  return 8;
+}
+
+function formatEdge(v, minDecimals) {
+  if (!Number.isFinite(v)) return 'n/a';
+  let decimals = 3;
+  if (Math.abs(v) >= 1000) decimals = 0;
+  else if (Math.abs(v) >= 10) decimals = 1;
+  else if (Math.abs(v) >= 0.1) decimals = 2;
+  return v.toFixed(Math.max(decimals, minDecimals));
+}
+
+/**
  * Format bin label with appropriate precision
  * @private
  */
-function formatBinLabel(min, max) {
-  const formatVal = (v) => {
-    if (!Number.isFinite(v)) return 'n/a';
-    if (Math.abs(v) >= 1000) return v.toFixed(0);
-    if (Math.abs(v) >= 10) return v.toFixed(1);
-    if (Math.abs(v) >= 0.1) return v.toFixed(2);
-    return v.toFixed(3);
-  };
-  return `${formatVal(min)} – ${formatVal(max)}`;
+function formatBinLabel(min, max, minDecimals = 0) {
+  return `${formatEdge(min, minDecimals)} – ${formatEdge(max, minDecimals)}`;
 }
 
 /**

@@ -40,6 +40,9 @@ Usage example::
     cmap = resolve_colour_map({"BIF": "#8b6914", "shale": "#607d8b"})
 """
 
+import json
+import pathlib
+
 # ---------------------------------------------------------------------------
 # Fallback colour used when a value is absent from any colour map.
 # ---------------------------------------------------------------------------
@@ -157,21 +160,26 @@ BUILTIN_PATTERN_MAPS = {
 # Sequential + qualitative ramps for numeric strip logs
 # ---------------------------------------------------------------------------
 
+# The ramps and data colours below come from ``data_colours`` in
+# ``baselode_style.json``, shared with the JS package.
+_DATA_COLOURS = json.loads(
+    (pathlib.Path(__file__).resolve().parent / "baselode_style.json").read_text(encoding="utf-8")
+)["data_colours"]
+
 # Magma-style sequential ramp (low → high) used to grade a numeric downhole
-# curve by assay value. Mirrors the JS ``ASSAY_COLOR_PALETTE_10``.
-ASSAY_COLOR_PALETTE_10 = [
-    "#1d1147", "#3b0f70", "#641a80", "#8c2981", "#b73779",
-    "#de4968", "#f7705c", "#fe9f6d", "#fece91", "#fcfdbf",
-]
+# curve by assay value. JS: ``ASSAY_COLOR_PALETTE_10``.
+ASSAY_COLOR_PALETTE_10 = list(_DATA_COLOURS["assay_ramp"])
 
 # Qualitative colorway for multi-assay overlays — used when a series' column
-# name does not resolve to a known commodity colour. Mirrors the JS
+# name does not resolve to a known commodity colour. JS:
 # ``MULTI_SERIES_COLORWAY``.
-MULTI_SERIES_COLORWAY = [
-    "#4e79a7", "#f28e2b", "#59a14f", "#e15759",
-    "#b07aa1", "#76b7b2", "#edc948", "#ff9da7",
-    "#9c755f", "#bab0ac",
-]
+MULTI_SERIES_COLORWAY = list(_DATA_COLOURS["multi_series"])
+
+# Colour for depths or categories with no data. JS: ``NO_DATA_COLOR``.
+NO_DATA_COLOUR = _DATA_COLOURS["no_data"]
+
+# Colour of the "has assay data" presence mode. JS: ``PRESENCE_COLOR``.
+PRESENCE_COLOUR = _DATA_COLOURS["presence"]
 
 
 def build_plotly_colorscale(palette=None):

@@ -10,6 +10,7 @@ import plotly.graph_objects as go
 import baselode.drill.data
 import baselode.drill.desurvey
 import baselode.drill.view
+import baselode.template
 from baselode.drill.data import load_unified_dataset
 from baselode.drill.columns import (
     classify_columns,
@@ -384,7 +385,7 @@ def build_map_figure(collars_df, search_value):
 
     if frame.empty:
         fig = go.Figure()
-        fig.update_layout(template="plotly_white", margin=dict(l=10, r=10, t=20, b=10), autosize=True)
+        fig.update_layout(template=baselode.template.BASELODE_TEMPLATE_NAME, margin=dict(l=10, r=10, t=20, b=10), autosize=True)
         fig.add_annotation(text="No matching collars", showarrow=False, x=0.5, y=0.5, xref="paper", yref="paper")
         return fig
 
@@ -402,7 +403,7 @@ def build_map_figure(collars_df, search_value):
         hover_data=hover_data,
         zoom=5,
     )
-    fig.update_traces(marker=dict(size=8, color="#8b1e3f", opacity=0.85))
+    fig.update_traces(marker=dict(size=8, color=baselode.template.BASELODE_LIGHT["primary"], opacity=0.85))
     fig.update_layout(map_style="open-street-map", margin=dict(l=10, r=10, t=10, b=10), autosize=True)
     return fig
 
@@ -443,13 +444,13 @@ def build_trace_figure(
     """Build a single drillhole trace figure using library's plot function."""
     if not selected_hole or not selected_property:
         fig = go.Figure()
-        fig.update_layout(template="plotly_white", height=280)
+        fig.update_layout(template=baselode.template.BASELODE_TEMPLATE_NAME, height=280)
         return fig
 
     subset = assays_df[assays_df["hole_id"] == selected_hole].copy()
     if subset.empty or selected_property not in subset.columns:
         fig = go.Figure()
-        fig.update_layout(template="plotly_white", height=280)
+        fig.update_layout(template=baselode.template.BASELODE_TEMPLATE_NAME, height=280)
         return fig
 
     display_type = STRIPLOG_PROPERTY_INFO["by_type"].get(selected_property, DISPLAY_NUMERIC)
@@ -466,7 +467,7 @@ def build_trace_figure(
             comment_col=selected_property,
             height=620,
         )
-        fig.update_layout(height=620, template="plotly_white")
+        fig.update_layout(height=620, template=baselode.template.BASELODE_TEMPLATE_NAME)
         return fig
 
     if resolved_type == "tadpole":
@@ -479,7 +480,7 @@ def build_trace_figure(
             az_col=az_col or selected_property,
             color_by=color_col,
         )
-        fig.update_layout(height=620, template="plotly_white")
+        fig.update_layout(height=620, template=baselode.template.BASELODE_TEMPLATE_NAME)
         return fig
 
     # Use library's visualization function
@@ -489,7 +490,7 @@ def build_trace_figure(
         chart_type=resolved_type,
         categorical_props=categorical_props,
     )
-    fig.update_layout(height=620, template="plotly_white")
+    fig.update_layout(height=620, template=baselode.template.BASELODE_TEMPLATE_NAME)
     return fig
 
 
@@ -507,7 +508,7 @@ def build_popup_figure(assays_df, selected_hole, selected_property, categorical_
         chart_type="line",
         categorical_props=[],
     )
-    fig.update_layout(template="plotly_white", margin=dict(l=45, r=10, t=10, b=30), autosize=True)
+    fig.update_layout(template=baselode.template.BASELODE_TEMPLATE_NAME, margin=dict(l=45, r=10, t=10, b=30), autosize=True)
     return fig
 
 
@@ -770,10 +771,6 @@ def serve_drillhole3d():
         // Import standalone baselode module (all dependencies bundled)
         const { Baselode3DScene } = await import('/assets/baselode-module.js');
         const FOV_STEPS = [1, 4, 8, 14, 21, 28];
-        const ASSAY_COLOR_PALETTE_10 = [
-            '#313695', '#4575b4', '#74add1', '#abd9e9', '#e0f3f8',
-            '#fee090', '#fdae61', '#f46d43', '#d73027', '#a50026'
-        ];
 
         function normalizeHoleKey(value) {
             return `${value ?? ''}`.trim().toLowerCase();
@@ -810,61 +807,28 @@ def serve_drillhole3d():
             return mapped;
         }
 
-        function buildEqualRangeColorScale(values, colors = ASSAY_COLOR_PALETTE_10) {
-            const valid = (values || []).filter((v) => Number.isFinite(v));
-            if (!valid.length) return null;
-            const min = Math.min(...valid);
-            const max = Math.max(...valid);
-            if (min === max) {
-                return {
-                    colors: [colors[0]],
-                    bins: [{ index: 0, min, max, label: `${min.toFixed(3)} - ${max.toFixed(3)}` }]
-                };
-            }
-            const binCount = colors.length;
-            const width = (max - min) / binCount;
-            const bins = Array.from({ length: binCount }, (_, idx) => {
-                const binMin = min + idx * width;
-                const binMax = idx === binCount - 1 ? max : min + (idx + 1) * width;
-                return {
-                    index: idx,
-                    min: binMin,
-                    max: binMax,
-                    label: `${binMin.toFixed(3)} - ${binMax.toFixed(3)}`
-                };
-            });
-            return { colors, bins };
-        }
-
-        function renderLegend(colorByVariable, legendScale) {
+        // The scene's own legend: the colours and value ranges it drew with.
+        function renderLegend(colorByVariable, sceneLegend) {
             const legend = document.getElementById('legend');
             if (!legend) return;
 
-            if (colorByVariable === '__HAS_ASSAY__') {
-                legend.classList.add('visible');
-                legend.innerHTML = `
-                    <div class="legend-title">Legend (Has Assay Data)</div>
-                    <div class="legend-item"><span class="legend-swatch" style="background:#ff8c42"></span><span class="legend-label">Has assay data</span></div>
-                    <div class="legend-item"><span class="legend-swatch" style="background:#9ca3af"></span><span class="legend-label">No assay data</span></div>
-                `;
-                return;
-            }
-
-            if (!legendScale || colorByVariable === 'None') {
+            const entries = sceneLegend?.entries || [];
+            if (colorByVariable === 'None' || !entries.length) {
                 legend.classList.remove('visible');
                 legend.innerHTML = '';
                 return;
             }
 
-            const items = legendScale.bins.map((bin, idx) => `
+            const title = colorByVariable === '__HAS_ASSAY__' ? 'Has Assay Data' : colorByVariable;
+            const items = entries.map((entry) => `
                 <div class="legend-item">
-                    <span class="legend-swatch" style="background:${legendScale.colors[idx]}"></span>
-                    <span class="legend-label">${bin.label}</span>
+                    <span class="legend-swatch" style="background:${entry.color}"></span>
+                    <span class="legend-label">${entry.label}</span>
                 </div>
             `).join('');
 
             legend.classList.add('visible');
-            legend.innerHTML = `<div class="legend-title">Legend (${colorByVariable})</div>${items}`;
+            legend.innerHTML = `<div class="legend-title">Legend (${title})</div>${items}`;
         }
         
         // Convert drillhole data to Baselode3DScene format
@@ -918,7 +882,6 @@ def serve_drillhole3d():
 
                 let selectedAssayVariable = '';
                 let selectedIntervalsByHole = null;
-                let legendScale = null;
 
                 if (colorByVariable !== 'None') {
                     selectedAssayVariable = colorByVariable;
@@ -926,10 +889,6 @@ def serve_drillhole3d():
                         selectedIntervalsByHole = intervalsByHole;
                     } else {
                         selectedIntervalsByHole = mapIntervalsForVariable(intervalsByHole, colorByVariable);
-                        const values = Object.values(selectedIntervalsByHole)
-                            .flatMap((intervals) => (intervals || []).map((interval) => Number(interval?.value)))
-                            .filter((value) => Number.isFinite(value));
-                        legendScale = buildEqualRangeColorScale(values, ASSAY_COLOR_PALETTE_10);
                     }
                 }
 
@@ -939,7 +898,7 @@ def serve_drillhole3d():
                     preserveView: !firstRender
                 });
                 firstRender = false;
-                renderLegend(colorByVariable, legendScale);
+                renderLegend(colorByVariable, scene.getDrillholeLegend());
             }
             
             console.log(`Loading ${holes.length} drillholes into 3D scene`);
