@@ -55,10 +55,15 @@ npm install baselode
 `baselode` has peer dependencies that must also be installed in your app:
 
 ```bash
-npm install baselode react react-dom three three-viewport-gizmo plotly.js-dist-min papaparse zod
+npm install baselode react react-dom three three-viewport-gizmo plotly.js-dist-min papaparse
 ```
 
-`@assistant-ui/react` is an optional peer, needed only for the `baselode/assistant-ui` entry point.
+`react-dom` is not a peer of `baselode` itself, but a React app needs it to render.
+
+Two peers are optional:
+
+- `zod` (4.6.6 or later), needed only for the `baselode/tool-ui` and `baselode/assistant-ui` entry points.
+- `@assistant-ui/react`, needed only for `baselode/assistant-ui`.
 
 If you only need geophysics loading and processing, for example in a Web Worker, import from `baselode/geophysics`. That entry has no React, DOM or THREE.js dependencies.
 

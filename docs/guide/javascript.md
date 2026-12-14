@@ -62,6 +62,8 @@ order southwest → southeast → northeast → northwest → southwest.
 npm install react react-dom three three-viewport-gizmo plotly.js-dist-min papaparse
 ```
 
+Your app also needs `react-dom` to render React components; `baselode` does not import it. `zod` is an optional peer, needed only for `baselode/tool-ui` and `baselode/assistant-ui`.
+
 ## 3D sections and slabs
 
 `SectionHelper` provides an orthographic vertical cross-section aligned to X
