@@ -50,6 +50,10 @@ uniform int       uBlockMode;
 uniform vec3      uColorLow;
 uniform vec3      uColorHigh;
 uniform int       uSteps;
+// 1 where the GPU cannot filter 32-bit float textures (no
+// OES_texture_float_linear): the texture is then sampled nearest and
+// filtered here, with the same weighted sum the hardware would use.
+uniform int       uManualFilter;
 
 // Per-axis clip bounds in local [0,1] box space.  Defaults are
 // (0,0,0) → (1,1,1) — the full volume.  Driving these moves the
@@ -68,6 +72,38 @@ vec2 intersectAABB(vec3 ro, vec3 rd) {
     max(max(tMin.x, tMin.y), tMin.z),
     min(min(tMax.x, tMax.y), tMax.z)
   );
+}
+
+float sampleVolume(vec3 uvw, vec3 pos) {
+  if (uManualFilter == 0) return texture(uVolumeTex, uvw).r;
+  ivec3 size = ivec3(uVolumeDims);
+  // Block mode reads the voxel itself: going through texel centres and
+  // weights could let float rounding give a no-data neighbour a tiny
+  // weight, and its sentinel would swamp the value.
+  if (uBlockMode == 1) {
+    return texelFetch(uVolumeTex, clamp(ivec3(floor(pos * uVolumeDims)), ivec3(0), size - 1), 0).r;
+  }
+  // Trilinear filtering by hand, with clamp-to-edge addressing as the
+  // texture uses. No-data voxels hold the -1e30 sentinel and dominate the
+  // sum exactly as they do under hardware filtering.
+  vec3  p    = uvw * uVolumeDims - 0.5;
+  vec3  base = floor(p);
+  vec3  f    = p - base;
+  ivec3 i0   = clamp(ivec3(base), ivec3(0), size - 1);
+  ivec3 i1   = clamp(ivec3(base) + 1, ivec3(0), size - 1);
+  float c000 = texelFetch(uVolumeTex, ivec3(i0.x, i0.y, i0.z), 0).r;
+  float c100 = texelFetch(uVolumeTex, ivec3(i1.x, i0.y, i0.z), 0).r;
+  float c010 = texelFetch(uVolumeTex, ivec3(i0.x, i1.y, i0.z), 0).r;
+  float c110 = texelFetch(uVolumeTex, ivec3(i1.x, i1.y, i0.z), 0).r;
+  float c001 = texelFetch(uVolumeTex, ivec3(i0.x, i0.y, i1.z), 0).r;
+  float c101 = texelFetch(uVolumeTex, ivec3(i1.x, i0.y, i1.z), 0).r;
+  float c011 = texelFetch(uVolumeTex, ivec3(i0.x, i1.y, i1.z), 0).r;
+  float c111 = texelFetch(uVolumeTex, ivec3(i1.x, i1.y, i1.z), 0).r;
+  float c00  = mix(c000, c100, f.x);
+  float c10  = mix(c010, c110, f.x);
+  float c01  = mix(c001, c101, f.x);
+  float c11  = mix(c011, c111, f.x);
+  return mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
 }
 
 vec4 xfer(float t) {
@@ -114,7 +150,7 @@ void main() {
       uvw = (floor(pos * uVolumeDims) + 0.5) / uVolumeDims;
     }
 
-    float raw = texture(uVolumeTex, uvw).r;
+    float raw = sampleVolume(uvw, pos);
     if (raw < -1.0e29) continue;
 
     float span  = uDisplayMax - uDisplayMin;
@@ -178,6 +214,8 @@ export class IDWVolumeRenderer {
     this._texture  = null;
     /** @type {THREE.ShaderMaterial|null} */
     this._material = null;
+    /** Whether the GPU filters float textures; known from the first render. @type {boolean|undefined} */
+    this._floatLinear = undefined;
 
     /**
      * The Three.js Object3D to add to the scene.
@@ -352,6 +390,7 @@ export class IDWVolumeRenderer {
         uColorLow:   { value: new THREE.Color(0, 0, 1) },  // blue
         uColorHigh:  { value: new THREE.Color(1, 0, 0) },  // red
         uSteps:      { value: 64 },
+        uManualFilter: { value: 0 },
         uClipMin:    { value: new THREE.Vector3(0, 0, 0) },
         uClipMax:    { value: new THREE.Vector3(1, 1, 1) },
         // World-space → clip-space matrix used to compute the
@@ -381,12 +420,42 @@ export class IDWVolumeRenderer {
     // inverted), and `projectionMatrix * viewMatrix` is the
     // standard transform we need.
     const tmpMat = new THREE.Matrix4();
-    this._mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    this._mesh.onBeforeRender = (renderer, _scene, camera) => {
       if (!this._material) return;
+      this._chooseFiltering(renderer);
       tmpMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this._material.uniforms.uWorldToClip.value.copy(tmpMat);
     };
     return this._mesh;
+  }
+
+  /**
+   * Use hardware filtering where the GPU filters 32-bit float textures,
+   * and filter in the shader where it does not (without
+   * OES_texture_float_linear a linearly filtered float texture is
+   * incomplete and the volume would not draw). Checked on each render.
+   * @private
+   */
+  _chooseFiltering(renderer) {
+    // Asked on every render (three.js caches the answer per context), so a
+    // different or restored context gets the filtering it supports.
+    // Enabling the extension is what lets WebGL filter float textures.
+    const extensions = renderer?.extensions;
+    this._floatLinear = extensions?.has ? Boolean(extensions.has('OES_texture_float_linear')) : true;
+    this._applyFiltering();
+  }
+
+  /** @private */
+  _applyFiltering() {
+    const manual = this._floatLinear === false;
+    if (this._material) this._material.uniforms.uManualFilter.value = manual ? 1 : 0;
+    const tex = this._texture;
+    const filter = manual ? THREE.NearestFilter : THREE.LinearFilter;
+    if (tex && (tex.minFilter !== filter || tex.magFilter !== filter)) {
+      tex.minFilter = filter;
+      tex.magFilter = filter;
+      tex.needsUpdate = true;
+    }
   }
 
   /** @private */
@@ -417,6 +486,7 @@ export class IDWVolumeRenderer {
     tex.needsUpdate = true;
 
     this._texture = tex;
+    if (this._floatLinear !== undefined) this._applyFiltering();
     if (this._material) {
       this._material.uniforms.uVolumeTex.value = tex;
       this._material.uniforms.uVolumeDims.value.set(nx, ny, nz);
