@@ -203,6 +203,45 @@ describe('structural discs', () => {
     expect(structuralDiscAt(hit).hole_id).toBe('H1');
   });
 
+  it('keeps a saved hit on its disc after the discs are re-sorted', () => {
+    const { group, camera } = eastView();
+    const mesh = discMesh(group);
+    sortStructuralDiscs(mesh, camera);
+    mesh.updateMatrixWorld();
+    const hit = rayDownOnto(0).intersectObject(mesh, false)[0];
+    expect(structuralDiscAt(hit).hole_id).toBe('H0');
+    const other = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    other.position.set(499800, 6500000, 300);
+    other.lookAt(500100, 6500000, 300);
+    expect(sortStructuralDiscs(mesh, other)).toBe(true);
+    expect(structuralDiscAt(hit).hole_id).toBe('H0');
+  });
+
+  it('gives the selected outline the measurement of its disc', () => {
+    const { scene, group } = eastView();
+    scene.updateMatrixWorld();
+    const sceneCtx = {};
+    const mesh = discMesh(group);
+    for (const i of [0, 2]) {
+      const hit = rayDownOnto(i).intersectObject(mesh, false)[0];
+      const proxy = getStructuralHighlightMesh(sceneCtx, hit);
+      expect(proxy.userData).toMatchObject({ type: 'structure', hole_id: `H${i}`, isStructuralHighlight: true });
+    }
+  });
+
+  it('sorts back to front with a reversed depth buffer', () => {
+    const { group } = eastView();
+    const mesh = discMesh(group);
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    camera.position.set(499800, 6500000, 300);
+    camera.lookAt(500100, 6500000, 300);
+    camera._reversedDepth = true; // as WebGLRenderer sets it with reversedDepthBuffer
+    camera.updateProjectionMatrix();
+    expect(camera.reversedDepth).toBe(true);
+    sortStructuralDiscs(mesh, camera);
+    expect(mesh.userData.order).toEqual([2, 1, 0]);
+  });
+
   it('hides the selection outline with the discs', () => {
     const scene = new THREE.Scene();
     const group = buildStructuralDiscs(rows());

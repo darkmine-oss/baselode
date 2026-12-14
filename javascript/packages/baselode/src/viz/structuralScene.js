@@ -173,6 +173,7 @@ export function buildStructuralDiscs(structures, opts = {}) {
     order: Array.from({ length: n }, (_, i) => i),
   };
   discState.set(mesh, { matrices, colors, centres });
+  mesh.raycast = raycastDiscs;
   group.add(mesh);
   return group;
 }
@@ -181,6 +182,18 @@ export function buildStructuralDiscs(structures, opts = {}) {
 // through JSON when cloning or serialising): per-measurement matrices,
 // colours and centres, local to the mesh.
 const discState = new WeakMap();
+
+// Hits carry their measurement index, so a hit kept across frames still
+// names its disc after the instances are re-sorted.
+function raycastDiscs(raycaster, intersects) {
+  const from = intersects.length;
+  THREE.InstancedMesh.prototype.raycast.call(this, raycaster, intersects);
+  const order = this.userData.order;
+  for (let k = from; k < intersects.length; k += 1) {
+    const hit = intersects[k];
+    if (hit.object === this && Number.isInteger(hit.instanceId)) hit.measurementIndex = order[hit.instanceId];
+  }
+}
 
 function stateOf(mesh) {
   let state = discState.get(mesh);
@@ -202,6 +215,7 @@ function stateOf(mesh) {
   }
   // Deserialised materials lose the face-pass shader hook; restore it.
   drawBackThenFront(mesh.material);
+  mesh.raycast = raycastDiscs;
   state = { matrices, colors, centres };
   discState.set(mesh, state);
   return state;
@@ -257,13 +271,14 @@ export function structuralDiscAt(hit) {
   const ud = hit?.object?.userData;
   if (!ud) return null;
   if (!ud.isStructuralDiscs) return ud;
+  if (Number.isInteger(hit.measurementIndex)) return ud.structures[hit.measurementIndex] ?? null;
   if (!Number.isInteger(hit.instanceId)) return null;
   return ud.structures[ud.order[hit.instanceId]] ?? null;
 }
 
 /**
  * Reorder a structural disc mesh's instances back to front for `camera`, as
- * three.js orders separate transparent objects (by clip-space depth of their
+ * three.js orders separate transparent objects (by the depth of their
  * centre, farthest first, ties in creation order).
  *
  * The discs are one draw, so other transparent objects (rasters, volumes,
@@ -280,15 +295,15 @@ export function sortStructuralDiscs(mesh, camera) {
   const n = mesh.userData.structures.length;
   mesh.updateWorldMatrix(true, false);
   camera.updateWorldMatrix(true, false);
-  const toClip = new THREE.Matrix4()
-    .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    .multiply(mesh.matrixWorld).elements;
+  // Distance in front of the camera (view space), which orders discs as
+  // three.js's clip-space depth does, for reversed depth buffers too.
+  const toView = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld).elements;
   const depth = new Float64Array(n);
   for (let i = 0; i < n; i += 1) {
     const x = centres[i * 3];
     const y = centres[i * 3 + 1];
     const z = centres[i * 3 + 2];
-    depth[i] = toClip[2] * x + toClip[6] * y + toClip[10] * z + toClip[14];
+    depth[i] = -(toView[2] * x + toView[6] * y + toView[10] * z + toView[14]);
   }
   const order = Array.from({ length: n }, (_, i) => i)
     .sort((a, b) => (depth[b] - depth[a]) || (a - b));
@@ -329,6 +344,8 @@ export function getStructuralHighlightMesh(sceneCtx, hit) {
     sceneCtx._structuralHighlightMesh = proxy;
     group.add(proxy);
   }
+  // The selected object carries the measurement, as a separate disc did.
+  proxy.userData = { ...structuralDiscAt(hit), isStructuralHighlight: true };
   const instance = new THREE.Matrix4();
   mesh.getMatrixAt(hit.instanceId, instance);
   mesh.updateMatrix();
