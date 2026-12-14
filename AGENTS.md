@@ -77,3 +77,11 @@ with installation instructions when `_requests is None`, the same way
 If you find yourself wrapping a `try: import …` around anything that *isn't*
 listed under `[project.optional-dependencies]`, the answer is to add it to
 the deps — not to soften the import.
+
+## Shared geophysics JSON
+
+`python/src/baselode/geophysics/*.json` is the canonical copy of every
+geophysics descriptor and colour-scale file. The JavaScript package bundles
+byte-identical copies in `javascript/packages/baselode/src/data/`. Edit the
+Python copy, then run `python scripts/sync_shared_json.py`;
+`test/test_shared_json.py` fails while the copies differ.
