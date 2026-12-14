@@ -48,6 +48,20 @@ describe('semver validation', () => {
 });
 
 describe('resolveTag', () => {
+  it('prefers RELEASE_TAG over every other source', () => {
+    const tag = resolveTag({
+      env: { RELEASE_TAG: 'v0.3.1', GITHUB_REF_NAME: 'v0.1.0' },
+      runGitFn: () => {
+        throw new Error('runGit should not be called');
+      }
+    });
+    expect(tag).toBe('v0.3.1');
+  });
+
+  it('rejects an invalid RELEASE_TAG instead of falling back', () => {
+    expect(() => getTagFromEnv({ RELEASE_TAG: 'main', GITHUB_REF_NAME: 'v0.1.0' })).toThrow(/valid semver/);
+  });
+
   it('prefers GITHUB_REF_NAME from env', () => {
     const tag = resolveTag({
       env: { GITHUB_REF_NAME: 'v0.1.0' },

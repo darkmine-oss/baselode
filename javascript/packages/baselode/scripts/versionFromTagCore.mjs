@@ -7,6 +7,14 @@ export function runGit(args) {
 }
 
 export function getTagFromEnv(env = process.env) {
+  // RELEASE_TAG is the tag the release workflow computed once and passed to
+  // the publish job. An explicit value must be valid: never fall back past it.
+  const releaseTag = String(env.RELEASE_TAG || '').trim();
+  if (releaseTag) {
+    versionFromTag(releaseTag);
+    return releaseTag;
+  }
+
   // Only trust GITHUB_REF_NAME if it looks like a semver tag. When a workflow
   // is triggered by a branch push, GitHub sets GITHUB_REF_NAME to the branch
   // name (e.g. "main") and step-level env cannot override it — so we must

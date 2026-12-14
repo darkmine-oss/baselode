@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       new_tag: ${{ steps.bump.outputs.new_tag }}
+      version: ${{ steps.bump.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -52,20 +53,19 @@ jobs:
           git push origin "${new_tag}"
 
           echo "new_tag=${new_tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${new_tag#v}" >> "$GITHUB_OUTPUT"
 
   publish-python:
     name: Publish Python package to PyPI
     needs: tag
     runs-on: ubuntu-latest
     environment: release
+    env:
+      # The tag job computed the version; setuptools-scm uses it as given.
+      SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.tag.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Fetch tags
-        run: git fetch --tags
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -81,7 +81,9 @@ jobs:
 
       - name: Check distribution
         working-directory: python
-        run: python -m twine check dist/*
+        run: |
+          python -m twine check dist/*
+          ls dist/*-"${SETUPTOOLS_SCM_PRETEND_VERSION}"[.-]*
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
@@ -93,14 +95,12 @@ jobs:
     needs: tag
     runs-on: ubuntu-latest
     environment: release
+    env:
+      # The tag job computed the version; version:from-tag uses it as given.
+      RELEASE_TAG: ${{ needs.tag.outputs.new_tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Fetch tags
-        run: git fetch --tags
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -119,13 +119,13 @@ jobs:
         working-directory: javascript/packages/baselode
         run: npm ci
 
-      - name: Warm up version stamp (first dry-run)
+      # npm reads package.json before the prepack hook runs, so stamp the
+      # version first; prepack then finds it already set.
+      - name: Stamp version
         working-directory: javascript/packages/baselode
-        run: npm pack --dry-run
-
-      - name: Verify version stamp (second dry-run)
-        working-directory: javascript/packages/baselode
-        run: npm pack --dry-run
+        run: |
+          npm run version:from-tag
+          test "$(node -p "require('./package.json').version")" = "${{ needs.tag.outputs.version }}"
 
       - name: Publish to npm
         working-directory: javascript/packages/baselode
