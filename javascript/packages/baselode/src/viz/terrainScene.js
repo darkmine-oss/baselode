@@ -165,6 +165,10 @@ function buildGeometry(gridData, bounds, { verticalExaggeration, skirt, skirtDep
   const { minX, minY, maxX, maxY } = bounds;
   const stepX = width > 1 ? (maxX - minX) / (width - 1) : 0;
   const stepY = height > 1 ? (maxY - minY) / (height - 1) : 0;
+  // Positions are stored relative to the centre of the bounds and the mesh is
+  // placed there, so projected coordinates (northings of several million
+  // metres) keep sub-millimetre precision in float32 attributes.
+  const origin = new THREE.Vector3((minX + maxX) / 2, (minY + maxY) / 2, 0);
 
   const vertexIndex = (row, col) => row * width + col;
   const isValid = (row, col) => Number.isFinite(elevations[vertexIndex(row, col)]);
@@ -176,10 +180,10 @@ function buildGeometry(gridData, bounds, { verticalExaggeration, skirt, skirtDep
   for (let row = 0; row < height; row++) {
     for (let col = 0; col < width; col++) {
       const elevation = elevations[vertexIndex(row, col)];
-      const x = minX + col * stepX;
+      const x = minX + col * stepX - origin.x;
       // Row 0 is the north edge -> maps to maxY (matches createRasterOverlay's
       // image-top-row-is-north convention).
-      const y = maxY - row * stepY;
+      const y = maxY - row * stepY - origin.y;
       const z = Number.isFinite(elevation) ? elevation * verticalExaggeration : 0;
       positions.push(x, y, z);
       if (Number.isFinite(elevation)) {
@@ -203,7 +207,7 @@ function buildGeometry(gridData, bounds, { verticalExaggeration, skirt, skirtDep
   }
 
   if (indices.length === 0 || !Number.isFinite(min)) {
-    return { geometry: null, elevationRange: null };
+    return { geometry: null, elevationRange: null, origin };
   }
 
   if (skirt) {
@@ -216,7 +220,7 @@ function buildGeometry(gridData, bounds, { verticalExaggeration, skirt, skirtDep
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
 
-  return { geometry, elevationRange: { min, max } };
+  return { geometry, elevationRange: { min, max }, origin };
 }
 
 /**
@@ -280,7 +284,7 @@ export function createTerrainSurface(options = {}) {
 
   const normalized = normalizeGrid(grid);
   const decimated = decimateGrid(normalized, maxDimension);
-  const { geometry, elevationRange } = buildGeometry(
+  const { geometry, elevationRange, origin } = buildGeometry(
     decimated,
     { minX, minY, maxX, maxY },
     { verticalExaggeration, skirt, skirtDepth: options.skirtDepth }
@@ -305,6 +309,9 @@ export function createTerrainSurface(options = {}) {
   });
 
   const mesh = useChunkedRaycast(new THREE.Mesh(geometry, material));
+  // Geometry is relative to the bounds centre; the mesh carries the offset.
+  mesh.position.copy(origin);
+  mesh.updateMatrixWorld();
   mesh.visible = visible;
   mesh.renderOrder = renderOrder;
 

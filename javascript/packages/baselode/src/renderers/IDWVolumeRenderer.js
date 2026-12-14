@@ -26,14 +26,15 @@ const FRAG_SHADER = /* glsl */`
 precision highp float;
 precision highp sampler3D;
 
-// Combined world-to-clip matrix uploaded from the JS side via
-// onBeforeRender each frame.  Three.js auto-fills projectionMatrix /
-// viewMatrix for the *vertex* shader under GLSL 300 ES but not for
-// the *fragment* shader -- declaring them here is enough to make the
-// compiler happy but the values stay at zero, so the depth write
-// computed to NaN and the volume vanished.  Using our own uniform
-// avoids the issue entirely.
-uniform mat4 uWorldToClip;
+// Box-local [0,1]^3 to clip matrix, and the camera position in the same
+// box-local space, both computed in double precision on the JS side each
+// frame (onBeforeRender).  Doing that in the shader from world positions
+// would lose about half a metre at projected coordinates (northings of
+// several million metres) in float32, so the volume would jitter as the
+// camera moves.  (Three.js also does not fill projectionMatrix /
+// viewMatrix for the fragment shader under GLSL 300 ES.)
+uniform mat4 uLocalToClip;
+uniform vec3 uCameraLocal;
 
 in vec3 vLocalPos;
 out vec4 outColor;
@@ -119,7 +120,7 @@ vec4 xfer(float t) {
 }
 
 void main() {
-  vec3 camLocal = (cameraPosition - uWorldMin) / uWorldSize;
+  vec3 camLocal = uCameraLocal;
   vec3 rayDir   = normalize(vLocalPos - camLocal);
 
   vec2 tr = intersectAABB(camLocal, rayDir);
@@ -179,8 +180,7 @@ void main() {
   // fragment depth would be the bounding-box back-wall depth,
   // which makes the GL depth test useless for the actual volume
   // content.
-  vec3  worldHit  = firstHitPos * uWorldSize + uWorldMin;
-  vec4  clipPos   = uWorldToClip * vec4(worldHit, 1.0);
+  vec4  clipPos   = uLocalToClip * vec4(firstHitPos, 1.0);
   gl_FragDepth    = (clipPos.z / clipPos.w) * 0.5 + 0.5;
 
   outColor = accum;
@@ -393,10 +393,11 @@ export class IDWVolumeRenderer {
         uManualFilter: { value: 0 },
         uClipMin:    { value: new THREE.Vector3(0, 0, 0) },
         uClipMax:    { value: new THREE.Vector3(1, 1, 1) },
-        // World-space → clip-space matrix used to compute the
-        // per-fragment depth at the first ray hit.  Updated each
-        // frame in the mesh's onBeforeRender below.
-        uWorldToClip: { value: new THREE.Matrix4() },
+        // Box-local → clip matrix for the per-fragment depth at the
+        // first ray hit, and the camera in box-local space.  Updated
+        // each frame in the mesh's onBeforeRender below.
+        uLocalToClip: { value: new THREE.Matrix4() },
+        uCameraLocal: { value: new THREE.Vector3() },
       },
       transparent: true,
       // BackSide so the box still renders when the camera is inside
@@ -413,18 +414,24 @@ export class IDWVolumeRenderer {
     // colour buffer underneath.
     this._mesh.renderOrder = 999;
 
-    // Refresh the world→clip matrix every frame so the per-fragment
-    // depth write in the shader stays consistent with whatever
-    // camera the scene is rendered through.  Three.js's
-    // matrixWorldInverse is the view matrix (camera.matrixWorld
-    // inverted), and `projectionMatrix * viewMatrix` is the
-    // standard transform we need.
-    const tmpMat = new THREE.Matrix4();
+    // Refresh the box-local → clip matrix and the box-local camera
+    // position every frame, in double precision, so the shader works
+    // only with small box-local numbers whatever the world coordinates.
+    // `projectionMatrix * matrixWorldInverse` is the camera's
+    // world → clip transform; the mesh's matrixWorld maps the unit box
+    // into the world.
+    const localToWorld = new THREE.Matrix4();
+    const worldToLocal = new THREE.Matrix4();
     this._mesh.onBeforeRender = (renderer, _scene, camera) => {
       if (!this._material) return;
       this._chooseFiltering(renderer);
-      tmpMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      this._material.uniforms.uWorldToClip.value.copy(tmpMat);
+      const u = this._material.uniforms;
+      localToWorld.copy(this._mesh.matrixWorld);
+      u.uLocalToClip.value
+        .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+        .multiply(localToWorld);
+      worldToLocal.copy(localToWorld).invert();
+      u.uCameraLocal.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(worldToLocal);
     };
     return this._mesh;
   }

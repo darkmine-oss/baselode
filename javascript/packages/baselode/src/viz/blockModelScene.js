@@ -78,6 +78,10 @@ export function setBlocks(sceneCtx, data, selectedProperty, stats, options = {})
   const minX = rawMinX + offX, maxX = rawMaxX + offX;
   const minY = rawMinY + offY, maxY = rawMaxY + offY;
   const minZ = rawMinZ + offZ, maxZ = rawMaxZ + offZ;
+  // Vertices are stored relative to the centre of the (offset) bounds and the
+  // mesh is placed there, so blocks drawn at projected coordinates (no
+  // autoCenter) keep sub-millimetre precision in float32 attributes.
+  const ox = (minX + maxX) / 2, oy = (minY + maxY) / 2, oz = (minZ + maxZ) / 2;
 
   const bkey = (x, y, z) => `${Math.round(x)},${Math.round(y)},${Math.round(z)}`;
   const blockSet = new Set(
@@ -98,7 +102,7 @@ export function setBlocks(sceneCtx, data, selectedProperty, stats, options = {})
     const dx = Number(row.dx ?? row.size_x ?? 1);
     const dy = Number(row.dy ?? row.size_y ?? 1);
     const dz = Number(row.dz ?? row.size_z ?? 1);
-    const cx = bx + offX, cy = by + offY, cz = bz + offZ;
+    const cx = bx + offX - ox, cy = by + offY - oy, cz = bz + offZ - oz;
 
     const color = getColorForValue(row[selectedProperty], stats, THREE);
     const { r, g, b } = color;
@@ -137,6 +141,8 @@ export function setBlocks(sceneCtx, data, selectedProperty, stats, options = {})
   });
 
   const mesh = useChunkedRaycast(new THREE.Mesh(geometry, material));
+  mesh.position.set(ox, oy, oz);
+  mesh.updateMatrixWorld();
   mesh.userData._isMergedBlocks = true;
   mesh.userData._quadToBlock = quadToBlock;
   mesh.userData._offset = { x: offX, y: offY, z: offZ };
