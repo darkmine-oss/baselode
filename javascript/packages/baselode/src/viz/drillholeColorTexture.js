@@ -262,10 +262,11 @@ export function buildDrillholeColorLayer(holesMeta, options = {}) {
     };
     layer.rampBytes = steppedRamp(binColours);
     // Repeated values collapse quantile bins; list only bins a value lands in.
-    const usedBins = new Set(values.map((v) => getEqualRangeBinIndex(v, scale)));
+    // Upper edges are observed values and a value takes the first bin that
+    // holds it, so a bin is reachable exactly when its upper edge rises.
     layer.legend.entries = scale.bins
       .map((bin, i) => ({ color: binColours[i], label: bin.label, min: bin.min, max: bin.max }))
-      .filter((_, i) => usedBins.has(i));
+      .filter((bin, i, all) => i === 0 || bin.max > all[i - 1].max);
   } else if (scaleMode === 'log') {
     let floor = Infinity;
     values.forEach((v) => { if (v > 0 && v < floor) floor = v; });
