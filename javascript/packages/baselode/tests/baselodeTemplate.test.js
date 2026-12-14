@@ -106,6 +106,11 @@ describe('structuralViz applies baselode template by default', () => {
     { depth: 20, dip: 60, azimuth: 180 },
   ];
 
+  it('buildTadpoleConfig hovers along depth', () => {
+    const { layout } = buildTadpoleConfig(structPoints);
+    expect(layout.hovermode).toBe('y unified');
+  });
+
   it('buildTadpoleConfig layout includes baselode template', () => {
     const { layout } = buildTadpoleConfig(structPoints);
     expect(layout.template).toBe(BASELODE_TEMPLATE);

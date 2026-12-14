@@ -261,7 +261,11 @@ export function buildDrillholeColorLayer(holesMeta, options = {}) {
       return bin < 0 ? -1 : (bin + 0.5) / binCount;
     };
     layer.rampBytes = steppedRamp(binColours);
-    layer.legend.entries = scale.bins.map((bin, i) => ({ color: binColours[i], label: bin.label, min: bin.min, max: bin.max }));
+    // Repeated values collapse quantile bins; list only bins a value lands in.
+    const usedBins = new Set(values.map((v) => getEqualRangeBinIndex(v, scale)));
+    layer.legend.entries = scale.bins
+      .map((bin, i) => ({ color: binColours[i], label: bin.label, min: bin.min, max: bin.max }))
+      .filter((_, i) => usedBins.has(i));
   } else if (scaleMode === 'log') {
     let floor = Infinity;
     values.forEach((v) => { if (v > 0 && v < floor) floor = v; });

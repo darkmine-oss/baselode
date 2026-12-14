@@ -191,6 +191,9 @@ export function buildTadpoleConfig(points, {
       tickvals: [-90, -60, -30, 0, 30, 60, 90],
     },
     yaxis: { title: 'Depth (m)', autorange: 'reversed' },
+    // Hover along depth (as Python does): the template's 'x unified' would
+    // pick readings by dip and could show another depth's measurement.
+    hovermode: 'y unified',
     showlegend: !!showLegend,
     template: template !== undefined ? template : BASELODE_TEMPLATE,
   };
