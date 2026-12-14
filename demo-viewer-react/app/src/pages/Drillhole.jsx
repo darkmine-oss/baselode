@@ -200,14 +200,23 @@ function Drillhole() {
     if (sceneRef.current && holes?.length && structureRows?.length) {
       // The GSWA sample logs the structure type as a 'defect' code (fr, jt,
       // vn, ...); the discs read 'structure_type' for their colour and click
-      // payload, and their default colours are keyed by full names, so give
-      // each code its own colour.
+      // payload, and their default colours are keyed by full names. Give the
+      // most common codes on the drawn holes one palette colour each; rarer
+      // codes stay the default grey rather than repeat a colour.
       const rows = structureRows.map((row) => (row.structure_type == null && row.defect != null
         ? { ...row, structure_type: row.defect }
         : row));
-      const types = [...new Set(rows.map((row) => row.structure_type).filter((t) => t != null && `${t}`.trim()))]
-        .map((t) => `${t}`.toLowerCase().trim()).sort();
-      const colorMap = Object.fromEntries([...new Set(types)].map((t, i) => [t, MULTI_SERIES_COLORWAY[i % MULTI_SERIES_COLORWAY.length]]));
+      const drawnHoles = new Set(holes.map((hole) => normalizeHoleKey(hole.id)));
+      const counts = new Map();
+      for (const row of rows) {
+        if (!drawnHoles.has(normalizeHoleKey(row.hole_id))) continue;
+        const type = row.structure_type == null ? '' : `${row.structure_type}`.toLowerCase().trim();
+        if (type) counts.set(type, (counts.get(type) || 0) + 1);
+      }
+      const colorMap = Object.fromEntries([...counts.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, MULTI_SERIES_COLORWAY.length)
+        .map(([type], i) => [type, MULTI_SERIES_COLORWAY[i]]));
       sceneRef.current.setStructuralDiscs(rows, holes, { radius: 5, opacity: 0.75, colorMap });
     }
   }, [holes, structureRows]);
