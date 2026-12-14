@@ -432,6 +432,49 @@ describe('structural discs', () => {
     expect(mesh.instanceColor.updateRanges).toHaveLength(0);
   });
 
+  it('picks a disc moved by an instance edit after the next sort', () => {
+    const { group, camera } = eastView();
+    const mesh = discMesh(group);
+    sortStructuralDiscs(mesh, camera);
+    // Move measurement 0 to x + 100 (local), beyond the built bounds.
+    const slot = mesh.userData.order.indexOf(0);
+    const m = new THREE.Matrix4();
+    mesh.getMatrixAt(slot, m);
+    m.elements[12] += 100;
+    mesh.setMatrixAt(slot, m);
+    mesh.instanceMatrix.needsUpdate = true;
+    sortStructuralDiscs(mesh, camera);
+    group.updateMatrixWorld();
+    const ray = new THREE.Raycaster(new THREE.Vector3(500101, 6500001, 1000), new THREE.Vector3(0, 0, -1));
+    expect(structuralDiscAt(ray.intersectObject(mesh, false)[0])?.hole_id).toBe('H0');
+  });
+
+  it('hides the outline when its disc is no longer drawn', () => {
+    const { scene, group, camera } = eastView();
+    scene.updateMatrixWorld();
+    const mesh = discMesh(group);
+    const sceneCtx = { scene, camera, structuralGroup: group };
+    const ray = new THREE.Raycaster(new THREE.Vector3(500041, 6500001, 1000), new THREE.Vector3(0, 0, -1));
+    const proxy = getStructuralHighlightMesh(sceneCtx, ray.intersectObject(mesh, false)[0]); // disc 2
+    sceneCtx._selectedObject = proxy;
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(proxy.visible).toBe(true);
+    mesh.count = 1;
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(proxy.visible).toBe(false);
+    mesh.count = 3;
+    mesh.visible = false;
+    updateStructuralDiscsFrame(sceneCtx);
+    expect(proxy.visible).toBe(false);
+  });
+
+  it('finds no measurement on unrelated objects', () => {
+    const plain = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+    expect(structuralDiscAt({ object: plain })).toBeNull();
+    plain.userData = { type: 'structure', hole_id: 'X' };
+    expect(structuralDiscAt({ object: plain }).hole_id).toBe('X');
+  });
+
   it('hides the selection outline with the discs', () => {
     const scene = new THREE.Scene();
     const group = buildStructuralDiscs(rows());
