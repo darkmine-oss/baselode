@@ -266,3 +266,30 @@ class TestColumnContract:
         mapped = standardize(pd.DataFrame({"hole_type": ["RC"], "Kind": ["DD"]}), source_column_map={"Kind": "hole_type"})
         assert mapped["hole_type"].tolist() == ["DD"]
         assert standardize(pd.DataFrame({"company_id": ["X"], "companyid": ["Y"]}))["project_id"].tolist() == ["Y"]
+
+    def test_long_geology_keeps_description_out_of_attribute_values(self):
+        frame = pd.DataFrame({
+            "hole_id": ["A", "A"], "from": [0.0, 0.0], "to": [1.0, 1.0],
+            "geology_code": ["lith", "weath"],
+            "geology_description": ["FG", None],
+            "description": ["Band", "Band"],
+        })
+        out = baselode.drill.data.load_geology(frame, flat=False)
+        row = out.iloc[0]
+        assert row["lith"] == "FG"
+        assert pd.isna(row.get("weath"))  # no weathering value, as on main
+        assert row["comments"] == "Band"
+
+    def test_explicit_mapping_ranked_by_source_spelling(self):
+        frame = pd.DataFrame({"hole_id": ["A"], "Hole ID": ["B"]})
+        out = baselode.drill.data.standardize_columns(frame, source_column_map={"Hole ID": "hole_id"})
+        assert out["hole_id"].tolist() == ["B"]
+
+    def test_wide_table_with_one_collision_stays_fast(self):
+        import time
+        frame = pd.DataFrame([[1] * 4000 + ["A", None]], columns=[f"c{i}" for i in range(4000)] + ["hole_id", "HoleID"])
+        start = time.perf_counter()
+        out = baselode.drill.data.standardize_columns(frame)
+        assert time.perf_counter() - start < 1.0
+        assert out["hole_id"].tolist() == ["A"]
+

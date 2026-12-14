@@ -82,6 +82,17 @@ describe('column contract shared with Python', () => {
     expect(standardizeColumns([{ company_id: 'X', companyid: 'Y' }])[0].project_id).toBe('Y');
   });
 
+  it('ranks an explicit mapping by its source spelling', () => {
+    expect(standardizeColumns([{ hole_id: 'A', 'Hole ID': 'B' }], null, { 'Hole ID': 'hole_id' })[0].hole_id).toBe('B');
+  });
+
+  it('coalesces a collision first seen partway through a later row', () => {
+    const standardize = createColumnStandardizer();
+    standardize({ Description: 'd', Comment: 'c' });
+    expect(standardize({ hole_id: 'A', HoleID: '' }).hole_id).toBe('A');
+    expect(standardize({ hole_id: 'A', HoleID: '' }).hole_id).toBe('A');
+  });
+
   it('still coalesces after the header cache is full', () => {
     const standardize = createColumnStandardizer();
     for (let i = 0; i < 4100; i += 1) standardize({ [`col_${i}`]: i });

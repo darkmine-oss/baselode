@@ -272,10 +272,15 @@ def _coalesce_duplicate_columns(df, ranks):
     pandas.DataFrame
         One column per name, in first-seen order.
     """
+    positions = {}
+    for i, name in enumerate(df.columns):
+        positions.setdefault(name, []).append(i)
     merged = {}
-    for name in dict.fromkeys(df.columns):
-        positions = sorted((i for i, col in enumerate(df.columns) if col == name), key=lambda i: (ranks[i], i))
-        merged[name] = _coalesce(df.iloc[:, i] for i in positions)
+    for name, found in positions.items():
+        if len(found) == 1:
+            merged[name] = df.iloc[:, found[0]]
+        else:
+            merged[name] = _coalesce(df.iloc[:, i] for i in sorted(found, key=lambda i: (ranks[i], i)))
     return pd.DataFrame(merged, index=df.index)
 
 
@@ -491,23 +496,40 @@ def load_geotechnical(source, source_column_map=None, keep_all=True, **kwargs):
     return df.sort_values([HOLE_ID, FROM])
 
 
+# Long-format geology keeps a generic "description" column apart from the
+# attribute values (e.g. a legacy geology_description column) until after the
+# pivot, then uses it to fill the interval's comments.
+_LONG_GEOLOGY_TEXT = "__baselode_geology_text"
+
+
+def _load_long_geology(source, source_column_map, **kwargs):
+    user_map = dict(source_column_map or {})
+    mapped_by_user = {str(name).lower().strip() for name in user_map if name is not None}
+    text_map = {} if "description" in mapped_by_user else {"description": _LONG_GEOLOGY_TEXT}
+    df = load_table(source, source_column_map={**text_map, **user_map}, **kwargs)
+    df = _flatten_long_interval_table(
+        df,
+        label="Geology",
+        code_candidates=[GEOLOGY_CODE, "lith_code", "code"],
+        # Explicit value columns win over comments.
+        value_candidates=["geology_value", "value", COMMENTS],
+        text_columns=[COMMENTS, _LONG_GEOLOGY_TEXT],
+    )
+    if _LONG_GEOLOGY_TEXT in df.columns:
+        text = df.pop(_LONG_GEOLOGY_TEXT)
+        df[COMMENTS] = _coalesce([df[COMMENTS], text]) if COMMENTS in df.columns else text
+    return df
+
+
 def load_geology(source, source_column_map=None, flat=True, keep_all=True, **kwargs):
     """Load geology/lithology interval data.
 
     Accepts interval tables (hole_id, from, to, geology_code, comments, ...).
     """
-    df = load_table(source, source_column_map=source_column_map, **kwargs)
-
     if not flat:
-        df = _flatten_long_interval_table(
-            df,
-            label="Geology",
-            code_candidates=[GEOLOGY_CODE, "lith_code", "code"],
-            # Explicit value columns win over free-text comments (which now
-            # include source "description" columns).
-            value_candidates=["geology_value", "value", COMMENTS],
-            text_columns=[COMMENTS],
-        )
+        df = _load_long_geology(source, source_column_map, **kwargs)
+    else:
+        df = load_table(source, source_column_map=source_column_map, **kwargs)
 
     required_cols = set(BASELODE_DATA_MODEL_DRILL_GEOLOGY.keys())
 

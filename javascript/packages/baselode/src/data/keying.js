@@ -36,12 +36,17 @@ function columnLookup(sourceColumnMap) {
 // first: your own mappings, then unmapped names, then default aliases in list
 // order. Ranks use the source spelling (spaces kept), as Python does.
 function columnRanker(sourceColumnMap) {
-  const overrides = columnOverrides(sourceColumnMap);
+  const spell = (name) => String(name ?? '').trim().toLowerCase();
+  const explicit = new Set(
+    Object.entries(sourceColumnMap ?? {})
+      .filter(([rawName, expectedName]) => rawName != null && expectedName != null)
+      .map(([rawName]) => spell(rawName)),
+  );
   return (col) => {
-    const name = normalizeFieldName(col);
-    if (overrides?.has(name)) return -2;
-    const spelled = String(col ?? '').trim().toLowerCase();
+    const spelled = spell(col);
+    if (explicit.has(spelled)) return -2;
     if (Object.hasOwn(_COLUMN_RANK, spelled)) return _COLUMN_RANK[spelled];
+    const name = normalizeFieldName(col);
     return Object.hasOwn(_COLUMN_RANK, name) ? _COLUMN_RANK[name] : -1;
   };
 }
@@ -74,6 +79,9 @@ function renameRowCoalescing(row, mapColumn, rankColumn, shared = () => true) {
     }
     const rank = rankColumn(col);
     ranks ??= new Map();
+    // A name first shared by a header seen in this row was copied above
+    // without its rank: redo the row tracking every name.
+    if (!ranks.has(key) && Object.hasOwn(renamed, key)) return renameRowCoalescing(row, mapColumn, rankColumn);
     if (!ranks.has(key)) {
       renamed[key] = value;
       ranks.set(key, rank);
