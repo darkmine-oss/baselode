@@ -149,6 +149,32 @@ describe('chunked raycasting', () => {
     expect(raycaster.intersectObject(mesh, false)[0].point.z).toBeCloseTo(before + 1100, 3);
   });
 
+  it('rebuilds its chunks when the position or index attribute is replaced', () => {
+    const mesh = terrain(60, 11);
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(501000, 6501000, 5000), new THREE.Vector3(0, 0, -1));
+    expect(raycaster.intersectObject(mesh, false).length).toBeGreaterThan(0);
+    const moved = mesh.geometry.attributes.position.clone();
+    for (let i = 0; i < moved.count; i += 1) moved.setZ(i, moved.getZ(i) + 2000);
+    mesh.geometry.setAttribute('position', moved);
+    mesh.geometry.computeBoundingSphere();
+    mesh.geometry.boundingBox = null;
+    expect(comparable(raycaster.intersectObject(mesh, false))).toEqual(comparable(plainHits(mesh, raycaster)));
+    // Same length, different triangles.
+    const reversed = Array.from(mesh.geometry.index.array).reverse();
+    mesh.geometry.setIndex(reversed);
+    expect(comparable(raycaster.intersectObject(mesh, false))).toEqual(comparable(plainHits(mesh, raycaster)));
+  });
+
+  it('matches three.js for draw ranges starting mid-triangle and for material groups', () => {
+    const mesh = terrain(20, 12);
+    mesh.geometry.setDrawRange(1, 483);
+    expectSameHits(mesh, rays(mesh, 200, 13));
+    mesh.geometry.setDrawRange(0, Infinity);
+    mesh.geometry.addGroup(600, 300, 0);
+    mesh.geometry.addGroup(0, 600, 0);
+    expectSameHits(mesh, rays(mesh, 200, 14));
+  });
+
   it('picks merged block faces as before', () => {
     const rows = [];
     for (let x = 0; x < 12; x += 1) for (let y = 0; y < 12; y += 1) for (let z = 0; z < 6; z += 1) {

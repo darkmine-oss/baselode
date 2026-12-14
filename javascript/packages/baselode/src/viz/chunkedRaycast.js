@@ -42,7 +42,11 @@ function chunkedRaycast(raycaster, intersects) {
   const geometry = this.geometry;
   const index = geometry?.index;
   const position = geometry?.attributes?.position;
-  if (!index || !position || geometry.morphAttributes?.position?.length || this.material === undefined) {
+  // Fall back where chunks would group triangles differently from three.js:
+  // a draw range starting mid-triangle, or material groups (tested group
+  // by group, in their own order).
+  if (!index || !position || geometry.morphAttributes?.position?.length || this.material === undefined
+    || geometry.drawRange.start % 3 !== 0 || geometry.groups.length > 0) {
     THREE.Mesh.prototype.raycast.call(this, raycaster, intersects);
     return;
   }
@@ -88,8 +92,8 @@ function chunkIndexOf(geometry) {
   const index = geometry.index;
   const position = geometry.attributes.position;
   const known = chunkIndexes.get(geometry);
-  if (known && known.positionVersion === position.version && known.indexVersion === index.version
-    && known.indexCount === index.count) return known;
+  if (known && known.position === position && known.index === index && known.positionVersion === position.version
+    && known.indexVersion === index.version && known.indexCount === index.count) return known;
 
   const triangles = Math.floor(index.count / 3);
   const chunkCount = Math.ceil(triangles / TRIANGLES_PER_CHUNK);
@@ -125,7 +129,10 @@ function chunkIndexOf(geometry) {
       nodes[n + 3 + a] = Math.max(nodes[n + 3 + a], boxes[o + 3 + a]);
     }
   }
-  const built = { boxes, nodes, chunkCount, positionVersion: position.version, indexVersion: index.version, indexCount: index.count };
+  const built = {
+    boxes, nodes, chunkCount,
+    position, index, positionVersion: position.version, indexVersion: index.version, indexCount: index.count,
+  };
   chunkIndexes.set(geometry, built);
   return built;
 }
