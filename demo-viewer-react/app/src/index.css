@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The look comes from baselode-style (tokens, document defaults, widgets);
- * class="dark" on <html> selects the dark scheme. Fonts load in index.html.
+ * class="dark" on <html> selects the dark scheme. Fonts load from main.jsx.
  */
 @import 'baselode-style';
 

@@ -150,6 +150,21 @@
   width: 100%;
   max-width: none;
   padding: 24px;
+  /* The snapshots are the docs' strip-log screenshots: show the library's
+     default panel look, not baselode-style's mapping of these hooks. */
+  --baselode-control-bg: initial;
+  --baselode-control-border: initial;
+  --baselode-panel-bg: initial;
+  --baselode-panel-border: initial;
+  --baselode-panel-controls-bg: initial;
+  --baselode-panel-controls-radius: initial;
+  --baselode-panel-fg: initial;
+  --baselode-panel-muted: initial;
+  --baselode-panel-radius: initial;
+  --baselode-popover-accent: initial;
+  --baselode-popover-bg: initial;
+  --baselode-popover-border: initial;
+  --baselode-popover-fg: initial;
 }
 
 .striplog-gallery__capture-matrix {
@@ -169,6 +184,23 @@
   padding: 12px;
   border: 1px solid #d0d7de;
   border-radius: 6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+/* The demo's own strip-log chrome, as the baselines were captured. */
+.striplog-gallery--capture .plot-select {
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+  background: #fff;
+  color: #000;
+}
+
+.striplog-gallery--capture .plot-title {
+  color: #333;
+}
+
+.striplog-gallery--capture .placeholder {
+  color: #888;
 }
 
 .striplog-gallery--capture .striplog-gallery__header,
