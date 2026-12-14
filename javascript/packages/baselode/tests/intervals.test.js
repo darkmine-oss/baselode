@@ -32,7 +32,7 @@ function run(item) {
 }
 
 function expectSame(actual, expected) {
-  if (expected === null) expect(actual ?? null).toBeNull();
+  if (expected === null) expect(actual).toBeNull();
   else if (typeof expected === 'number') expect(actual).toBeCloseTo(expected, 9);
   else expect(actual).toBe(expected);
 }

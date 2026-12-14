@@ -108,31 +108,36 @@
       "hole_id": "A",
       "from": 0.0,
       "to": 2.0,
-      "cu": 0.1
+      "cu": 0.1,
+      "au": "<0.005"
      },
      {
       "hole_id": "A",
       "from": 3.0,
       "to": 5.0,
-      "cu": -99.0
+      "cu": -99.0,
+      "au": "0.12"
      },
      {
       "hole_id": "A",
       "from": 4.0,
       "to": 12.0,
-      "cu": 0.3
+      "cu": 0.3,
+      "au": "0.12"
      },
      {
       "hole_id": "B",
       "from": 6.0,
       "to": 4.0,
-      "cu": 0.2
+      "cu": 0.2,
+      "au": "0.12"
      },
      {
       "hole_id": "Z",
       "from": 0.0,
       "to": 1.0,
-      "cu": 0.5
+      "cu": 0.5,
+      "au": "0.12"
      }
     ],
     "geology": [
@@ -147,7 +152,7 @@
    "expected_summary": {
     "error": 7,
     "warning": 4,
-    "info": 1
+    "info": 2
    },
    "expected_issues": [
     {
@@ -163,6 +168,13 @@
      "hole_id": "D",
      "table": "survey",
      "row_index": 4
+    },
+    {
+     "check": "below_detection_limit",
+     "severity": "info",
+     "hole_id": "A",
+     "table": "assay",
+     "row_index": 0
     },
     {
      "check": "dip_range",
@@ -304,31 +316,36 @@
       "hole_id": "A",
       "from": 0.0,
       "to": 2.0,
-      "cu": 0.1
+      "cu": 0.1,
+      "au": "<0.005"
      },
      {
       "hole_id": "A",
       "from": 3.0,
       "to": 5.0,
-      "cu": -99.0
+      "cu": -99.0,
+      "au": "0.12"
      },
      {
       "hole_id": "A",
       "from": 4.0,
       "to": 12.0,
-      "cu": 0.3
+      "cu": 0.3,
+      "au": "0.12"
      },
      {
       "hole_id": "B",
       "from": 6.0,
       "to": 4.0,
-      "cu": 0.2
+      "cu": 0.2,
+      "au": "0.12"
      },
      {
       "hole_id": "Z",
       "from": 0.0,
       "to": 1.0,
-      "cu": 0.5
+      "cu": 0.5,
+      "au": "0.12"
      }
     ]
    },
@@ -338,7 +355,7 @@
    "expected_summary": {
     "error": 6,
     "warning": 4,
-    "info": 1
+    "info": 2
    },
    "expected_issues": [
     {
@@ -347,6 +364,13 @@
      "hole_id": "A",
      "table": "survey",
      "row_index": 1
+    },
+    {
+     "check": "below_detection_limit",
+     "severity": "info",
+     "hole_id": "A",
+     "table": "assay",
+     "row_index": 0
     },
     {
      "check": "dip_range",

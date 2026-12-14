@@ -101,6 +101,47 @@
    ]
   },
   {
+   "name": "soft: explicit soft mode matches the default",
+   "rows": [
+    {
+     "hole_id": "A",
+     "from": 0.0,
+     "to": 1.0,
+     "value": 1.0
+    },
+    {
+     "hole_id": "A",
+     "from": 1.0,
+     "to": 2.0,
+     "value": 2.0
+    },
+    {
+     "hole_id": "A",
+     "from": 2.0,
+     "to": 3.0,
+     "value": 3.0
+    }
+   ],
+   "options": {
+    "length": 1.5,
+    "mode": "soft"
+   },
+   "expected": [
+    {
+     "from": 0.0,
+     "to": 1.5,
+     "value": 1.3333333333333333,
+     "hole_id": "A"
+    },
+    {
+     "from": 1.5,
+     "to": 3.0,
+     "value": 2.6666666666666665,
+     "hole_id": "A"
+    }
+   ]
+  },
+  {
    "name": "soft: method sum keeps value times length",
    "rows": [
     {

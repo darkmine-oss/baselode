@@ -42,6 +42,13 @@ describe('shared compositing cases', () => {
 });
 
 describe('compositeIntervals', () => {
+  it('defaults to soft mode', () => {
+    const data = intervals('A', [0, 1, 2, 3], [1, 2, 3]);
+    expect(compositeIntervals(data, 'value', { length: 1.5 })).toEqual(
+      compositeIntervals(data, 'value', { length: 1.5, mode: 'soft' }),
+    );
+  });
+
   it('rejects NaN and infinite lengths', () => {
     const data = intervals('A', [0, 1, 2], [1, 2]);
     expect(() => compositeIntervals(data, 'value', { length: NaN })).toThrow(/length/);
