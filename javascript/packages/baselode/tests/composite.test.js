@@ -24,7 +24,11 @@ function jsOptions({ boundary_col: boundaryCol, ...rest }) {
 
 describe('shared compositing cases', () => {
   it.each(shared.cases.map((item) => [item.name, item]))('%s', (_name, item) => {
-    const run = () => compositeIntervals(item.rows, shared.value_col, jsOptions(item.options));
+    const options = jsOptions(item.options);
+    // Leave the options argument out when a case has none, as callers may.
+    const run = () => (Object.keys(options).length
+      ? compositeIntervals(item.rows, shared.value_col, options)
+      : compositeIntervals(item.rows, shared.value_col));
     if (item.error) {
       expect(run).toThrow(new RegExp(item.error, 'i'));
       return;

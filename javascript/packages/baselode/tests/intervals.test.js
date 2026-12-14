@@ -22,7 +22,7 @@ function run(item) {
   switch (item.call) {
     case 'interval_length': return intervalLength(item.rows);
     case 'from_to_midpoints': return fromToMidpoints(item.rows);
-    case 'detect_gaps': return detectGaps(item.rows, { minGap: item.options?.min_gap });
+    case 'detect_gaps': return item.options ? detectGaps(item.rows, { minGap: item.options.min_gap }) : detectGaps(item.rows);
     case 'detect_overlaps': return detectOverlaps(item.rows);
     case 'split_at': return splitAt(item.rows, item.depths);
     case 'clip': return clip(item.rows, item.from_depth, item.to_depth);
