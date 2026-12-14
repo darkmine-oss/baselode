@@ -30,7 +30,6 @@
 
 .ghost-button:hover {
   background: var(--color-surface-container-high);
-  color: var(--color-on-surface);
   border-color: var(--color-outline);
 }
 
@@ -72,13 +71,18 @@
   display: inline-block;
 }
 
-.warning-banner.small {
+.warning-banner {
   background: #fff3cd;
   color: #664d03;
   border: var(--border-hairline) solid #997404;
+  padding: 8px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.warning-banner.small {
   padding: 4px 8px;
   font-size: 12px;
-  overflow-wrap: anywhere;
 }
 
 .error-text {

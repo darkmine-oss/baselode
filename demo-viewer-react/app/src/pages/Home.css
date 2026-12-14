@@ -286,3 +286,27 @@
   color: var(--color-on-surface-variant);
   font-size: 0.9rem;
 }
+
+/* Narrow windows: give the popup the whole map area and stack each label
+   above its select. */
+@media (max-width: 720px) {
+  .hole-popup-overlay {
+    padding: 8px;
+  }
+
+  .hole-popup-card {
+    width: 100%;
+    padding: 0.75rem;
+  }
+
+  .hole-popup-body .file-input-label.inline {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+    padding: 0;
+  }
+
+  .hole-popup-body .popup-select {
+    margin-left: 0;
+  }
+}
