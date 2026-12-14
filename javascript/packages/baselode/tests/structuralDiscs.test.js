@@ -390,6 +390,48 @@ describe('structural discs', () => {
     expect(underDiscs).toBe(false);
   });
 
+  const westCamera = () => {
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    camera.position.set(499800, 6500000, 300);
+    camera.lookAt(500100, 6500000, 300);
+    return camera;
+  };
+
+  it('keeps each serialised copy\'s draw order its own', () => {
+    const { group, camera } = eastView();
+    const mesh = discMesh(group);
+    sortStructuralDiscs(mesh, camera);
+    const loaded = new THREE.ObjectLoader().parse(group.toJSON());
+    let copy = null;
+    loaded.traverse((o) => { if (o.isInstancedMesh) copy = o; });
+    expect(sortStructuralDiscs(copy, westCamera())).toBe(true);
+    expect(mesh.userData.order).toEqual([0, 1, 2]);
+    group.updateMatrixWorld();
+    expect(structuralDiscAt(offCentre().intersectObject(mesh, false)[0]).hole_id).toBe('H0');
+  });
+
+  it('sorts only the instances in use', () => {
+    const { group, camera } = eastView();
+    const mesh = discMesh(group);
+    sortStructuralDiscs(mesh, camera);
+    mesh.count = 1;
+    sortStructuralDiscs(mesh, westCamera());
+    expect(mesh.userData.order).toEqual([0, 1, 2]);
+    group.updateMatrixWorld();
+    expect(structuralDiscAt(offCentre().intersectObject(mesh, false)[0]).hole_id).toBe('H0');
+  });
+
+  it('uploads the whole buffers after a re-sort, not a pending partial range', () => {
+    const { group, camera } = eastView();
+    const mesh = discMesh(group);
+    sortStructuralDiscs(mesh, camera);
+    mesh.instanceMatrix.addUpdateRange(0, 16);
+    mesh.instanceColor.addUpdateRange(0, 3);
+    expect(sortStructuralDiscs(mesh, westCamera())).toBe(true);
+    expect(mesh.instanceMatrix.updateRanges).toHaveLength(0);
+    expect(mesh.instanceColor.updateRanges).toHaveLength(0);
+  });
+
   it('hides the selection outline with the discs', () => {
     const scene = new THREE.Scene();
     const group = buildStructuralDiscs(rows());

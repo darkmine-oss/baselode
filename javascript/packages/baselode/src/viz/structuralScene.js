@@ -293,8 +293,10 @@ export function sortStructuralDiscs(mesh, camera) {
   adoptDiscMesh(mesh);
   // Sorted from the instances as they stand, so edits made with
   // setMatrixAt / setColorAt are kept.
+  // Only the instances drawn and picked (mesh.count); the rest keep their
+  // slots.
   const current = mesh.userData.order;
-  const n = current.length;
+  const n = Math.min(current.length, mesh.count);
   const instanceMatrices = mesh.instanceMatrix.array;
   mesh.updateWorldMatrix(true, false);
   camera.updateWorldMatrix(true, false);
@@ -319,9 +321,16 @@ export function sortStructuralDiscs(mesh, camera) {
     instanceMatrices.set(matrices.subarray(slot * 16, slot * 16 + 16), k * 16);
     if (colors) mesh.instanceColor.array.set(colors.subarray(slot * 3, slot * 3 + 3), k * 3);
   }
-  mesh.userData.order = slots.map((slot) => current[slot]);
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  // A new userData object: three.js shares userData between a mesh and
+  // its toJSON / ObjectLoader copies, which hold their own instances.
+  mesh.userData = { ...mesh.userData, order: [...slots.map((slot) => current[slot]), ...current.slice(n)] };
+  for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
+    if (!attribute) continue;
+    // The whole buffer changed: drop any pending partial upload ranges.
+    attribute.clearUpdateRanges?.();
+    if (attribute.updateRange) attribute.updateRange.count = -1; // three.js before r159
+    attribute.needsUpdate = true;
+  }
   return true;
 }
 
