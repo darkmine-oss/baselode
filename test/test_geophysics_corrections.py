@@ -4,7 +4,6 @@
 import copy
 import json
 import pathlib
-import subprocess
 
 import jsonschema
 import numpy as np
@@ -13,6 +12,8 @@ import pytest
 import baselode.geophysics
 import baselode.geophysics.provenance
 import baselode.geophysics.corrections
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REFERENCE = json.loads((ROOT / 'test/data/geophysics_corrections_reference.json').read_text())
@@ -202,8 +203,7 @@ def test_bidirectional_python_javascript_ledger_replay(tmp_path):
     item['python_output'] = first['observations']
     source = tmp_path / 'input.json'; target = tmp_path / 'output.json'
     source.write_text(json.dumps(item))
-    script = ROOT / 'test/data/corrections_parity.mjs'
-    subprocess.run(['node', str(script), str(source), str(target)], cwd=ROOT/'javascript/packages/baselode', check=True, capture_output=True, text=True)
+    js_parity.run_script('corrections_parity.mjs', source, target)
     result = json.loads(target.read_text())
     assert result['inspect_state'] == 'ok' and result['correction']['state'] == 'ok'
     output = result['correction']['observations']

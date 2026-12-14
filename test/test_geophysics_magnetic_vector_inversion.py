@@ -1,11 +1,13 @@
 # Copyright (C) 2026 Darkmine Pty Ltd
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Independent cube tensor inversion, free direction and multi-channel policies."""
-import copy,json,math,pathlib,subprocess
+import copy,json,math,pathlib
 import jsonschema
 import numpy as np
 import pytest
 import baselode.geophysics
+
+import js_parity
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 J=('magnetization_x_A_m','magnetization_y_A_m','magnetization_z_up_A_m')
 QUANTITIES=('magnetic_bx','magnetic_by','magnetic_bz_up')
@@ -100,7 +102,7 @@ def test_atomic_context_channels_property_and_resource_contracts(p,state):
         if 'parameters' in r:assert r['parameters']==[] and r['magnetization']==[] and r['magnetic_model'] is None and r['exact_tmi_misfit'] is None
 
 def test_native_shared_descriptor_channels_and_negative_replay(tmp_path):
-    examples=[request(),synthetic(tmi=True)[0]]+[p for p,s in cases()];a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(examples));subprocess.run(['node',str(ROOT/'test/data/inversion_parity.mjs'),str(a),str(b),'magnetic_vector'],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True);js=json.loads(b.read_text());assert js['descriptor']==baselode.geophysics.describe_magnetic_vector_inversion()
+    examples=[request(),synthetic(tmi=True)[0]]+[p for p,s in cases()];a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(examples));js_parity.run_script('inversion_parity.mjs', str(a),str(b),'magnetic_vector');js=json.loads(b.read_text());assert js['descriptor']==baselode.geophysics.describe_magnetic_vector_inversion()
     for p,j in zip(examples,js['reports']):
         py=baselode.geophysics.validate_magnetic_vector_inversion(p)
         for key in ['state','request','diagnostics']:assert py[key]==j[key],(key,py,j)

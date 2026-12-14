@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 
 import jsonschema
 import numpy as np
@@ -13,6 +12,8 @@ import pytest
 
 import baselode.geophysics
 import baselode.geophysics.gravity_forward
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 G = 6.67430e-11
@@ -206,7 +207,7 @@ def test_live_python_js_positive_negative_units_and_request_replay(tmp_path):
     p['coordinate_frame']['id']='local 🧲';p['points'][0]['id']='測点'
     input_path=tmp_path/'in.json';output_path=tmp_path/'out.json'
     input_path.write_text(json.dumps({'request':p,'negative':cases}))
-    subprocess.run(['node',str(ROOT/'test/data/gravity_forward_parity.mjs'),str(input_path),str(output_path)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('gravity_forward_parity.mjs', str(input_path),str(output_path))
     js=json.loads(output_path.read_text());py=calculate(p);assert js['result']['state']=='ok',js
     for other,result in [(js['result'],py),(calculate(js['result']['request']),py)]:
         assert other['model']==result['model'] and other['field_units']==result['field_units'] and other['request']==p

@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 
 import jsonschema
 import numpy as np
@@ -13,6 +12,8 @@ import pytest
 
 import baselode.geophysics
 import baselode.geophysics.regional
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -159,7 +160,7 @@ def test_regional_residual_units_model_and_lineage_roundtrip(tmp_path,extension)
 def test_live_native_js_models_values_and_recipe(tmp_path):
     g=grid();g.data[0,12:20,12:20]+=100;p=options(2,'huber')
     request=tmp_path/'in.json';response=tmp_path/'out.json';example=json.loads((ROOT/'test/data/regional_example.json').read_text())
-    request.write_text(json.dumps({'raster':g.to_payload(),'options':p,'example':example}));subprocess.run(['node',str(ROOT/'test/data/regional_parity.mjs'),str(request),str(response)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    request.write_text(json.dumps({'raster':g.to_payload(),'options':p,'example':example}));js_parity.run_script('regional_parity.mjs', str(request),str(response))
     js=json.loads(response.read_text());py=baselode.geophysics.fit_regional_trend(g,p);assert js['fit']['state']=='ok' and js['workflow']['state']=='ok',js
     np.testing.assert_allclose(js['fit']['model']['coefficients'],py['model']['coefficients'],atol=1e-7,rtol=0)
     for key in py['artifacts']:

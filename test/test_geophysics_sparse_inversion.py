@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 import sys
 import types
 import jsonschema
@@ -14,6 +13,8 @@ import pytest
 import scipy.optimize
 import baselode.geophysics
 import baselode.geophysics.sparse_inversion
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -153,7 +154,7 @@ def cases():
 
 def test_native_descriptor_and_negative_replay(tmp_path):
     examples = [request()]+cases();a = tmp_path/'in.json';b = tmp_path/'out.json';a.write_text(json.dumps(examples))
-    subprocess.run(['node', str(ROOT/'test/data/sparse_inversion_parity.mjs'), str(a), str(b)], cwd=ROOT/'javascript/packages/baselode', check=True, capture_output=True, text=True)
+    js_parity.run_script('sparse_inversion_parity.mjs', str(a), str(b))
     js = json.loads(b.read_text());assert js['descriptor'] == baselode.geophysics.describe_sparse_potential_field_inversion()
     for i, (p, native) in enumerate(zip(examples, js['reports'])):
         py = baselode.geophysics.validate_sparse_potential_field_inversion(p)

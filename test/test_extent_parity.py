@@ -4,10 +4,11 @@
 
 import json
 from pathlib import Path
-import subprocess
 import sys
 
 import pytest
+
+import js_parity
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,14 +21,7 @@ if str(PYTHON_SRC_PATH) not in sys.path:
 
 
 def _javascript_results(cases):
-    completed = subprocess.run(
-        ["node", str(JS_RUNNER_PATH)],
-        cwd=JS_PACKAGE_PATH,
-        input=json.dumps(cases),
-        text=True,
-        capture_output=True,
-        check=True,
-    )
+    completed = js_parity.run_script(JS_RUNNER_PATH, input=json.dumps(cases))
     return json.loads(completed.stdout)
 
 

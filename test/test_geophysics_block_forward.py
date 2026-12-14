@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Darkmine Pty Ltd
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Equivalent solid prism, partition conservation and portable preparation."""
-import copy,json,pathlib,subprocess
+import copy,json,pathlib
 import pandas as pd
 import jsonschema
 import pytest
@@ -9,6 +9,8 @@ import baselode.blockmodel
 import baselode.geophysics
 import baselode.geophysics.gravity_prisms
 import baselode.geophysics.magnetic_prisms
+
+import js_parity
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 J=('magnetization_x_A_m','magnetization_y_A_m','magnetization_z_up_A_m')
 def request():return json.loads((ROOT/'test/data/block_forward_example.json').read_text())
@@ -75,7 +77,7 @@ def test_inactive_attributes_nullable_snapshot_depth_and_result_independence():
     p['metadata']={'cycle':p};assert baselode.geophysics.prepare_block_forward(p)['state']=='rejected'
 
 def test_native_replay_positive_and_all_negative_states(tmp_path):
-    cases_all=[request(),magnetic()]+[p for p,s in cases()];a=tmp_path/'input.json';b=tmp_path/'output.json';a.write_text(json.dumps(cases_all));subprocess.run(['node',str(ROOT/'test/data/block_forward_parity.mjs'),str(a),str(b)],check=True,capture_output=True,text=True,cwd=ROOT/'javascript/packages/baselode');js=json.loads(b.read_text());assert js['descriptor']==baselode.geophysics.describe_block_forward()
+    cases_all=[request(),magnetic()]+[p for p,s in cases()];a=tmp_path/'input.json';b=tmp_path/'output.json';a.write_text(json.dumps(cases_all));js_parity.run_script('block_forward_parity.mjs', str(a),str(b));js=json.loads(b.read_text());assert js['descriptor']==baselode.geophysics.describe_block_forward()
     for p,j in zip(cases_all,js['reports']):
         py=baselode.geophysics.prepare_block_forward(p)
         for key in ['state','request','batches','cell_ids','inactive_ids','diagnostics']:assert py[key]==j[key],(key,py,j)
@@ -105,7 +107,7 @@ def test_returned_batches_have_independent_points_frame_and_replay_snapshot():
 def test_invalid_flag_is_contract_before_work_budget_in_both_runtimes(tmp_path):
     p=request();p['include_sensitivities']=[];p['points']=[dict(p['points'][0],id=str(i)) for i in range(2049)]
     py=baselode.geophysics.prepare_block_forward(p);assert py['state']=='rejected' and py['issues'][0]['code']=='contract'
-    a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps([p]));subprocess.run(['node',str(ROOT/'test/data/block_forward_parity.mjs'),str(a),str(b)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True);js=json.loads(b.read_text())['reports'][0];assert js['state']==py['state'] and js['issues'][0]['code']=='contract'
+    a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps([p]));js_parity.run_script('block_forward_parity.mjs', str(a),str(b));js=json.loads(b.read_text())['reports'][0];assert js['state']==py['state'] and js['issues'][0]['code']=='contract'
 
 def test_public_live_model_helper_handles_pandas_missing_attributes_without_filling():
     p=request();frame=pd.DataFrame(p['model']['blocks']);frame.loc[1,'active']=False;frame.loc[1,'rho']=float('nan');frame['unused_grade']=[float('nan'),2.];frame['unused_nullable']=pd.Series([pd.NA,1],dtype='Int64');d=baselode.blockmodel.BlockModelDefinition.from_dict(p['model']['definition']);model=baselode.blockmodel.BlockModel(frame,definition=d);before=model.blocks.copy(deep=True);options={k:v for k,v in p.items() if k not in ['schema','version','model']}

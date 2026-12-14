@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 import warnings
 
 import jsonschema
@@ -15,6 +14,8 @@ import pytest
 
 import baselode.geophysics
 import baselode.geophysics.magnetic_prisms
+
+import js_parity
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 MU0=1.25663706127e-6
@@ -230,7 +231,7 @@ def test_live_python_js_request_validation_and_backend_replay(tmp_path):
     for margin in (9.754524941581598,9.7545249415816):
         q=request();q['sources'][0]['bounds_m']=[0,1,0,1,0,1];q['points']=[{'id':'diagonal','x_m':3.4453125,'y_m':6.984375,'z_m':8.3046875}];q['min_distance_m']=margin;diagonal.append(q)
     a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps({'request':p,'negative':cases,'diagonal':diagonal}))
-    subprocess.run(['node',str(ROOT/'test/data/magnetic_prisms_parity.mjs'),str(a),str(b)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('magnetic_prisms_parity.mjs', str(a),str(b))
     js=json.loads(b.read_text());py=baselode.geophysics.validate_magnetic_prisms(p)
     assert js['descriptor']==baselode.geophysics.describe_magnetic_prisms() and js['result']['request']==p and js['result']['diagnostics']==py['diagnostics']
     assert calculate(js['result']['request'])['fields']==calculate(p)['fields']

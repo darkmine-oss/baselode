@@ -4,7 +4,6 @@
 import copy
 import json
 import pathlib
-import subprocess
 
 import jsonschema
 import numpy as np
@@ -13,6 +12,8 @@ import pytest
 import baselode.geophysics
 import baselode.geophysics.igrf
 import baselode.geophysics.provenance
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REFERENCE = json.loads((ROOT / 'test/data/geophysics_igrf_reference.json').read_text())
@@ -189,7 +190,7 @@ def test_shared_descriptors_are_independent_and_valid():
 def test_python_igrf_ledger_replayed_in_javascript_and_returned_to_python(tmp_path):
     source = tmp_path/'input.json'; target = tmp_path/'output.json'
     source.write_text(json.dumps(corrected()))
-    subprocess.run(['node', str(ROOT/'test/data/igrf_parity.mjs'), str(source), str(target)], cwd=ROOT/'javascript/packages/baselode', check=True, capture_output=True, text=True)
+    js_parity.run_script('igrf_parity.mjs', str(source), str(target))
     result = json.loads(target.read_text())
     assert result['inspect']['state'] == 'ok', result['inspect']['issues']
     assert all(r['state'] == 'rejected' for r in result['invalid'])

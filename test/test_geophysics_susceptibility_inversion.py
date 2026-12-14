@@ -1,10 +1,12 @@
 # Copyright (C) 2026 Darkmine Pty Ltd
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Analytic induced cube, conversion/sign physics and approximation diagnostics."""
-import copy,json,math,pathlib,subprocess
+import copy,json,math,pathlib
 import jsonschema
 import pytest
 import baselode.geophysics
+
+import js_parity
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 J=('magnetization_x_A_m','magnetization_y_A_m','magnetization_z_up_A_m')
 MU0=1.25663706127e-6
@@ -73,7 +75,7 @@ def test_explicit_assumption_units_context_and_domain_failures(p,state):
         if 'parameters' in r:assert r['parameters']==[] and r['magnetic_model'] is None and r['exact_tmi_misfit'] is None
 
 def test_native_induced_descriptor_and_all_negative_request_replay(tmp_path):
-    examples=[request()]+[p for p,s in cases()];a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(examples));subprocess.run(['node',str(ROOT/'test/data/inversion_parity.mjs'),str(a),str(b),'susceptibility'],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True);js=json.loads(b.read_text());assert js['descriptor']==baselode.geophysics.describe_susceptibility_inversion()
+    examples=[request()]+[p for p,s in cases()];a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(examples));js_parity.run_script('inversion_parity.mjs', str(a),str(b),'susceptibility');js=json.loads(b.read_text());assert js['descriptor']==baselode.geophysics.describe_susceptibility_inversion()
     for p,j in zip(examples,js['reports']):
         py=baselode.geophysics.validate_susceptibility_inversion(p)
         for key in ['state','request','diagnostics']:assert py[key]==j[key],(key,py,j)

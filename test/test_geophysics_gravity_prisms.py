@@ -6,7 +6,6 @@ import itertools
 import json
 import math
 import pathlib
-import subprocess
 import warnings
 
 import jsonschema
@@ -15,6 +14,8 @@ import pytest
 
 import baselode.geophysics
 import baselode.geophysics.gravity_prisms
+
+import js_parity
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 G=6.67430e-11
@@ -203,7 +204,7 @@ def test_live_python_js_contract_validation_and_backend_replay(tmp_path):
         if value.get('points') and type(value['points'][0]['x_m']) is int and abs(value['points'][0]['x_m'])>1e100:continue
         cases.append(value)
     a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps({'request':p,'negative':cases}))
-    subprocess.run(['node',str(ROOT/'test/data/gravity_prisms_parity.mjs'),str(a),str(b)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('gravity_prisms_parity.mjs', str(a),str(b))
     js=json.loads(b.read_text());py=baselode.geophysics.validate_gravity_prisms(p)
     assert js['descriptor']==baselode.geophysics.describe_gravity_prisms() and js['result']['request']==p and js['result']['diagnostics']==py['diagnostics']
     assert calculate(js['result']['request'])['fields']==calculate(p)['fields']

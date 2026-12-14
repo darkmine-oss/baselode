@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 
 import jsonschema
 import numpy as np
@@ -14,6 +13,8 @@ import pytest
 import baselode.geophysics
 import baselode.geophysics.microlevelling
 import baselode.geophysics.provenance
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -182,7 +183,7 @@ def test_live_native_js_python_and_saved_workflow_replay(tmp_path):
     p = {**options(), 'protected_bounds': [[48, 0, 80, 128]], 'flight_azimuth': 37}
     request = tmp_path / 'in.json'; response = tmp_path / 'out.json'
     request.write_text(json.dumps({'raster': source.to_payload(), 'options': p, 'workflow': workflow(p)}, allow_nan=False))
-    subprocess.run(['node', str(ROOT / 'test/data/microlevelling_parity.mjs'), str(request), str(response)], cwd=ROOT / 'javascript/packages/baselode', check=True, capture_output=True, text=True)
+    js_parity.run_script('microlevelling_parity.mjs', str(request), str(response))
     js = json.loads(response.read_text()); assert js['workflow']['state'] == 'ok', js['workflow']['issues']
     for key, function in [('noise', baselode.geophysics.estimate_magnetic_microlevelling), ('corrected', baselode.geophysics.microlevel_magnetic_grid)]:
         python = function(source, p); javascript = baselode.geophysics.GeophysicsRaster.from_payload(js[key])

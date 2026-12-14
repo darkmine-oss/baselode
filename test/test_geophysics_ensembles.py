@@ -6,7 +6,6 @@ import json
 import math
 import pathlib
 import statistics
-import subprocess
 import sys
 import jsonschema
 import numpy as np
@@ -14,6 +13,8 @@ import pytest
 import baselode.geophysics
 import baselode.geophysics.model_ensembles
 import baselode.geophysics.processing_ensembles
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -175,7 +176,7 @@ def cases(processing=False):
 
 @pytest.mark.parametrize('processing',[False,True])
 def test_native_validation_schema_negative_replay_and_immutable_descriptors(tmp_path,processing):
-    kind='processing' if processing else 'potential_field';p=request(processing);descriptor=getattr(baselode.geophysics,'describe_'+kind+'_ensemble')();jsonschema.validate(p,descriptor['request_schema']);validation=getattr(baselode.geophysics,'validate_'+kind+'_ensemble')(p);assert validation['state']=='ok';jsonschema.validate(validation,descriptor['result_schema']);examples=[p]+cases(processing);a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(examples));subprocess.run(['node',str(ROOT/'test/data/ensembles_parity.mjs'),str(a),str(b),'processing' if processing else 'model'],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True);js=json.loads(b.read_text());assert js['descriptor']==descriptor
+    kind='processing' if processing else 'potential_field';p=request(processing);descriptor=getattr(baselode.geophysics,'describe_'+kind+'_ensemble')();jsonschema.validate(p,descriptor['request_schema']);validation=getattr(baselode.geophysics,'validate_'+kind+'_ensemble')(p);assert validation['state']=='ok';jsonschema.validate(validation,descriptor['result_schema']);examples=[p]+cases(processing);a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(examples));js_parity.run_script('ensembles_parity.mjs', str(a),str(b),'processing' if processing else 'model');js=json.loads(b.read_text());assert js['descriptor']==descriptor
     for i,(value,native) in enumerate(zip(examples,js['reports'])):
         py=getattr(baselode.geophysics,'validate_'+kind+'_ensemble')(value)
         for key in ['state','request','members','coverage','budget' if not processing else 'resource_estimate','diagnostics' if not processing else 'maps']:assert py[key]==native[key],(key,py,native)
@@ -192,7 +193,7 @@ def maximum_model_manifest():
 
 def test_joint_maximum_members_parameters_data_edges_cells_fit_portable_budgets(tmp_path):
     p=maximum_model_manifest();r=baselode.geophysics.validate_potential_field_ensemble(p);assert r['state']=='ok',r['issues'];assert r['diagnostics']=={'parameters':12288,'observations':8192,'edges':8192,'total_cells':8192}
-    a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps([p]));subprocess.run(['node',str(ROOT/'test/data/ensembles_parity.mjs'),str(a),str(b),'model'],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True);native=json.loads(b.read_text())['reports'][0];assert native['state']=='ok' and native['budget']==r['budget'] and native['diagnostics']==r['diagnostics']
+    a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps([p]));js_parity.run_script('ensembles_parity.mjs', str(a),str(b),'model');native=json.loads(b.read_text())['reports'][0];assert native['state']=='ok' and native['budget']==r['budget'] and native['diagnostics']==r['diagnostics']
     bad=copy.deepcopy(p);bad['metadata']={'too_large':'x'*65537};assert baselode.geophysics.validate_potential_field_ensemble(bad)['state']=='rejected'
 
 
@@ -218,6 +219,6 @@ def test_numeric_metadata_budget_is_independent_of_host_float_spelling(tmp_path,
     for count,state in [(3900 if processing else 1900,'ok'),(4100 if processing else 2100,'rejected')]:
         for number in [1.0,1e-7,1e16]:
             p=request(processing);p['metadata']={'numbers':[number]*count};r=validate(p);assert r['state']==state,r['issues'];values.append(p)
-    a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(values));subprocess.run(['node',str(ROOT/'test/data/ensembles_parity.mjs'),str(a),str(b),'processing' if processing else 'model'],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(values));js_parity.run_script('ensembles_parity.mjs', str(a),str(b),'processing' if processing else 'model')
     for p,native in zip(values,json.loads(b.read_text())['reports']):
         py=validate(p);assert py['state']==native['state'];assert [i['code'] for i in py['issues']]==[i['code'] for i in native['issues']]

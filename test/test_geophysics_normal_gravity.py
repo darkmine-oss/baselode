@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 
 import jsonschema
 import numpy as np
@@ -13,6 +12,8 @@ import pytest
 
 import baselode.geophysics
 import baselode.geophysics.normal_gravity
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REFERENCE = json.loads((ROOT/'test/data/normal_gravity_reference.json').read_text())
@@ -152,7 +153,7 @@ def test_descriptor_parity_and_result_schema():
 
 def test_live_js_replay_context_binding_and_native_reprojection(tmp_path):
     out=removed()['observations'];source=tmp_path/'source.json';target=tmp_path/'target.json';source.write_text(json.dumps({'observations':out,'params':PARAMS}))
-    subprocess.run(['node',str(ROOT/'test/data/normal_gravity_parity.mjs'),str(source),str(target)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('normal_gravity_parity.mjs', str(source),str(target))
     js=json.loads(target.read_text());assert js['inspect']['state']=='ok',js['inspect']['issues'];assert js['project']['state']=='ok',js['project']['issues'];assert js['tampered']['state']=='rejected';assert js['workflow']['state']=='needs_input' and js['workflow']['completed_steps']==[]
     assert baselode.geophysics.inspect_corrections(js['project']['observations'])['state']=='ok'
 

@@ -1,12 +1,14 @@
 # Copyright (C) 2026 Darkmine Pty Ltd
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Analytic/dense/quadrature, adjoint, terrain, resource and native contracts."""
-import copy,json,math,pathlib,subprocess,sys
+import copy,json,math,pathlib,sys
 import jsonschema
 import numpy as np
 import pytest
 import baselode.geophysics
 import baselode.geophysics.potential_field_operator
+
+import js_parity
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 J=('magnetization_x_A_m','magnetization_y_A_m','magnetization_z_up_A_m')
 def request(inverse=False):return json.loads((ROOT/('test/data/potential_field_'+('grid_inversion' if inverse else 'operator')+'_example.json')).read_text())
@@ -102,7 +104,7 @@ def test_native_descriptors_requests_and_negative_replay(tmp_path,inverse):
             p=request(True);o=p
             for k in path[:-1]:o=o[k]
             o[path[-1]]=value;examples.append(p)
-    a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(examples));subprocess.run(['node',str(ROOT/'test/data/potential_field_operator_parity.mjs'),str(a),str(b),'inverse' if inverse else 'operator'],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True);js=json.loads(b.read_text());name='potential_field_grid_inversion' if inverse else 'potential_field_operator';assert js['descriptor']==getattr(baselode.geophysics,'describe_'+name)()
+    a=tmp_path/'in.json';b=tmp_path/'out.json';a.write_text(json.dumps(examples));js_parity.run_script('potential_field_operator_parity.mjs', str(a),str(b),'inverse' if inverse else 'operator');js=json.loads(b.read_text());name='potential_field_grid_inversion' if inverse else 'potential_field_operator';assert js['descriptor']==getattr(baselode.geophysics,'describe_'+name)()
     for p,j in zip(examples,js['reports']):
         py=getattr(baselode.geophysics,'validate_'+name)(p)
         for k in ['state','request','active_cell_ids','excluded','diagnostics']:assert py[k]==j[k],(k,py,j)
@@ -131,7 +133,7 @@ def test_combined_maximum_vector_request_fits_schema_specific_node_budget(tmp_pa
     # Prove the old global budget rejects this otherwise supported combination.
     with pytest.raises(baselode.geophysics.corrections._ResourceError,match='node/depth'):baselode.geophysics.forward_common._bounded_json(p,8388608)
     r=baselode.geophysics.validate_potential_field_grid_inversion(p);assert r['state']=='ok',r['issues'];assert r['diagnostics']['parameters']==6144 and len(r['request']['regularization']['edges'])==4096
-    a=tmp_path/'max.json';b=tmp_path/'out.json';a.write_text(json.dumps([p]));subprocess.run(['node',str(ROOT/'test/data/potential_field_operator_parity.mjs'),str(a),str(b),'inverse'],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True);native=json.loads(b.read_text())['reports'][0];assert native['state']=='ok',native['issues'];assert native['request']==r['request']
+    a=tmp_path/'max.json';b=tmp_path/'out.json';a.write_text(json.dumps([p]));js_parity.run_script('potential_field_operator_parity.mjs', str(a),str(b),'inverse');native=json.loads(b.read_text())['reports'][0];assert native['state']=='ok',native['issues'];assert native['request']==r['request']
 
 def test_small_field_adjoint_gate_rejects_a_zero_transpose(monkeypatch):
     if not supported():return

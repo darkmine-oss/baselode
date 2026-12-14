@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 import sys
 import types
 import jsonschema
@@ -13,6 +12,8 @@ import numpy as np
 import pytest
 import baselode.geophysics
 import baselode.geophysics.exact_tmi
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -126,7 +127,7 @@ def cases(inverse=False):
 def test_native_schema_descriptor_atomic_negative_parity(tmp_path, inverse):
     examples = [request(inverse)]+cases(inverse)
     a = tmp_path/'in.json';b = tmp_path/'out.json';a.write_text(json.dumps(examples))
-    subprocess.run(['node', str(ROOT/'test/data/exact_tmi_parity.mjs'), str(a), str(b), 'inverse' if inverse else 'operator'], cwd=ROOT/'javascript/packages/baselode', check=True, capture_output=True, text=True)
+    js_parity.run_script('exact_tmi_parity.mjs', str(a), str(b), 'inverse' if inverse else 'operator')
     native = json.loads(b.read_text());kind = 'exact_tmi_inversion' if inverse else 'exact_tmi_operator'
     assert native['descriptor'] == getattr(baselode.geophysics, 'describe_'+kind)()
     for index, (p, js) in enumerate(zip(examples, native['reports'])):

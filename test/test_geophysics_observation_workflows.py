@@ -5,7 +5,6 @@ import copy
 import json
 import math
 import pathlib
-import subprocess
 
 import jsonschema
 import numpy as np
@@ -15,6 +14,8 @@ import baselode.geophysics
 import baselode.geophysics.corrections
 import baselode.geophysics.igrf
 import baselode.geophysics.observation_workflows
+
+import js_parity
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -176,7 +177,7 @@ def test_workflow_correction_history_and_step_metadata_persist_in_exports(tmp_pa
 def test_live_saved_json_cross_runtime_replay_and_ledger_inspection(tmp_path):
     r=run();source=tmp_path/'source.json';target=tmp_path/'target.json';w,inputs=igrf_workflow()
     source.write_text(json.dumps({'workflow':recipe(),'inputs':{'survey':fixture()['survey']},'python_corrected':r['artifacts']['corrected'],'igrf_workflow':w,'igrf_inputs':inputs}))
-    subprocess.run(['node',str(ROOT/'test/data/observation_workflow_parity.mjs'),str(source),str(target)],cwd=ROOT/'javascript/packages/baselode',check=True,capture_output=True,text=True)
+    js_parity.run_script('observation_workflow_parity.mjs', str(source),str(target))
     js=json.loads(target.read_text());assert js['state']=='ok',js['issues'];assert js['inspected']['state']=='ok'
     assert js['igrf']['state']=='needs_input' and js['igrf']['completed_steps']==[]
     assert js['corrected']['metadata']['correction_ledger']['current_binding']==r['artifacts']['corrected']['metadata']['correction_ledger']['current_binding']
