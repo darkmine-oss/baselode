@@ -82,13 +82,15 @@
     "papaparse": ">=5.0.0",
     "plotly.js-dist-min": ">=2.0.0",
     "react": ">=18.0.0",
-    "react-dom": ">=18.0.0",
     "three": ">=0.150.0",
     "three-viewport-gizmo": ">=2.0.0",
     "zod": "^4.6.6"
   },
   "peerDependenciesMeta": {
     "@assistant-ui/react": {
+      "optional": true
+    },
+    "zod": {
       "optional": true
     }
   },

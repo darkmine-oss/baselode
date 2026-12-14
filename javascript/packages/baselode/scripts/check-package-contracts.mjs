@@ -64,6 +64,46 @@ for (const entry of ['assistant-ui.js', 'tool-ui-registry.js']) {
   }
 }
 
+// Every package the build imports, statically or on demand, is declared;
+// and entries other than the Tool UI ones never reach the optional peers.
+function importGraph(entry) {
+  const seen = new Set();
+  const external = new Set();
+  const queue = [entry];
+  const specifiers = /(?:(?:^|[;\n])\s*(?:import\s*(?:[^;"'()]*?\bfrom\s*)?|export\s[^;"']*?\bfrom\s*)|\bimport\s*\(\s*)"([^"]+)"/g;
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const source = readFileSync(resolve(root, 'dist', file), 'utf8');
+    for (const [, specifier] of source.matchAll(specifiers)) {
+      if (specifier.startsWith('./')) queue.push(specifier.slice(2));
+      else external.add(specifier);
+    }
+  }
+  return external;
+}
+const packageName = (specifier) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+const pkg = packageJson;
+const declared = new Set([...Object.keys(pkg.dependencies || {}), ...Object.keys(pkg.peerDependencies || {})]);
+const optionalPeers = Object.entries(pkg.peerDependenciesMeta || {}).filter(([, meta]) => meta.optional).map(([name]) => name);
+assert(optionalPeers.includes('zod'), 'zod should be an optional peer');
+assert(!declared.has('react-dom'), 'react-dom is not imported and should not be a peer');
+const entryFiles = Object.values(pkg.exports)
+  .map((target) => (typeof target === 'string' ? target : target.import))
+  .filter((target) => target?.startsWith('./dist/') && target.endsWith('.js'))
+  .map((target) => target.slice('./dist/'.length));
+for (const entry of entryFiles) {
+  for (const specifier of importGraph(entry)) {
+    assert(declared.has(packageName(specifier)), `${entry} imports ${specifier}, which package.json does not declare`);
+  }
+}
+for (const entry of ['baselode.js', 'extent.js', 'geophysics.js']) {
+  for (const specifier of importGraph(entry)) {
+    assert(!optionalPeers.includes(packageName(specifier)), `${entry} reaches optional peer ${specifier}`);
+  }
+}
+
 const contracts = await import(pathToFileURL(resolve(root, 'dist/tool-ui-contracts.js')));
 assert.equal(Object.keys(contracts.BASELODE_TOOL_UI_SCHEMA_CONTRACTS).length, 8);
 
