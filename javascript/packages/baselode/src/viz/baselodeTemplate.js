@@ -17,7 +17,7 @@
  * Baselode plotting helpers apply this template by default. Pass a different
  * template as an option to override the visual style.
  *
- * The palettes, colorway and both templates come from `baselode_style.json`,
+ * The palettes and both templates come from `baselode_style.json`,
  * a copy of the Python package's canonical file, so the two packages draw
  * the same charts.
  */
@@ -29,8 +29,13 @@ export const BASELODE_TEMPLATE_NAME = 'baselode';
 /** @type {string} Alias for the Baselode Light template name. */
 export const BASELODE_LIGHT_TEMPLATE_NAME = BASELODE_TEMPLATE_NAME;
 
-/** @type {string[]} Default colorway used across Baselode charts. */
-export const BASELODE_COLORWAY = BASELODE_STYLE.colorway;
+/**
+ * Default colorway used across Baselode charts. The same array as the light
+ * template's `layout.colorway`, so changing one changes both.
+ *
+ * @type {string[]}
+ */
+export const BASELODE_COLORWAY = BASELODE_STYLE.templates[BASELODE_TEMPLATE_NAME].layout.colorway;
 
 /** @type {Object} Baselode Light colour palette. */
 export const BASELODE_LIGHT = BASELODE_STYLE.palettes.light;

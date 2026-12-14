@@ -1,5 +1,5 @@
 {
-  "description": "Baselode chart style shared by the Python and JavaScript packages: palettes, the default colorway and the light ('baselode') and dark ('baselode-dark') Plotly templates.  Canonical copy: python/src/baselode/baselode_style.json; run `python scripts/sync_shared_json.py` after editing it.",
+  "description": "Baselode chart style shared by the Python and JavaScript packages: palettes and the light ('baselode') and dark ('baselode-dark') Plotly templates (the default colorway is the light template's layout.colorway).  Canonical copy: python/src/baselode/baselode_style.json; run `python scripts/sync_shared_json.py` after editing it.",
   "palettes": {
     "light": {
       "bg": "#ffffff",
@@ -30,18 +30,6 @@
       "muted_3": "#3a3a34"
     }
   },
-  "colorway": [
-    "#8b1e3f",
-    "#2563eb",
-    "#16a34a",
-    "#f59e0b",
-    "#7c3aed",
-    "#0ea5e9",
-    "#ef4444",
-    "#10b981",
-    "#f97316",
-    "#8b5cf6"
-  ],
   "templates": {
     "baselode": {
       "layout": {

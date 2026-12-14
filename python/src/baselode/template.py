@@ -36,7 +36,8 @@ To override the template when calling a Baselode plotting helper, pass a
 
     fig = plot_drillhole_trace(df, value_col="grade", template="plotly_white")
 
-The palettes, colorway and both templates are defined once in
+The palettes and both templates (whose light colorway is the default
+colorway) are defined once in
 ``baselode_style.json``, which the JavaScript package bundles a copy of.
 """
 
@@ -46,7 +47,7 @@ import pathlib
 import plotly.graph_objects as go
 import plotly.io as pio
 
-#: Shared chart style (palettes, colorway, templates), also bundled by the JS package.
+#: Shared chart style (palettes and templates), also bundled by the JS package.
 BASELODE_STYLE = json.loads(
     (pathlib.Path(__file__).resolve().parent / "baselode_style.json").read_text(encoding="utf-8")
 )
@@ -57,8 +58,8 @@ BASELODE_LIGHT = BASELODE_STYLE["palettes"]["light"]
 #: Name of the Baselode Plotly template as registered with ``plotly.io.templates``.
 BASELODE_TEMPLATE_NAME = "baselode"
 
-#: Default colorway used across Baselode charts.
-BASELODE_COLORWAY = BASELODE_STYLE["colorway"]
+#: Default colorway used across Baselode charts: the light template's colorway.
+BASELODE_COLORWAY = BASELODE_STYLE["templates"][BASELODE_TEMPLATE_NAME]["layout"]["colorway"]
 
 BASELODE_TEMPLATE = go.layout.Template(BASELODE_STYLE["templates"][BASELODE_TEMPLATE_NAME])
 

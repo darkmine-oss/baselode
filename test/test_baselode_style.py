@@ -14,7 +14,8 @@ def test_templates_are_built_from_the_shared_file():
     style = baselode.template.BASELODE_STYLE
     assert baselode.template.BASELODE_LIGHT == style["palettes"]["light"]
     assert baselode.baselode_dark_template.BASELODE_DARK == style["palettes"]["dark"]
-    assert baselode.template.BASELODE_COLORWAY == style["colorway"]
+    assert baselode.template.BASELODE_COLORWAY == style["templates"]["baselode"]["layout"]["colorway"]
+    assert len(baselode.template.BASELODE_COLORWAY) == 10
     assert baselode.template.BASELODE_TEMPLATE.to_plotly_json() == style["templates"]["baselode"]
     assert (
         baselode.baselode_dark_template.BASELODE_DARK_TEMPLATE.to_plotly_json()

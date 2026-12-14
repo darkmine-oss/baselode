@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The light and dark Plotly templates, palettes and colorway are defined once in `baselode_style.json`, which both packages load (canonical copy in the Python package; `python scripts/sync_shared_json.py` copies it to JavaScript). The dark templates now match:
+- The light and dark Plotly templates and palettes are defined once in `baselode_style.json`, which both packages load (canonical copy in the Python package; `python scripts/sync_shared_json.py` copies it to JavaScript). The dark templates now match:
   - **Python `baselode-dark`** takes the light template's typography and axis lines: Inter, system-ui at 12 px (titles 14 px, title at x = 0.05), and visible x and y axis lines. Before, it used 14 px text, 22 px left-anchored titles and no axis lines.
   - **JavaScript `BASELODE_DARK_TEMPLATE`** gains Python's dark backgrounds for ternary, polar and 3D plots. Before, dark ternary plots drew on a white triangle that hid their light points.
   - **JavaScript axis titles** are now 12 px in both templates, matching Python. The templates always specified 12 px, but under the `title_font` key, which plotly.js ignores, so plotly.js used its default of 14 px. They now use plotly.js's `title.font`.

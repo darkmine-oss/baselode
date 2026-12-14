@@ -13,7 +13,8 @@ describe('shared chart style', () => {
   it('exports the palettes, colorway and templates from the shared file', () => {
     expect(BASELODE_LIGHT).toEqual(BASELODE_STYLE.palettes.light);
     expect(BASELODE_DARK).toEqual(BASELODE_STYLE.palettes.dark);
-    expect(BASELODE_COLORWAY).toEqual(BASELODE_STYLE.colorway);
+    expect(BASELODE_COLORWAY).toBe(BASELODE_TEMPLATE.layout.colorway);
+    expect(BASELODE_COLORWAY).toHaveLength(10);
     expect(BASELODE_TEMPLATE).toEqual(BASELODE_STYLE.templates.baselode);
     expect(BASELODE_DARK_TEMPLATE).toEqual(BASELODE_STYLE.templates['baselode-dark']);
   });
