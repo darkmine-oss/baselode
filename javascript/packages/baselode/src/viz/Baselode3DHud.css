@@ -9,6 +9,7 @@
   --hud-ink-2: #64748b;
   --hud-accent: #8c2981;
   --hud-trace: rgba(100, 116, 139, 0.7);
+  --hud-section: #d97706;
   position: absolute;
   top: 14px;
   left: 14px;
@@ -29,6 +30,7 @@
   --hud-ink-2: #a9a7bb;
   --hud-accent: #d982cf;
   --hud-trace: rgba(185, 183, 201, 0.7);
+  --hud-section: #fbbf24;
 }
 .baselode-hud > * { pointer-events: auto; }
 
@@ -94,6 +96,8 @@
 .baselode-hud-minimap-footprint { fill: rgba(140, 41, 129, 0.14); stroke: var(--hud-accent); stroke-width: 0.6; }
 .baselode-hud-minimap-trace { fill: none; stroke: var(--hud-trace); stroke-width: 0.9; }
 .baselode-hud-minimap-collar { fill: var(--hud-ink-2); }
+.baselode-hud-minimap-section-line { stroke: var(--hud-section); stroke-width: 1.8; }
+.baselode-hud-minimap-section-band { fill: var(--hud-section); fill-opacity: 0.18; stroke: var(--hud-section); stroke-opacity: 0.5; stroke-width: 0.6; }
 .baselode-hud-minimap-target line { stroke: var(--hud-ink); stroke-width: 1.2; }
 .baselode-hud-minimap-heading { stroke: var(--hud-accent); stroke-width: 1.6; }
 .baselode-hud-minimap-camera { fill: var(--hud-accent); stroke: #fff; stroke-width: 1; }

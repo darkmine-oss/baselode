@@ -1093,7 +1093,19 @@ class Baselode3DScene {
       lodActive: Boolean(this.drillholeLayer?.lod?.active),
       footprint: this._frustumFootprint(grid?.elevation ?? this.lastBounds?.maxZ ?? 0),
       walkSpeed: this.flyControls?.movementSpeed ?? null,
+      section: this._hudSection(),
     };
+  }
+
+  /** The active section or slab (SectionHelper / SliceHelper), for the plan view. */
+  _hudSection() {
+    const helper = this._baselodeViewingHelper;
+    if (!helper?.active || !Number.isFinite(helper.position)) return null;
+    const axis = helper.axis === 'y' ? 'y' : 'x';
+    if (Array.isArray(helper.planes) && Number.isFinite(helper.width)) {
+      return { kind: 'slab', axis, position: helper.position, width: helper.width };
+    }
+    return { kind: 'section', axis, position: helper.position };
   }
 
   // ---------------------------------------------------------------------------

@@ -102,6 +102,35 @@ function Compass({ azimuthDeg, pitchDeg }) {
   );
 }
 
+/**
+ * The active section as a line across the full extent box (or a slab as a
+ * band of its width), on the axis it cuts: an 'x' section is the plane
+ * x = position, so it runs north-south across the box.
+ */
+export function SectionMark({ section, bounds, toX, toY }) {
+  if (!section || !Number.isFinite(section.position)) return null;
+  const cutsX = section.axis !== 'y';
+  const lo = cutsX ? bounds.minX : bounds.minY;
+  const hi = cutsX ? bounds.maxX : bounds.maxY;
+  const clampTo = (v) => Math.max(lo, Math.min(hi, v));
+  const line = (v) => (cutsX
+    ? { x1: toX(v), x2: toX(v), y1: toY(bounds.minY), y2: toY(bounds.maxY) }
+    : { x1: toX(bounds.minX), x2: toX(bounds.maxX), y1: toY(v), y2: toY(v) });
+  const half = section.kind === 'slab' && section.width > 0 ? section.width / 2 : 0;
+  const a = clampTo(section.position - half);
+  const b = clampTo(section.position + half);
+  const band = half > 0 && b > a && (cutsX
+    ? { x: toX(a), y: toY(bounds.maxY), width: toX(b) - toX(a), height: toY(bounds.minY) - toY(bounds.maxY) }
+    : { x: toX(bounds.minX), y: toY(b), width: toX(bounds.maxX) - toX(bounds.minX), height: toY(a) - toY(b) });
+  const outside = section.position < lo || section.position > hi;
+  return (
+    <g className={`baselode-hud-minimap-section baselode-hud-minimap-section--${section.kind}`} data-axis={cutsX ? 'x' : 'y'}>
+      {band && <rect {...band} className="baselode-hud-minimap-section-band" />}
+      {!outside && <line {...line(section.position)} className="baselode-hud-minimap-section-line" />}
+    </g>
+  );
+}
+
 function MiniMap({ state, paths, collars, onClick }) {
   const bounds = state?.bounds;
   // getHudState returns a fresh bounds object each tick: key the projection
@@ -155,6 +184,7 @@ function MiniMap({ state, paths, collars, onClick }) {
         {tracePoints.map((pts, i) => (
           pts ? <polyline key={i} points={pts} className="baselode-hud-minimap-trace" /> : null
         ))}
+        <SectionMark section={state.section} bounds={bounds} toX={toX} toY={toY} />
         {(collars || []).map((c, i) => (
           <circle key={i} cx={toX(c.x)} cy={toY(c.y)} r="1.4" className="baselode-hud-minimap-collar" />
         ))}
