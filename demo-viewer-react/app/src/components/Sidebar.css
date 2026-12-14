@@ -177,3 +177,18 @@
   color: var(--color-on-surface);
   text-decoration: underline;
 }
+
+/* Narrow windows: a slimmer sidebar leaves the pages room for their
+   controls (the old overlay sidebar was 200px). */
+@media (max-width: 720px) {
+  .sidebar {
+    width: 180px;
+  }
+
+  .sidebar-header,
+  .sidebar-menu a,
+  .sidebar-footer {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+}

@@ -48,9 +48,14 @@ function PolygonBlocks() {
 
     const handleResize = () => scene.resize();
     window.addEventListener('resize', handleResize);
+    // Also follow the container itself: its size can change without a window
+    // resize, e.g. when the header reflows once the web fonts load.
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(handleResize);
+    if (resizeObserver && scene.container) resizeObserver.observe(scene.container);
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       scene.dispose();
     };
   }, []);

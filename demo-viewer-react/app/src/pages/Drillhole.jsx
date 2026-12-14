@@ -313,12 +313,17 @@ function Drillhole() {
 
     const handleResize = () => scene.resize();
     window.addEventListener('resize', handleResize);
+    // Also follow the container itself: its size can change without a window
+    // resize, e.g. when the header reflows once the web fonts load.
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(handleResize);
+    if (resizeObserver && scene.container) resizeObserver.observe(scene.container);
 
     return () => {
       if (viewSaveInterval) window.clearInterval(viewSaveInterval);
       const viewState = getSceneViewState(scene);
       if (viewState && renderedHolesRef.current) saveCachedCameraView(viewState);
       window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       sectionRef.current?.dispose();
       sliceRef.current?.dispose();
       scene.dispose();
