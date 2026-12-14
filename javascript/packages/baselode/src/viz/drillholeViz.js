@@ -7,6 +7,7 @@
 
 import { getColour, resolveColourMap, resolvePatternMap, COMMODITY_COLOURS } from './colourMap.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
+import BASELODE_STYLE from '../data/baselode_style.json' with { type: 'json' };
 import { ASSAY_COLOR_PALETTE_10 } from './assayColorScale.js';
 import { formatPropertyLabel, resolvePropertyLabelParts } from '../data/propertyLabels.js';
 
@@ -62,11 +63,7 @@ export function commodityColourForProperty(property) {
  * column name does not resolve to a known commodity colour. Distinct,
  * legible hues that read well against the Baselode dark/light templates.
  */
-export const MULTI_SERIES_COLORWAY = [
-  '#4e79a7', '#f28e2b', '#59a14f', '#e15759',
-  '#b07aa1', '#76b7b2', '#edc948', '#ff9da7',
-  '#9c755f', '#bab0ac',
-];
+export const MULTI_SERIES_COLORWAY = BASELODE_STYLE.data_colours.multi_series;
 
 /**
  * Pick a stable colour for an assay series: its commodity colour when the
@@ -156,17 +153,17 @@ export function assignCategoriesByDepth(points = [], segments = []) {
 /** Color for error bars */
 export const ERROR_COLOR = '#6b7280';
 
-/** Default compact strip-log margins */
-export const STRIPLOG_COMPACT_MARGIN = { l: 42, r: 4, t: 4, b: 36 };
+/** Default compact strip-log margins (shared with Python via baselode_style.json) */
+export const STRIPLOG_COMPACT_MARGIN = BASELODE_STYLE.striplog.margin;
 
 /** Default strip-log axis tick size */
-export const STRIPLOG_AXIS_TICK_FONT_SIZE = 10;
+export const STRIPLOG_AXIS_TICK_FONT_SIZE = BASELODE_STYLE.striplog.tick_font_size;
 
 /** Default strip-log axis title size */
-export const STRIPLOG_AXIS_TITLE_FONT_SIZE = 11;
+export const STRIPLOG_AXIS_TITLE_FONT_SIZE = BASELODE_STYLE.striplog.title_font_size;
 
 /** Spacing between the base x-axis tick labels and its title (pixels) */
-export const STRIPLOG_XAXIS_TITLE_STANDOFF = 6;
+export const STRIPLOG_XAXIS_TITLE_STANDOFF = BASELODE_STYLE.striplog.xaxis_title_standoff;
 
 /**
  * Empty figure config that still carries the resolved template, so an empty
@@ -667,7 +664,7 @@ function buildCategoryColouredNumericConfig(points, property, chartType, colorBy
       return [cat, mapped || fallbackPalette[idx % fallbackPalette.length]];
     })
   );
-  const UNCATEGORISED = '#9ca3af';
+  const UNCATEGORISED = BASELODE_STYLE.data_colours.no_data;
 
   const isBar = chartType === 'bar';
   const isLine = chartType === 'line';

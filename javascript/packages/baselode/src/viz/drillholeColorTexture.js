@@ -3,12 +3,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import * as THREE from 'three';
+import BASELODE_STYLE from '../data/baselode_style.json' with { type: 'json' };
 import { ASSAY_COLOR_PALETTE_10, buildEqualRangeColorScale, getEqualRangeBinIndex } from './assayColorScale.js';
 
 /** Default colour for depths with no interval data */
-export const NO_DATA_COLOR = '#9ca3af';
+export const NO_DATA_COLOR = BASELODE_STYLE.data_colours.no_data;
 /** Colour used by the "has assay data" presence mode */
-export const PRESENCE_COLOR = '#ff8c42';
+export const PRESENCE_COLOR = BASELODE_STYLE.data_colours.presence;
 /** Default number of texels per hole row in the interval texture */
 export const DEFAULT_DEPTH_TEXELS = 1024;
 // The finest depth resolution: below 2^23 the shader's 32-bit float texel

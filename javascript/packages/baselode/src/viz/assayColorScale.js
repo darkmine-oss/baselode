@@ -2,6 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+import BASELODE_STYLE from '../data/baselode_style.json' with { type: 'json' };
 
 /**
  * Default 10-color palette for assay visualization — a sequential,
@@ -11,18 +12,7 @@
  * diverging blue↔red palette where half the range is wasted on a
  * meaningless midpoint).
  */
-export const ASSAY_COLOR_PALETTE_10 = [
-  '#1d1147',
-  '#3b0f70',
-  '#641a80',
-  '#8c2981',
-  '#b73779',
-  '#de4968',
-  '#f7705c',
-  '#fe9f6d',
-  '#fece91',
-  '#fcfdbf'
-];
+export const ASSAY_COLOR_PALETTE_10 = BASELODE_STYLE.data_colours.assay_ramp;
 
 /**
  * Build an equal-range color scale from numeric values

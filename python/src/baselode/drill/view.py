@@ -41,17 +41,20 @@ from baselode.colours import (
     commodity_colour_for_property,
     ASSAY_COLOR_PALETTE_10,
     MULTI_SERIES_COLORWAY,
+    NO_DATA_COLOUR,
     build_plotly_colorscale,
     series_colour,
     with_alpha,
 )
 from baselode.drill.columns import GRADED_COLOR_BY
-from baselode.template import BASELODE_TEMPLATE_NAME
+from baselode.template import BASELODE_STYLE, BASELODE_TEMPLATE_NAME
 
 
-STRIPLOG_COMPACT_MARGIN = dict(l=4, r=4, t=4, b=4)
-STRIPLOG_AXIS_TICK_FONT_SIZE = 10
-STRIPLOG_AXIS_TITLE_FONT_SIZE = 12
+# Strip-log layout defaults, shared with the JS package (baselode_style.json).
+STRIPLOG_COMPACT_MARGIN = dict(BASELODE_STYLE["striplog"]["margin"])
+STRIPLOG_AXIS_TICK_FONT_SIZE = BASELODE_STYLE["striplog"]["tick_font_size"]
+STRIPLOG_AXIS_TITLE_FONT_SIZE = BASELODE_STYLE["striplog"]["title_font_size"]
+STRIPLOG_XAXIS_TITLE_STANDOFF = BASELODE_STYLE["striplog"]["xaxis_title_standoff"]
 
 # Chart types whose value axis may meaningfully switch to a log scale.
 # ``log_scale`` is silently ignored for every other chart type.
@@ -91,8 +94,11 @@ def _apply_striplog_defaults(fig, template=None):
     fig.update_xaxes(
         tickfont=dict(size=STRIPLOG_AXIS_TICK_FONT_SIZE),
         title_font=dict(size=STRIPLOG_AXIS_TITLE_FONT_SIZE),
+        title_standoff=STRIPLOG_XAXIS_TITLE_STANDOFF,
     )
+    # Grow the left margin to fit the depth tick labels and title.
     fig.update_yaxes(
+        automargin=True,
         tickfont=dict(size=STRIPLOG_AXIS_TICK_FONT_SIZE),
         title_font=dict(size=STRIPLOG_AXIS_TITLE_FONT_SIZE),
     )
@@ -323,7 +329,7 @@ def _build_graded_line(interval_df, value_col, template, mode="lines+markers"):
     )
     layout = _numeric_layout(value_col)
     # Widen the right gutter so the colour bar sits outside the plot area.
-    layout.margin = dict(l=4, r=30, t=4, b=4)
+    layout.margin = {**STRIPLOG_COMPACT_MARGIN, "r": 30}
     fig = go.Figure(data=[trace], layout=layout)
     return _apply_striplog_defaults(fig, template=template)
 
@@ -394,7 +400,7 @@ def _build_heat_strip(interval_df, value_col, template):
         extra_xaxis=dict(title=None, range=[0, 1], showticklabels=False, fixedrange=True),
     )
     # Widen the right gutter so the colour bar sits outside the plot area.
-    layout.margin = dict(l=4, r=30, t=4, b=4)
+    layout.margin = {**STRIPLOG_COMPACT_MARGIN, "r": 30}
     fig = go.Figure(data=[trace], layout=layout)
     return _apply_striplog_defaults(fig, template=template)
 
@@ -416,7 +422,7 @@ def _build_category_coloured_numeric(interval_df, value_col, chart_type, color_b
         return MULTI_SERIES_COLORWAY[idx % len(MULTI_SERIES_COLORWAY)]
 
     colour_for_cat = {cat: _colour_for(cat, idx) for idx, cat in enumerate(unique_cats)}
-    uncategorised = "#9ca3af"
+    uncategorised = NO_DATA_COLOUR
 
     is_bar = chart_type == "bar"
     is_line = chart_type == "line"

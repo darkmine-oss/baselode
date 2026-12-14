@@ -10,6 +10,8 @@ import plotly.graph_objects as go
 import baselode.drill.data
 import baselode.drill.desurvey
 import baselode.drill.view
+import baselode.colours
+import baselode.template
 from baselode.drill.data import load_unified_dataset
 from baselode.drill.columns import (
     classify_columns,
@@ -384,7 +386,7 @@ def build_map_figure(collars_df, search_value):
 
     if frame.empty:
         fig = go.Figure()
-        fig.update_layout(template="plotly_white", margin=dict(l=10, r=10, t=20, b=10), autosize=True)
+        fig.update_layout(template=baselode.template.BASELODE_TEMPLATE_NAME, margin=dict(l=10, r=10, t=20, b=10), autosize=True)
         fig.add_annotation(text="No matching collars", showarrow=False, x=0.5, y=0.5, xref="paper", yref="paper")
         return fig
 
@@ -402,7 +404,7 @@ def build_map_figure(collars_df, search_value):
         hover_data=hover_data,
         zoom=5,
     )
-    fig.update_traces(marker=dict(size=8, color="#8b1e3f", opacity=0.85))
+    fig.update_traces(marker=dict(size=8, color=baselode.template.BASELODE_LIGHT["primary"], opacity=0.85))
     fig.update_layout(map_style="open-street-map", margin=dict(l=10, r=10, t=10, b=10), autosize=True)
     return fig
 
@@ -443,13 +445,13 @@ def build_trace_figure(
     """Build a single drillhole trace figure using library's plot function."""
     if not selected_hole or not selected_property:
         fig = go.Figure()
-        fig.update_layout(template="plotly_white", height=280)
+        fig.update_layout(template=baselode.template.BASELODE_TEMPLATE_NAME, height=280)
         return fig
 
     subset = assays_df[assays_df["hole_id"] == selected_hole].copy()
     if subset.empty or selected_property not in subset.columns:
         fig = go.Figure()
-        fig.update_layout(template="plotly_white", height=280)
+        fig.update_layout(template=baselode.template.BASELODE_TEMPLATE_NAME, height=280)
         return fig
 
     display_type = STRIPLOG_PROPERTY_INFO["by_type"].get(selected_property, DISPLAY_NUMERIC)
@@ -466,7 +468,7 @@ def build_trace_figure(
             comment_col=selected_property,
             height=620,
         )
-        fig.update_layout(height=620, template="plotly_white")
+        fig.update_layout(height=620, template=baselode.template.BASELODE_TEMPLATE_NAME)
         return fig
 
     if resolved_type == "tadpole":
@@ -479,7 +481,7 @@ def build_trace_figure(
             az_col=az_col or selected_property,
             color_by=color_col,
         )
-        fig.update_layout(height=620, template="plotly_white")
+        fig.update_layout(height=620, template=baselode.template.BASELODE_TEMPLATE_NAME)
         return fig
 
     # Use library's visualization function
@@ -489,7 +491,7 @@ def build_trace_figure(
         chart_type=resolved_type,
         categorical_props=categorical_props,
     )
-    fig.update_layout(height=620, template="plotly_white")
+    fig.update_layout(height=620, template=baselode.template.BASELODE_TEMPLATE_NAME)
     return fig
 
 
@@ -507,7 +509,7 @@ def build_popup_figure(assays_df, selected_hole, selected_property, categorical_
         chart_type="line",
         categorical_props=[],
     )
-    fig.update_layout(template="plotly_white", margin=dict(l=45, r=10, t=10, b=30), autosize=True)
+    fig.update_layout(template=baselode.template.BASELODE_TEMPLATE_NAME, margin=dict(l=45, r=10, t=10, b=30), autosize=True)
     return fig
 
 
@@ -594,6 +596,11 @@ def serve_drillhole3d():
     assay_variables_json = json.dumps(assay_variables)
     assay_rows_json = json.dumps(assay_rows)
     structural_rows_json = json.dumps(structural_rows)
+    baselode_colours_json = json.dumps({
+        "assayRamp": baselode.colours.ASSAY_COLOR_PALETTE_10,
+        "noData": baselode.colours.NO_DATA_COLOUR,
+        "presence": baselode.colours.PRESENCE_COLOUR,
+    })
     
     html_template = '''
 <!DOCTYPE html>
@@ -764,16 +771,15 @@ def serve_drillhole3d():
         window.assayVariables = {{ assay_variables|safe }};
         window.assayRows = {{ assay_rows|safe }};
         window.structuralRows = {{ structural_rows|safe }};
+        // Shared Baselode data colours, the same ones the scene draws with.
+        window.baselodeColours = {{ baselode_colours|safe }};
     </script>
     
     <script type="module">
         // Import standalone baselode module (all dependencies bundled)
         const { Baselode3DScene } = await import('/assets/baselode-module.js');
         const FOV_STEPS = [1, 4, 8, 14, 21, 28];
-        const ASSAY_COLOR_PALETTE_10 = [
-            '#313695', '#4575b4', '#74add1', '#abd9e9', '#e0f3f8',
-            '#fee090', '#fdae61', '#f46d43', '#d73027', '#a50026'
-        ];
+        const ASSAY_COLOR_PALETTE_10 = window.baselodeColours.assayRamp;
 
         function normalizeHoleKey(value) {
             return `${value ?? ''}`.trim().toLowerCase();
@@ -844,8 +850,8 @@ def serve_drillhole3d():
                 legend.classList.add('visible');
                 legend.innerHTML = `
                     <div class="legend-title">Legend (Has Assay Data)</div>
-                    <div class="legend-item"><span class="legend-swatch" style="background:#ff8c42"></span><span class="legend-label">Has assay data</span></div>
-                    <div class="legend-item"><span class="legend-swatch" style="background:#9ca3af"></span><span class="legend-label">No assay data</span></div>
+                    <div class="legend-item"><span class="legend-swatch" style="background:${window.baselodeColours.presence}"></span><span class="legend-label">Has assay data</span></div>
+                    <div class="legend-item"><span class="legend-swatch" style="background:${window.baselodeColours.noData}"></span><span class="legend-label">No assay data</span></div>
                 `;
                 return;
             }
@@ -1003,6 +1009,7 @@ def serve_drillhole3d():
         assay_variables=assay_variables_json,
         assay_rows=assay_rows_json,
         structural_rows=structural_rows_json,
+        baselode_colours=baselode_colours_json,
     )
 
 
