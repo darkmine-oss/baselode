@@ -3,12 +3,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import * as THREE from 'three';
-import { buildEqualRangeColorScale, getEqualRangeBinIndex, getEqualRangeColor } from './assayColorScale.js';
 import { fitCameraToBounds } from './baselode3dCameraControls.js';
 import { syncSelectables } from './sceneSelectables.js';
 import { buildDrillholeTubeGeometry, defaultTubeRadius, updateTubeRadius } from './drillholeTubeGeometry.js';
 import {
-  NO_DATA_COLOR,
   buildDrillholeColorLayer,
   buildHoleTextureData,
   createHoleTexture,
@@ -28,117 +26,11 @@ import { buildDrillholeLines, disposeDrillholeLines } from './drillholeLineLod.j
 
 export { getCategoryHexColor, seededUnit, normalizeHoleKey };
 
-/** Default color for low or zero assay values */
-const LOW_ASSAY_GREY = NO_DATA_COLOR;
 const COLOR_CROSSFADE_MS = 380;
 
 // ---------------------------------------------------------------------------
-// Interval helpers (kept for API compatibility and reuse by other modules)
+// Render options
 // ---------------------------------------------------------------------------
-
-/**
- * Get measured depth range for a segment between two points
- */
-export function getMeasuredDepthRange(p1, p2) {
-  const md1 = Number(p1?.md);
-  const md2 = Number(p2?.md);
-  if (!Number.isFinite(md1) || !Number.isFinite(md2)) return null;
-  const segStart = Math.min(md1, md2);
-  const segEnd = Math.max(md1, md2);
-  if (segEnd <= segStart) return null;
-  return { segStart, segEnd };
-}
-
-/**
- * Split a physical trace segment at categorical interval boundaries.
- *
- * Survey traces are often sparse (for example, a vertical hole may have only
- * collar and end-of-hole stations) while geology is sampled at much finer
- * intervals.  Each returned slice has the interpolated physical endpoints and
- * its dominant category.
- */
-export function splitCategoricalSegment(p1, p2, intervals) {
-  const range = getMeasuredDepthRange(p1, p2);
-  if (!range || !Array.isArray(intervals) || intervals.length === 0) return [];
-
-  const boundaries = new Set([range.segStart, range.segEnd]);
-  for (const interval of intervals) {
-    const from = Number(interval?.from);
-    const to = Number(interval?.to);
-    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) continue;
-    if (from > range.segStart && from < range.segEnd) boundaries.add(from);
-    if (to > range.segStart && to < range.segEnd) boundaries.add(to);
-  }
-
-  const mdDelta = Number(p2.md) - Number(p1.md);
-  if (!Number.isFinite(mdDelta) || mdDelta === 0) return [];
-  const ordered = [...boundaries].sort((a, b) => a - b);
-  if (mdDelta < 0) ordered.reverse();
-  const pointAtDepth = (depth) => {
-    const fraction = (depth - Number(p1.md)) / mdDelta;
-    const point = p1.clone().lerp(p2, fraction);
-    point.md = depth;
-    return point;
-  };
-
-  const slices = [];
-  for (let index = 0; index < ordered.length - 1; index += 1) {
-    const segmentStart = ordered[index];
-    const segmentEnd = ordered[index + 1];
-    if (segmentEnd === segmentStart) continue;
-    const segStart = Math.min(segmentStart, segmentEnd);
-    const segEnd = Math.max(segmentStart, segmentEnd);
-    const category = getDominantCategory(intervals, segStart, segEnd);
-    const previous = slices[slices.length - 1];
-    if (previous && previous.category === category) {
-      previous.p2 = pointAtDepth(segmentEnd);
-      continue;
-    }
-    slices.push({
-      p1: pointAtDepth(segmentStart),
-      p2: pointAtDepth(segmentEnd),
-      category,
-    });
-  }
-  return slices;
-}
-
-/**
- * Calculate weighted average assay value for a segment overlapping with assay intervals
- */
-export function getWeightedIntervalValue(assayIntervals, segStart, segEnd) {
-  let weightedSum = 0;
-  let weightTotal = 0;
-
-  for (let i = 0; i < assayIntervals.length; i += 1) {
-    const candidate = assayIntervals[i];
-    const from = Number(candidate?.from);
-    const to = Number(candidate?.to);
-    const value = Number(candidate?.value);
-    if (!Number.isFinite(from) || !Number.isFinite(to) || !Number.isFinite(value) || to <= from) continue;
-    const overlapStart = Math.max(segStart, from);
-    const overlapEnd = Math.min(segEnd, to);
-    const overlap = overlapEnd - overlapStart;
-    if (overlap <= 0) continue;
-    weightedSum += value * overlap;
-    weightTotal += overlap;
-  }
-
-  if (weightTotal <= 0) return null;
-  const value = weightedSum / weightTotal;
-  return Number.isFinite(value) ? value : null;
-}
-
-/**
- * Get THREE.Color for an assay value based on color scale
- */
-export function getAssaySegmentColor(value, assayScale) {
-  if (!Number.isFinite(value)) return new THREE.Color(LOW_ASSAY_GREY);
-  const binIndex = getEqualRangeBinIndex(value, assayScale);
-  if (binIndex < 0) return new THREE.Color(LOW_ASSAY_GREY);
-  const colorHex = getEqualRangeColor(value, assayScale, LOW_ASSAY_GREY);
-  return new THREE.Color(colorHex);
-}
 
 /**
  * Normalize drillhole rendering options with defaults.
@@ -179,57 +71,6 @@ export function normalizeDrillholeRenderOptions(options = {}) {
       pixelThreshold: Number.isFinite(options.lod?.pixelThreshold) ? options.lod.pixelThreshold : 1.1,
     },
   };
-}
-
-/**
- * Collect all numeric assay values from interval data
- */
-export function collectAssayValues(assayIntervalsByHole, selectedAssayVariable) {
-  if (!assayIntervalsByHole || !selectedAssayVariable) return [];
-  const allAssayValues = [];
-  Object.values(assayIntervalsByHole).forEach((intervals) => {
-    (intervals || []).forEach((interval) => {
-      const value = Number(interval?.value);
-      if (Number.isFinite(value)) allAssayValues.push(value);
-    });
-  });
-  return allAssayValues;
-}
-
-/**
- * Build user data object for drillhole mesh
- */
-export function buildHoleUserData(hole) {
-  return {
-    holeId: hole.id,
-    project: hole.project
-  };
-}
-
-/**
- * Generate a deterministic per-segment color based on hole ID and segment index
- */
-export function randomSegmentColor(holeId, segmentIndex) {
-  const seed = `${holeId ?? ''}:${segmentIndex ?? 0}`;
-  const base = seededUnit(seed);
-  const band = ((segmentIndex ?? 0) % 14) / 14;
-  const hue = (base * 0.15 + band * 0.85) % 1;
-  const color = new THREE.Color();
-  color.setHSL(hue, 1.0, 0.5);
-  return color;
-}
-
-function getDominantCategory(intervals, segStart, segEnd) {
-  let best = null;
-  let bestOverlap = 0;
-  for (const iv of intervals) {
-    const from = Number(iv?.from);
-    const to = Number(iv?.to);
-    if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
-    const overlap = Math.min(segEnd, to) - Math.max(segStart, from);
-    if (overlap > bestOverlap) { bestOverlap = overlap; best = iv?.value; }
-  }
-  return best;
 }
 
 // ---------------------------------------------------------------------------

@@ -32,13 +32,7 @@ import {
   createPlotlyDrawLifecycle,
   observePlotlyResize,
 } from '../viz/plotlyDrawLifecycle.js';
-import { getToolUiThemeName, getToolUiThemeStyle } from './theme.js';
-
-function resolveTemplate(template) {
-  if (template === 'baselode-dark') return BASELODE_DARK_TEMPLATE;
-  if (template === 'plotly-default') return null;
-  return BASELODE_TEMPLATE;
-}
+import { getToolUiThemeName, getToolUiThemeStyle, resolvePlotTemplate } from './theme.js';
 
 function normalizeDepthRange(range) {
   if (!Array.isArray(range) || range.length !== 2) return null;
@@ -223,7 +217,7 @@ function StripLogTrack({
           rows: points,
           depthKey: 'z',
           categoryKey: 'val',
-          template: resolveTemplate(template),
+          template: resolvePlotTemplate(template),
         })
       : buildPlotConfig({
           points,
@@ -231,7 +225,7 @@ function StripLogTrack({
           property: track.label || track.property,
           chartType,
           colourMap: track.colourMap,
-          template: resolveTemplate(template),
+          template: resolvePlotTemplate(template),
           meta,
           colorBy,
           series,

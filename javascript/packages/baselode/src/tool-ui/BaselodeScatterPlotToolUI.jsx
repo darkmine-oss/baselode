@@ -5,15 +5,8 @@
 
 import { useMemo } from 'react';
 import { buildScatterPlotConfig } from '../viz/scatterViz.js';
-import { BASELODE_TEMPLATE } from '../viz/baselodeTemplate.js';
-import { BASELODE_DARK_TEMPLATE } from '../viz/baselodeDarkTemplate.js';
 import { PlotlyChart } from './PlotlyChart.jsx';
-
-function resolveTemplate(template) {
-  if (template === 'baselode-dark') return BASELODE_DARK_TEMPLATE;
-  if (template === 'plotly-default') return null;
-  return BASELODE_TEMPLATE;
-}
+import { resolvePlotTemplate } from './theme.js';
 
 /**
  * React wrapper around :func:`buildScatterPlotConfig`.  Accepts the same
@@ -46,7 +39,7 @@ export function BaselodeScatterPlotToolUI({
       markerOpacity,
       log,
       title,
-      template: resolveTemplate(template),
+      template: resolvePlotTemplate(template),
     }),
     [rows, xProp, yProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, log, title, template],
   );

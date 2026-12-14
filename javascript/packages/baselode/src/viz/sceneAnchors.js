@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { applySpritePixelSize, createPivotSprite, createTextSprite, disposeSprite } from './sceneSprites.js';
+import { disposeObject3D } from './disposeObject3D.js';
 
 /**
  * Visual anchors that give the eye something to hold on to in a scene with
@@ -220,10 +221,5 @@ export function updateExtentLabels(group, camera, viewportHeight) {
  * Dispose any anchor object created above.
  */
 export function disposeAnchor(obj) {
-  if (!obj) return;
-  obj.traverse((child) => {
-    if (child.isSprite) { disposeSprite(child); return; }
-    child.geometry?.dispose?.();
-    child.material?.dispose?.();
-  });
+  disposeObject3D(obj, { sprite: disposeSprite });
 }

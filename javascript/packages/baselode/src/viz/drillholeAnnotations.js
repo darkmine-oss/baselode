@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { holeBaseColor } from './drillholeColorTexture.js';
 import { applySpritePixelSize, createTextTexture, disposeSprite, measureTextLabelAspect, spriteScaleForPixels } from './sceneSprites.js';
+import { disposeObject3D } from './disposeObject3D.js';
 
 /**
  * Collar markers, hole-id labels and collar drop lines for the drillhole
@@ -480,10 +481,5 @@ function polygonArea(points) {
 export function disposeAnnotationGroup(obj) {
   if (!obj) return;
   labelGroupState.get(obj)?.textures.clear();
-  obj.traverse((child) => {
-    if (child.isSprite) { releaseLabel(child); return; }
-    child.geometry?.dispose?.();
-    if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose?.());
-    else child.material?.dispose?.();
-  });
+  disposeObject3D(obj, { sprite: releaseLabel });
 }

@@ -5,15 +5,8 @@
 
 import { useMemo } from 'react';
 import { buildBoxPlotConfig } from '../viz/boxPlotViz.js';
-import { BASELODE_TEMPLATE } from '../viz/baselodeTemplate.js';
-import { BASELODE_DARK_TEMPLATE } from '../viz/baselodeDarkTemplate.js';
 import { PlotlyChart } from './PlotlyChart.jsx';
-
-function resolveTemplate(template) {
-  if (template === 'baselode-dark') return BASELODE_DARK_TEMPLATE;
-  if (template === 'plotly-default') return null;
-  return BASELODE_TEMPLATE;
-}
+import { resolvePlotTemplate } from './theme.js';
 
 export function BaselodeBoxPlotToolUI({
   rows = [],
@@ -37,7 +30,7 @@ export function BaselodeBoxPlotToolUI({
       showOutliers,
       log,
       title,
-      template: resolveTemplate(template),
+      template: resolvePlotTemplate(template),
     }),
     [rows, prop, groupBy, colourMap, markerColor, showOutliers, log, title, template],
   );
