@@ -110,8 +110,11 @@ export function buildTadpoleConfig(points, {
   startFromZero = false,
   template = undefined,
 } = {}) {
+  // Only real numbers: blanks, nulls and text such as 'N/A' are skipped
+  // (Number(null) and Number('') would otherwise read as 0).
+  const isNumber = (v) => v != null && !(typeof v === 'string' && v.trim() === '') && Number.isFinite(Number(v));
   const valid = points.filter(p =>
-    p[depthCol] != null && p[dipCol] != null && p[azCol] != null
+    isNumber(p[depthCol]) && isNumber(p[dipCol]) && isNumber(p[azCol])
   );
 
   if (!valid.length) {

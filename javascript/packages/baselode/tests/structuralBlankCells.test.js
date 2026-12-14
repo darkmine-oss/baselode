@@ -41,6 +41,16 @@ describe('tadpole dip axis', () => {
     expect(layout.xaxis.autorange).toBeUndefined();
   });
 
+  it('skips non-numeric readings instead of breaking the axis', () => {
+    const { data, layout } = buildTadpoleConfig([
+      { depth: 1, dip: 40, azimuth: 10 },
+      { depth: 2, dip: 'N/A', azimuth: 10 },
+      { depth: 3, dip: 30, azimuth: '' },
+    ]);
+    expect(data.flatMap((t) => t.y)).toEqual([1]);
+    expect(layout.xaxis.range).toEqual([-2, 95]);
+  });
+
   it('widens to fit long tails', () => {
     const { layout } = buildTadpoleConfig([{ depth: 1, dip: 90, azimuth: 90 }], { tailScale: 10 });
     expect(layout.xaxis.range[1]).toBeCloseTo(100);
