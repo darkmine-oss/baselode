@@ -44,8 +44,10 @@ function chunkedRaycast(raycaster, intersects) {
   const position = geometry?.attributes?.position;
   // Fall back where chunks would group triangles differently from three.js:
   // a draw range starting mid-triangle, or material groups (tested group
-  // by group, in their own order).
-  if (!index || !position || geometry.morphAttributes?.position?.length || this.material === undefined
+  // by group, in their own order); and interleaved positions, whose
+  // changes the chunk index cannot see (they version their buffer).
+  if (!index || !position || position.isInterleavedBufferAttribute
+    || geometry.morphAttributes?.position?.length || this.material === undefined
     || geometry.drawRange.start % 3 !== 0 || geometry.groups.length > 0) {
     THREE.Mesh.prototype.raycast.call(this, raycaster, intersects);
     return;

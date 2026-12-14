@@ -175,6 +175,22 @@ describe('chunked raycasting', () => {
     expectSameHits(mesh, rays(mesh, 200, 14));
   });
 
+  it('matches three.js on interleaved positions after the geometry moves', () => {
+    const mesh = terrain(30, 15);
+    const position = mesh.geometry.attributes.position;
+    const buffer = new THREE.InterleavedBuffer(new Float32Array(position.count * 3), 3);
+    const interleaved = new THREE.InterleavedBufferAttribute(buffer, 3, 0);
+    for (let i = 0; i < position.count; i += 1) interleaved.setXYZ(i, position.getX(i), position.getY(i), position.getZ(i));
+    mesh.geometry.setAttribute('position', interleaved);
+    // Just past the east edge, which the surface covers only once moved.
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(502030, 6501000, 5000), new THREE.Vector3(0, 0, -1));
+    expect(raycaster.intersectObject(mesh, false)).toHaveLength(0);
+    mesh.geometry.translate(50, 0, 0);
+    const expected = plainHits(mesh, raycaster);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(comparable(raycaster.intersectObject(mesh, false))).toEqual(comparable(expected));
+  });
+
   it('picks merged block faces as before', () => {
     const rows = [];
     for (let x = 0; x < 12; x += 1) for (let y = 0; y < 12; y += 1) for (let z = 0; z < 6; z += 1) {
