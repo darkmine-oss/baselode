@@ -142,12 +142,13 @@ describe('createTerrainSurface — geometry', () => {
     const grid = { width, height, elevations: new Array(width * height).fill(5) };
     const layer = createTerrainSurface({ grid, bounds: BOUNDS, vertexBudget: 6 });
     const position = layer.mesh.geometry.getAttribute('position');
+    const at = layer.mesh.position; // geometry is relative to the mesh position
     let minXSeen = Infinity, maxXSeen = -Infinity, minYSeen = Infinity, maxYSeen = -Infinity;
     for (let i = 0; i < position.count; i++) {
-      minXSeen = Math.min(minXSeen, position.getX(i));
-      maxXSeen = Math.max(maxXSeen, position.getX(i));
-      minYSeen = Math.min(minYSeen, position.getY(i));
-      maxYSeen = Math.max(maxYSeen, position.getY(i));
+      minXSeen = Math.min(minXSeen, position.getX(i) + at.x);
+      maxXSeen = Math.max(maxXSeen, position.getX(i) + at.x);
+      minYSeen = Math.min(minYSeen, position.getY(i) + at.y);
+      maxYSeen = Math.max(maxYSeen, position.getY(i) + at.y);
     }
     expect(minXSeen).toBeCloseTo(BOUNDS.minX);
     expect(maxXSeen).toBeCloseTo(BOUNDS.maxX);
