@@ -5,15 +5,8 @@
 
 import { useMemo } from 'react';
 import { buildViolinPlotConfig } from '../viz/violinPlotViz.js';
-import { BASELODE_TEMPLATE } from '../viz/baselodeTemplate.js';
-import { BASELODE_DARK_TEMPLATE } from '../viz/baselodeDarkTemplate.js';
 import { PlotlyChart } from './PlotlyChart.jsx';
-
-function resolveTemplate(template) {
-  if (template === 'baselode-dark') return BASELODE_DARK_TEMPLATE;
-  if (template === 'plotly-default') return null;
-  return BASELODE_TEMPLATE;
-}
+import { resolvePlotTemplate } from './theme.js';
 
 export function BaselodeViolinPlotToolUI({
   rows = [],
@@ -39,7 +32,7 @@ export function BaselodeViolinPlotToolUI({
       showMeanLine,
       log,
       title,
-      template: resolveTemplate(template),
+      template: resolvePlotTemplate(template),
     }),
     [rows, prop, groupBy, colourMap, markerColor, showBox, showMeanLine, log, title, template],
   );

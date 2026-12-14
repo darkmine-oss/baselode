@@ -2,8 +2,8 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { BASELODE_LIGHT } from '../viz/baselodeTemplate.js';
-import { BASELODE_DARK } from '../viz/baselodeDarkTemplate.js';
+import { BASELODE_LIGHT, BASELODE_TEMPLATE } from '../viz/baselodeTemplate.js';
+import { BASELODE_DARK, BASELODE_DARK_TEMPLATE } from '../viz/baselodeDarkTemplate.js';
 
 function toToolUiThemeVars(palette) {
   return {
@@ -29,4 +29,15 @@ export function getToolUiThemeStyle(theme) {
   return toToolUiThemeVars(
     getToolUiThemeName(theme) === 'baselode-dark' ? BASELODE_DARK : BASELODE_LIGHT
   );
+}
+
+/**
+ * Plotly template for a Tool UI `template` prop: the dark template for
+ * 'baselode-dark', none (Plotly's own) for 'plotly-default', otherwise the
+ * light Baselode template.
+ */
+export function resolvePlotTemplate(template) {
+  if (template === 'baselode-dark') return BASELODE_DARK_TEMPLATE;
+  if (template === 'plotly-default') return null;
+  return BASELODE_TEMPLATE;
 }

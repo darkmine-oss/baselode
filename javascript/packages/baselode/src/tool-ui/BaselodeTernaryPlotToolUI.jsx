@@ -5,15 +5,8 @@
 
 import { useMemo } from 'react';
 import { buildTernaryPlotConfig } from '../viz/ternaryPlotViz.js';
-import { BASELODE_TEMPLATE } from '../viz/baselodeTemplate.js';
-import { BASELODE_DARK_TEMPLATE } from '../viz/baselodeDarkTemplate.js';
 import { PlotlyChart } from './PlotlyChart.jsx';
-
-function resolveTemplate(template) {
-  if (template === 'baselode-dark') return BASELODE_DARK_TEMPLATE;
-  if (template === 'plotly-default') return null;
-  return BASELODE_TEMPLATE;
-}
+import { resolvePlotTemplate } from './theme.js';
 
 export function BaselodeTernaryPlotToolUI({
   rows = [],
@@ -41,7 +34,7 @@ export function BaselodeTernaryPlotToolUI({
       markerSize,
       markerOpacity,
       title,
-      template: resolveTemplate(template),
+      template: resolvePlotTemplate(template),
     }),
     [rows, aProp, bProp, cProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, title, template],
   );

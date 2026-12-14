@@ -3,13 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { useEffect, useRef } from 'react';
-import Plotly from 'plotly.js-dist-min';
-import {
-  createPlotlyDrawLifecycle,
-  observePlotlyResize,
-} from '../viz/plotlyDrawLifecycle.js';
-
+import { useRef } from 'react';
+import { usePlotlyChart } from '../viz/usePlotlyChart.js';
 import './panels.css';
 
 /**
@@ -36,38 +31,7 @@ export function PlotPanel({
   title, description, controls, data, layout, height = 380, className = '',
 }) {
   const containerRef = useRef(null);
-  const plotLifecycleRef = useRef(null);
-  if (!plotLifecycleRef.current) {
-    plotLifecycleRef.current = createPlotlyDrawLifecycle();
-  }
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return undefined;
-    const plotEpoch = plotLifecycleRef.current.begin();
-    try {
-      plotLifecycleRef.current.track(Plotly.react(
-        container,
-        data || [],
-        { autosize: true, ...layout, height },
-        {
-          responsive: false,
-          displayModeBar: 'hover',
-        }
-      ));
-    } catch (error) {
-      console.warn('Plot render error', error);
-    }
-    return () => {
-      plotLifecycleRef.current.purgeWhenIdle(container, Plotly, plotEpoch);
-    };
-  }, [data, layout, height]);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return undefined;
-    return observePlotlyResize(container, Plotly, plotLifecycleRef.current);
-  }, []);
+  usePlotlyChart(containerRef, { data, layout, height, displayModeBar: 'hover' });
 
   return (
     <section className={`baselode-plot-panel ${className}`.trim()}>

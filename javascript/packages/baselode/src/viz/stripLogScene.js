@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import * as THREE from 'three';
+import { disposeObject3D } from './disposeObject3D.js';
 
 /**
  * Default panel width in scene units.
@@ -309,10 +310,7 @@ export function clearStripLogs(sceneCtx) {
   if (!sceneCtx.stripLogGroups) return;
   sceneCtx.stripLogGroups.forEach((group) => {
     if (sceneCtx.scene) sceneCtx.scene.remove(group);
-    group.traverse((child) => {
-      if (child.geometry) child.geometry.dispose();
-      if (child.material) child.material.dispose();
-    });
+    disposeObject3D(group);
   });
   sceneCtx.stripLogGroups = [];
 }

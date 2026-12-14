@@ -7,6 +7,7 @@ import { AZIMUTH, DIP } from '../data/datamodel.js';
 import { computeStructuralPositions } from '../data/structuralPositions.js';
 import { syncSelectables } from './sceneSelectables.js';
 import { applySelection } from './selectionGlow.js';
+import { disposeObject3D } from './disposeObject3D.js';
 
 const DEFAULT_COLOR_MAP = {
   bedding: '#2563eb',
@@ -472,14 +473,7 @@ export function clearStructuralDiscs(sceneCtx) {
   }
   if (sceneCtx.structuralGroup) {
     sceneCtx.scene.remove(sceneCtx.structuralGroup);
-    sceneCtx.structuralGroup.traverse(child => {
-      if (child.isMesh) {
-        child.geometry.dispose();
-        child.material.dispose();
-        // Instanced meshes also own their instance buffers.
-        if (child.isInstancedMesh) child.dispose();
-      }
-    });
+    disposeObject3D(sceneCtx.structuralGroup);
     sceneCtx.structuralGroup = null;
   }
   sceneCtx.structuralMeshes = [];

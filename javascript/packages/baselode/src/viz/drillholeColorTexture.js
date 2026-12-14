@@ -88,27 +88,6 @@ export function normalizeHoleKey(value) {
 }
 
 /**
- * Find the interval list for a hole, matching on the exact id first and the
- * normalised id second.
- */
-export function resolveIntervalsForHole(holeId, intervalsByHole) {
-  if (!intervalsByHole || holeId == null) return [];
-  const exact = intervalsByHole[holeId];
-  if (Array.isArray(exact) && exact.length) return exact;
-  const normalized = normalizeHoleKey(holeId);
-  const byNormalized = normalized ? intervalsByHole[normalized] : null;
-  if (Array.isArray(byNormalized) && byNormalized.length) return byNormalized;
-  // Fall back to a case-insensitive scan of the map's own keys.
-  for (const key of Object.keys(intervalsByHole)) {
-    if (normalizeHoleKey(key) === normalized) {
-      const list = intervalsByHole[key];
-      if (Array.isArray(list) && list.length) return list;
-    }
-  }
-  return [];
-}
-
-/**
  * Build a normalised-key lookup once so per-hole resolution is O(1) even
  * when the caller's keys are not normalised.
  */
