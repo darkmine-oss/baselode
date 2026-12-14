@@ -41,7 +41,6 @@ from baselode.datamodel import (
     EXTRA,
     FROM,
     GEOLOGY_CODE,
-    GEOLOGY_DESCRIPTION,
     HOLE_ID,
     HOLE_TYPE,
     LATITUDE,
@@ -130,7 +129,6 @@ _FIELD_METADATA = {
 
     # Misc
     GEOLOGY_CODE: {"description": "Standardised lithology / geology code for strip-log colouring"},
-    GEOLOGY_DESCRIPTION: {"description": "Free-text geology description"},
     COMMENTS: {"description": "Per-row free-text comments"},
     EXTRA: {
         "description": "Per-row dict of source-specific fields outside the canonical schema; empty dict when the source had nothing extra.",

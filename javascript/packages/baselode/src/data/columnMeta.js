@@ -9,7 +9,14 @@
  * Every loaded column is assigned a display type that drives:
  * - which columns appear in strip log property dropdowns
  * - which chart type options are offered for a given column
+ *
+ * The chart options and the hidden and comment column names come from the
+ * column contract generated from Python into ``baselode_schemas.json``
+ * (``python -m baselode.datamodel.regen_schemas``), so the two packages agree.
  */
+import schemasDoc from './baselode_schemas.json';
+
+const COLUMN_CONTRACT = schemasDoc.columns;
 
 /** Numeric measurement column — rendered as bar, marker, or line */
 export const DISPLAY_NUMERIC = 'numeric';
@@ -30,37 +37,12 @@ export const DISPLAY_TADPOLE = 'tadpole';
  * Available chart type options for each display type.
  * Used to populate the chart-type dropdown in TracePlot.
  */
-export const CHART_OPTIONS = {
-  // The dropdown lists geometries only. Variations collapse into options:
-  // graded colouring is a Colour choice (GRADED_COLOR_BY), stepped and
-  // area-fill are Line toggles. The legacy 'colored-line' / 'filled-line' /
-  // 'step-line' chart-type strings still render (buildPlotConfig normalises
-  // them) but are no longer offered.
-  [DISPLAY_NUMERIC]: [
-    { value: 'bar', label: 'Bars' },
-    { value: 'markers', label: 'Markers' },
-    { value: 'markers+line', label: 'Markers + Line' },
-    { value: 'line', label: 'Line only' },
-    { value: 'multi-line', label: 'Multiple: lines' },
-    { value: 'multi-stacked', label: 'Multiple: stacked bars' },
-    { value: 'heat-strip', label: 'Heat strip' },
-    { value: 'two-curve', label: 'Two-curve fill' },
-    { value: 'composition', label: 'Composition' },
-  ],
-  [DISPLAY_CATEGORICAL]: [
-    { value: 'categorical', label: 'Categorical bands' },
-    { value: 'point-log', label: 'Point log' },
-  ],
-  [DISPLAY_COMMENT]: [
-    { value: 'comment', label: 'Comments' },
-    { value: 'annotations', label: 'Annotations' },
-  ],
-  [DISPLAY_TADPOLE]: [
-    { value: 'tadpole', label: 'Tadpole' },
-    { value: 'dip-azimuth', label: 'Dip / azimuth' },
-  ],
-  [DISPLAY_HIDDEN]: [],
-};
+// The dropdown lists geometries only. Variations collapse into options:
+// graded colouring is a Colour choice (GRADED_COLOR_BY), stepped and
+// area-fill are Line toggles. The legacy 'colored-line' / 'filled-line' /
+// 'step-line' chart-type strings still render (buildPlotConfig normalises
+// them) but are no longer offered.
+export const CHART_OPTIONS = COLUMN_CONTRACT.chart_options;
 
 /**
  * Numeric chart types that plot several properties in one track. These use
@@ -100,37 +82,13 @@ export function isMultiPropertyChartType(chartType) {
  * Column names (lowercased) that are always hidden from strip log views.
  * Covers hole IDs, project codes, coordinates, depth/interval fields, and geometry.
  */
-export const HIDDEN_COLUMNS = new Set([
-  // Hole identifiers
-  'hole_id', 'holeid', 'id', 'holetype',
-  'datasource_hole_id',
-  'anumber', 'collarid', 'companyholeid', 'company_hole_id', 'company_id',
-  // Project codes
-  'project_id', 'project_code', 'project', 'projectcode', 'projectid',
-  // Geographic coordinates
-  'latitude', 'longitude', 'lat', 'lon', 'lng',
-  'easting', 'northing', 'x', 'y', 'z',
-  'elevation', 'elev', 'rl',
-  // Depth / interval columns
-  'from', 'to', 'mid', 'depth', 'md',
-  'samp_from', 'samp_to', 'sample_from', 'sample_to',
-  'depth_from', 'depth_to', 'fromdepth', 'todepth',
-  // Geometry / CRS
-  'shape', 'geometry', 'crs', 'epsg',
-  // Internal / synthetic columns
-  'data_source', '_hole_key', '_hole_id_key',
-]);
+export const HIDDEN_COLUMNS = new Set(COLUMN_CONTRACT.hidden_columns);
 
 /**
  * Column names (lowercased) that map to the comment display type.
  * These are free-text description columns rendered as labelled interval boxes.
  */
-export const COMMENT_COLUMN_NAMES = new Set([
-  'comments', 'comment', 'notes', 'note',
-  'description', 'remarks', 'remark',
-  'log_description', 'struct_comment', 'structcomment',
-  'geology_description',
-]);
+export const COMMENT_COLUMN_NAMES = new Set(COLUMN_CONTRACT.comment_column_names);
 
 /**
  * Classify columns in a dataset by their display type.

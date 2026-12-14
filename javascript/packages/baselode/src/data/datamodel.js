@@ -12,7 +12,10 @@
  * user-provided column maps to handle variations in source data.
  *
  * Mirrors the Python module ``baselode.datamodel`` — keep the two in sync.
+ * The default column aliases come from the generated column contract in
+ * ``baselode_schemas.json`` (``python -m baselode.datamodel.regen_schemas``).
  */
+import schemasDoc from './baselode_schemas.json';
 
 // --- Drilling and sampling primitives ---
 export const DATASOURCE = "datasource";
@@ -57,10 +60,10 @@ export const DEPTH = "depth";
 
 // --- Structural geology primitives ---
 export const STRIKE = "strike";
+export const DECLINATION = "declination";
 export const ALPHA = "alpha";
 export const BETA = "beta";
 export const GEOLOGY_CODE = "geology_code";
-export const GEOLOGY_DESCRIPTION = "geology_description";
 
 // --- Block model geometry (see blockmodel/) ---
 export const BLOCK_X = "x";
@@ -121,6 +124,8 @@ export const BASELODE_DATA_MODEL_DRILL_COLLAR = {
   // Internal join key used by source schemas (e.g. raw_gswa) — distinct from
   // the public hole_id.
   [COLLAR_ID]: "string",
+  // The type of hole (e.g. RC, DD, AC), if recorded
+  [HOLE_TYPE]: "string",
   // Per-row dict of source-specific fields outside the canonical schema
   // (populated by `bundleExtras`; empty object when the source had nothing extra).
   [EXTRA]: "object"
@@ -166,7 +171,6 @@ export const BASELODE_DATA_MODEL_DRILL_GEOLOGY = {
   [TO]: "number",
   [MID]: "number",
   [GEOLOGY_CODE]: "string",
-  [GEOLOGY_DESCRIPTION]: "string",
   // Per-row dict of source-specific fields outside the canonical schema.
   [EXTRA]: "object"
 };
@@ -233,47 +237,7 @@ export const BASELODE_DATA_MODEL_SURFACE_SAMPLE = {
  * Be cautious of not mapping a source column to multiple baselode columns,
  * as this can lead to unpredictable results.
  */
-export const DEFAULT_COLUMN_MAP = {
-  [HOLE_ID]: ["hole_id", "holeid", "hole id", "hole-id"],
-  [DATASOURCE_HOLE_ID]: ["datasource_hole_id", "datasourceholeid", "datasource hole id", "datasource-hole-id", "company_hole_id", "companyholeid", "company hole id", "company-hole-id"],
-  [PROJECT_ID]: ["project_id", "projectid", "project id", "project-id", "project_code", "projectcode", "project code", "project-code", "companyId", "company_id", "companyid", "company id", "company-id", "dataset", "project"],
-  [LATITUDE]: ["latitude", "lat"],
-  [LONGITUDE]: ["longitude", "lon"],
-  [ELEVATION]: ["elevation", "rl", "elev", "z"],
-  [EASTING]: ["easting", "x"],
-  [NORTHING]: ["northing", "y"],
-  [CRS]: ["crs", "epsg", "projection"],
-  [FROM]: ["from", "depth_from", "from_depth", "samp_from", "sample_from", "sampfrom", "fromdepth"],
-  [TO]: ["to", "depth_to", "to_depth", "samp_to", "sample_to", "sampto", "todepth"],
-  [GEOLOGY_CODE]: [
-    "geology_code",
-    "geologycode",
-    "lith1",
-    "lith1code",
-    "lith1_code",
-    "lithology",
-    "plot_lithology",
-    "rock1"
-  ],
-  [GEOLOGY_DESCRIPTION]: [
-    "geology_description",
-    "geologydescription",
-    "geology_comment",
-    "geologycomment",
-    "geology comment",
-    "lithology_comment",
-    "lithology comment",
-    "description",
-    "comments"
-  ],
-  [AZIMUTH]: ["azimuth", "az", "dip_direction", "dipdir", "dip direction", "dipdrn", "dipdirection", "dip_dir", "computed_plane_azimuth", "calc_dipdir", "calc_dipdir_deg", "dipdir_calc", "dipdirect_calc"],
-  [DIP]: ["dip", "computed_plane_dip", "calc_dip", "calc_dip_deg", "dip_calc"],
-  [ALPHA]: ["alpha", "alpha_angle", "alpha_angle_deg", "alpha_2"],
-  [BETA]: ["beta", "beta_angle", "beta_angle_deg", "beta_2"],
-  "declination": ["declination", "dec"],
-  [DEPTH]: ["depth", "survey_depth", "surveydepth", "md", "measured_depth", "dept"],
-  [STRIKE]: ["strike", "str"]
-};
+export const DEFAULT_COLUMN_MAP = schemasDoc.columns.column_map;
 
 /**
  * Pivot the DEFAULT_COLUMN_MAP for efficient reverse lookup

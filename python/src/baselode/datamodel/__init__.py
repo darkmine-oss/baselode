@@ -68,10 +68,10 @@ DEPTH = "depth"
 
 # Structural geology primitives
 STRIKE = "strike"
+DECLINATION = "declination"
 ALPHA = "alpha"
 BETA = "beta"
 GEOLOGY_CODE = "geology_code"
-GEOLOGY_DESCRIPTION = "geology_description"
 
 
 # Generics 

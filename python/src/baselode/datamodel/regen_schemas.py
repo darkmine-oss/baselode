@@ -14,6 +14,12 @@ Writes two identical copies of the combined JSON Schema document:
    bundled into the JS package so the loader can ship the schemas to
    the browser without a network fetch.
 
+Besides the table schemas, the document carries a ``columns`` section
+with the column contract both packages share: the default source-column
+aliases, the columns hidden from strip logs, the comment column names and
+the strip-log chart options.  The JS package reads these from the bundled
+copy instead of keeping its own.
+
 A separate parity test asserts that the two copies match the
 generator's current output bit-for-bit — failures there mean someone
 edited the JSON by hand or forgot to run the regen after touching a
@@ -24,6 +30,8 @@ import json
 import sys
 from pathlib import Path
 
+import baselode.drill.columns
+import baselode.drill.data
 from baselode.datamodel.schemas import to_json_schema_all
 
 # Baselode-specific filesystem markers that prove we're inside a
@@ -68,9 +76,34 @@ JS_OUT_PATH = (
 )
 
 
+def column_contract():
+    """Return the column contract shared by the Python and JS packages.
+
+    Returns
+    -------
+    dict
+        ``column_map`` (canonical column -> source aliases, in definition
+        order), ``hidden_columns`` and ``comment_column_names`` (sorted
+        lowercase names) and ``chart_options`` (display type -> chart
+        options).
+    """
+    return {
+        "description": (
+            "Column contract shared by the Python and JavaScript packages.  "
+            "Generated from baselode.drill.data.DEFAULT_COLUMN_MAP and "
+            "baselode.drill.columns; do not edit by hand."
+        ),
+        "column_map": {key: list(aliases) for key, aliases in baselode.drill.data.DEFAULT_COLUMN_MAP.items()},
+        "hidden_columns": sorted(baselode.drill.columns.HIDDEN_COLUMNS),
+        "comment_column_names": sorted(baselode.drill.columns.COMMENT_COLUMN_NAMES),
+        "chart_options": baselode.drill.columns.CHART_OPTIONS,
+    }
+
+
 def render():
     """Render the combined schema document as a stable JSON string."""
     doc = to_json_schema_all()
+    doc["columns"] = column_contract()
     # ``ensure_ascii=False`` so unit symbols (°, …) stay as-is if any
     # are added later.  Trailing newline keeps git's "no newline at
     # end of file" warning silent.

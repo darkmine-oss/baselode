@@ -38,6 +38,8 @@ from baselode.datamodel import (
     BASELODE_DATA_MODEL_STRUCTURAL_POINT,
     BETA,
     COMMENTS,
+    DECLINATION,
+    STRIKE,
     CRS,
     DATASOURCE_HOLE_ID,
     DEPTH,
@@ -89,7 +91,9 @@ DEFAULT_COLUMN_MAP = {
     DEPTH: ["depth", "survey_depth", "surveydepth", "md", "measured_depth", "dept"],
     ALPHA: ["alpha", "alpha_angle", "alpha_angle_deg", "alpha_2"],
     BETA: ["beta", "beta_angle", "beta_angle_deg", "beta_2"],
-    COMMENTS: ["comment", "comments", "structcomment", "geology_comment", "geologycomment", "geology comment", "lithology_comment", "lithology comment", "geology_description", "geologydescription"]
+    STRIKE: ["strike", "str"],
+    DECLINATION: ["declination", "dec"],
+    COMMENTS: ["comment", "comments", "structcomment", "geology_comment", "geologycomment", "geology comment", "lithology_comment", "lithology comment", "geology_description", "geologydescription", "description"],
 }
 
 # Pivot the DEFAULT_COLUMN_MAP for efficient reverse lookup
