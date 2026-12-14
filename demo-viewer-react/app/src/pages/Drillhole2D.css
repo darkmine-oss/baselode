@@ -8,22 +8,25 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: #f5f5f5;
+  background: var(--color-background);
   box-sizing: border-box;
-  padding-left: 220px;
+  padding-left: 20px;
 }
 
 .drillhole2d-header {
-  background: white;
+  background: var(--color-surface-container-low);
+  color: var(--color-on-surface);
   padding: 20px;
-  border-bottom: 1px solid #e0e0e0;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  border-bottom: var(--border-hairline) solid var(--color-outline-variant);
 }
 
 .drillhole2d-header h1 {
   margin: 0 0 15px 0;
   font-size: 24px;
-  color: #333;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-on-surface);
 }
 
 .drillhole2d-controls {
@@ -40,17 +43,17 @@
 .file-input-label {
   display: inline-block;
   padding: 10px 20px;
-  background: var(--accent);
-  color: white;
-  border-radius: 6px;
+  background: hsl(var(--accent));
+  color: hsl(var(--accent-foreground));
+  border-radius: var(--radius);
   cursor: pointer;
   font-size: 14px;
   font-weight: 500;
-  transition: background 0.2s;
+  transition: filter 120ms ease;
 }
 
 .file-input-label:hover {
-  background: var(--accent-strong);
+  filter: brightness(0.95);
 }
 
 .file-input-label input {
@@ -65,33 +68,34 @@
 
 .select-wrapper label {
   font-size: 14px;
-  color: #555;
+  color: var(--color-on-surface-variant);
   font-weight: 500;
 }
 
 .select-wrapper select {
   padding: 8px 12px;
-  border: 1px solid #d0d0d0;
-  border-radius: 6px;
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
   font-size: 14px;
-  background: white;
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
   cursor: pointer;
   min-width: 180px;
 }
 
 .select-wrapper select:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--color-outline);
 }
 
 .drillhole-info {
   font-size: 13px;
-  color: #666;
+  color: var(--color-on-surface-variant);
   margin-left: auto;
 }
 
 .error-text {
-  color: #dc2626;
+  color: var(--color-error);
   font-size: 13px;
 }
 
@@ -138,51 +142,10 @@
   align-items: center;
 }
 
-:root.dark .baselode-log-toggle {
-  background: #24252a;
-  color: #94a3b8;
-  border-color: #34353b;
-}
-
-:root.dark .drillhole2d-container {
-  background: #1b1b1f;
-}
-
-:root.dark .drillhole2d-header {
-  background: #24252a;
-  border-bottom-color: #34353b;
-  color: #e2e8f0;
-}
-
-:root.dark .drillhole2d-header h2 {
-  color: #e2e8f0;
-}
-
-/* Strip-log cards (lib `.plot-card`) carry no colours in the bundled
-   CSS — they're host-themable on purpose.  In light mode the rules
-   above this block apply; in dark mode re-theme the chrome to match
-   the rest of the page. */
-:root.dark .plot-card {
-  background: #24252a;
-  border-color: #34353b;
-}
-
-:root.dark .plot-select {
-  background: #24252a;
-  color: #e2e8f0;
-  border-color: #34353b;
-}
-
-:root.dark .plot-title,
-:root.dark .placeholder {
-  color: #cbd5e1;
-}
-
 .plot-card {
-  background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+  background: var(--color-surface-container);
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -192,7 +155,7 @@
 }
 
 .plot-card.empty {
-  color: #888;
+  color: var(--color-on-surface-variant);
   font-size: 13px;
 }
 
@@ -213,7 +176,7 @@
 .plot-title {
   font-size: 13px;
   font-weight: 600;
-  color: #333;
+  color: var(--color-on-surface);
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -228,16 +191,17 @@
 
 .plot-select {
   padding: 6px 10px;
-  border: 1px solid #d0d0d0;
-  border-radius: 6px;
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
   font-size: 12px;
-  background: white;
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
   cursor: pointer;
 }
 
 .plot-select:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--color-outline);
 }
 
 .plotly-chart {
@@ -249,6 +213,6 @@
 
 .placeholder {
   text-align: center;
-  color: #888;
+  color: var(--color-on-surface-variant);
   font-size: 13px;
 }

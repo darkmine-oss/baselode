@@ -11,6 +11,7 @@ import {
 } from 'baselode';
 import 'baselode/style.css';
 import './PolygonBlocks.css';
+import { useTheme } from '../context/ThemeContext.jsx';
 
 function PolygonBlocks() {
   const containerRef = useRef(null);
@@ -21,6 +22,10 @@ function PolygonBlocks() {
   const [selectedBlock, setSelectedBlock] = useState(null);
   const [error, setError] = useState('');
   const [controlMode, setControlMode] = useState('orbit');
+  const { theme } = useTheme();
+  // The scene background follows the app theme; the toggle still overrides it.
+  const [darkBackground, setDarkBackground] = useState(theme === 'dark');
+  useEffect(() => { setDarkBackground(theme === 'dark'); }, [theme]);
 
   // Load demo grade blocks JSON on mount
   useEffect(() => {
@@ -144,6 +149,10 @@ function PolygonBlocks() {
     sceneRef.current?.setControlMode(controlMode);
   }, [controlMode]);
 
+  useEffect(() => {
+    sceneRef.current?.setBackground(darkBackground ? 'black' : 'white');
+  }, [darkBackground]);
+
   return (
     <div className="polygon-blocks-container">
       <div className="polygon-blocks-header">
@@ -167,6 +176,8 @@ function PolygonBlocks() {
         )}
 
         <Baselode3DControls
+          darkBackground={darkBackground}
+          onToggleDarkBackground={(e) => setDarkBackground(e.target.checked)}
           controlMode={controlMode}
           onToggleFly={() => setControlMode((m) => (m === 'orbit' ? 'fly' : 'orbit'))}
           onRecenter={() => sceneRef.current?.recenterCameraToOrigin(2000)}

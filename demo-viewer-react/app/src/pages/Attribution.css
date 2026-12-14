@@ -1,18 +1,21 @@
 .attribution-page {
-  margin-left: 200px;
+  margin-left: 0;
   padding: 2rem;
   max-width: 760px;
   min-height: 100vh;
-  background: #fff;
-  color: #222;
+  background: var(--color-background);
+  color: var(--color-on-surface);
   font-size: 0.95rem;
   line-height: 1.6;
 }
 
 .attribution-page h1 {
+  font-family: var(--font-display);
   font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   margin-bottom: 1.5rem;
-  color: #111;
+  color: var(--color-on-surface);
 }
 
 .attribution-section {
@@ -20,10 +23,12 @@
 }
 
 .attribution-section h2 {
+  font-family: var(--font-display);
   font-size: 1rem;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #555;
+  color: var(--color-on-surface-variant);
   margin-bottom: 0.5rem;
 }
 
@@ -36,17 +41,19 @@
 }
 
 .attribution-section a {
-  color: #1a5fa8;
+  color: var(--color-on-surface);
+  text-decoration: underline;
 }
 
 .attribution-section a:hover {
-  color: #0d3d6e;
+  color: var(--color-on-surface);
+  text-decoration-thickness: 2px;
 }
 
 .attribution-section blockquote {
-  border-left: 3px solid #ccc;
+  border-left: 3px solid var(--color-outline-variant);
   margin: 0.75rem 0 0;
   padding: 0.5rem 1rem;
-  color: #555;
+  color: var(--color-on-surface-variant);
   font-style: italic;
 }

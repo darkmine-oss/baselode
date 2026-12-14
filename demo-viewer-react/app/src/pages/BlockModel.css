@@ -7,17 +7,16 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #f5f5f5;
+  background: var(--color-background);
   box-sizing: border-box;
-  padding-left: 220px; /* account for overlay sidebar */
+  padding-left: 20px;
   position: relative;
 }
 
 .blockmodel-header {
-  background: white;
+  background: var(--color-surface-container-low);
   padding: 16px 20px;
-  border-bottom: 1px solid #e0e0e0;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  border-bottom: var(--border-hairline) solid var(--color-outline-variant);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -25,8 +24,11 @@
 
 .blockmodel-header h1 {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 24px;
-  color: #333;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-on-surface);
 }
 
 .blockmodel-header-meta {
@@ -37,12 +39,12 @@
 
 .blockmodel-info {
   font-size: 13px;
-  color: #666;
+  color: var(--color-on-surface-variant);
 }
 
 .blockmodel-error {
   font-size: 13px;
-  color: #c0392b;
+  color: var(--color-error);
 }
 
 .blockmodel-canvas {
@@ -63,7 +65,7 @@
   left: 50%;
   transform: translate(-50%, -50%);
   text-align: center;
-  color: #999;
+  color: var(--color-on-surface-variant);
   font-size: 18px;
 }
 

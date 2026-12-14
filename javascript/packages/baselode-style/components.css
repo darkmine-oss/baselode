@@ -104,10 +104,13 @@
   --baselode-panel-bg: var(--color-surface-container);
   --baselode-panel-fg: var(--color-on-surface);
   --baselode-panel-border: var(--border-hairline) solid var(--color-outline-variant);
+  --baselode-panel-radius: var(--radius);
+  --baselode-panel-controls-radius: var(--radius);
   --baselode-panel-muted: var(--color-on-surface-variant);
   --baselode-panel-controls-bg: var(--color-surface-container-low);
   --baselode-control-bg: var(--color-surface-container-low);
-  --baselode-control-border: var(--border-hairline) solid var(--color-outline-variant);
+  /* A colour: the library draws `1px solid var(--baselode-control-border)`. */
+  --baselode-control-border: var(--color-outline-variant);
   --baselode-popover-bg: var(--color-surface-container);
   --baselode-popover-fg: var(--color-on-surface);
   --baselode-popover-border: var(--color-outline-variant);

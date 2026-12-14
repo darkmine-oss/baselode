@@ -7,17 +7,17 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #f5f5f5;
+  background: var(--color-background);
+  color: var(--color-on-surface);
   box-sizing: border-box;
-  padding-left: 220px; /* account for overlay sidebar */
+  padding-left: 20px;
   position: relative;
 }
 
 .polygon-blocks-header {
-  background: white;
+  background: var(--color-surface-container-low);
   padding: 16px 20px;
-  border-bottom: 1px solid #e0e0e0;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  border-bottom: var(--border-hairline) solid var(--color-outline-variant);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -25,8 +25,11 @@
 
 .polygon-blocks-header h1 {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 24px;
-  color: #333;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-on-surface);
 }
 
 .polygon-blocks-header-meta {
@@ -37,12 +40,12 @@
 
 .polygon-blocks-info {
   font-size: 13px;
-  color: #666;
+  color: var(--color-on-surface-variant);
 }
 
 .polygon-blocks-error {
   font-size: 13px;
-  color: #c0392b;
+  color: var(--color-error);
 }
 
 .polygon-blocks-canvas {
@@ -63,7 +66,7 @@
   left: 50%;
   transform: translate(-50%, -50%);
   text-align: center;
-  color: #999;
+  color: var(--color-on-surface-variant);
   font-size: 18px;
 }
 
@@ -73,17 +76,22 @@
   top: 16px;
   left: 16px;
   z-index: 10;
-  background: white;
-  border-radius: 8px;
+  background: var(--color-surface-container);
+  color: var(--color-on-surface);
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
   padding: 14px 16px;
   min-width: 180px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
 .polygon-blocks-info-panel h3 {
   margin: 0 0 10px;
+  font-family: var(--font-display);
   font-size: 15px;
-  color: #222;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-on-surface);
 }
 
 .polygon-blocks-info-close {
@@ -94,13 +102,13 @@
   border: none;
   font-size: 18px;
   cursor: pointer;
-  color: #666;
+  color: var(--color-on-surface-variant);
   line-height: 1;
   padding: 0;
 }
 
 .polygon-blocks-info-close:hover {
-  color: #222;
+  color: var(--color-on-surface);
 }
 
 .polygon-blocks-attr {
@@ -109,15 +117,15 @@
   gap: 12px;
   font-size: 13px;
   padding: 3px 0;
-  border-top: 1px solid #f0f0f0;
+  border-top: var(--border-hairline) solid var(--color-outline-variant);
 }
 
 .polygon-blocks-attr-key {
-  color: #666;
+  color: var(--color-on-surface-variant);
 }
 
 .polygon-blocks-attr-val {
-  color: #222;
+  color: var(--color-on-surface);
   font-weight: 500;
 }
 
@@ -127,10 +135,11 @@
   bottom: 16px;
   left: 16px;
   z-index: 10;
-  background: rgba(255, 255, 255, 0.92);
-  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-surface-container) 90%, transparent);
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
   padding: 10px 14px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -141,13 +150,13 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #333;
+  color: var(--color-on-surface);
 }
 
 .polygon-blocks-legend-swatch {
   width: 14px;
   height: 14px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   flex-shrink: 0;
 }
 

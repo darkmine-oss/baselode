@@ -8,20 +8,22 @@
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  padding-left: 200px;
+  padding-left: 0;
+  background: var(--color-background);
+  color: var(--color-on-surface);
 }
 
 .core-photo-page-notice {
   flex-shrink: 0;
   padding: 6px 16px;
-  background: #eff6ff;
-  border-bottom: 1px solid #bfdbfe;
+  background: var(--color-surface-container-low);
+  border-bottom: var(--border-hairline) solid var(--color-outline-variant);
   font-size: 12px;
-  color: #1e40af;
+  color: var(--color-on-surface-variant);
 }
 
 .core-photo-page-notice a {
-  color: #1d4ed8;
+  color: var(--color-on-surface);
   text-decoration: underline;
 }
 
@@ -30,7 +32,7 @@
   align-items: center;
   gap: 16px;
   padding: 8px 16px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: var(--border-hairline) solid var(--color-outline-variant);
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -38,8 +40,10 @@
 .core-photo-page-header h2 {
   margin: 0;
   font-size: 16px;
+  font-family: var(--font-display);
   font-weight: 600;
-  color: #0f172a;
+  letter-spacing: -0.01em;
+  color: var(--color-on-surface);
   white-space: nowrap;
 }
 
@@ -52,23 +56,28 @@
 
 .core-photo-page-label {
   font-size: 13px;
-  color: #475569;
+  color: var(--color-on-surface-variant);
   font-weight: 500;
 }
 
 .core-photo-page-select {
   padding: 4px 8px;
-  border: 1px solid #94a3b8;
-  border-radius: 4px;
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
   font-size: 13px;
-  background: #ffffff;
-  color: #0f172a;
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
   cursor: pointer;
+}
+
+.core-photo-page-select:focus {
+  outline: none;
+  border-color: var(--color-outline);
 }
 
 .core-photo-page-hint {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--color-on-surface-variant);
   font-style: italic;
 }
 
@@ -83,7 +92,7 @@
   flex-direction: row;
   overflow: hidden;
   gap: 1px;
-  background: #cbd5e1;
+  background: var(--color-outline-variant);
 }
 
 .core-photo-page-panel {
@@ -97,8 +106,12 @@
   align-items: center;
   gap: 5px;
   font-size: 13px;
-  color: #475569;
+  color: var(--color-on-surface-variant);
   font-weight: 500;
   cursor: pointer;
   user-select: none;
+}
+
+.core-photo-page-link-label input[type='checkbox'] {
+  accent-color: var(--color-on-surface);
 }

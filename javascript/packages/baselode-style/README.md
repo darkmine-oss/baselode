@@ -23,4 +23,11 @@ Each file can also be imported on its own, for example `baselode-style/light.css
 
 ## Source
 
-`light.css`, `dark.css` and `components.css` are copied from baselode-frontend's `src/styles/` (`light.css`, `dark.css`, `app.css`) at commit `0614d3c`. Two changes: light also applies on `:root`, so it is the default without a class, and the files carry licence headers. Change the look here and copy it back, so the two apps stay the same.
+`light.css`, `dark.css` and `components.css` are copied from baselode-frontend's `src/styles/` (`light.css`, `dark.css`, `app.css`) at commit `0614d3c`. Changes from the frontend's copy:
+
+- Light also applies on `:root`, so it is the default without a class.
+- `--baselode-control-border` is a colour, as the `baselode` panels expect. The frontend's copy sets a whole border, so its log toggles and property dropdowns lose their border.
+- `--baselode-panel-radius` and `--baselode-panel-controls-radius` follow `--radius`, so the panels are square like the rest of the look.
+- The files carry licence headers.
+
+Change the look here and copy it back to baselode-frontend, so the two apps stay the same.

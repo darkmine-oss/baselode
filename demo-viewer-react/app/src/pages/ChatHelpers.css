@@ -8,28 +8,31 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: #f5f5f5;
+  background: var(--color-background);
+  color: var(--color-on-surface);
   box-sizing: border-box;
-  padding-left: 220px;
+  padding-left: 20px;
 }
 
 .chat-helpers-header {
-  background: white;
+  background: var(--color-surface-container-low);
   padding: 16px 20px;
-  border-bottom: 1px solid #e0e0e0;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  border-bottom: var(--border-hairline) solid var(--color-outline-variant);
 }
 
 .chat-helpers-header h1 {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 24px;
-  color: #333;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-on-surface);
 }
 
 .chat-helpers-subtitle {
   margin: 6px 0 0 0;
   font-size: 13px;
-  color: #666;
+  color: var(--color-on-surface-variant);
 }
 
 .chat-window {
@@ -68,13 +71,13 @@
   border-radius: 50%;
   font-size: 11px;
   font-weight: 700;
-  color: white;
 }
 
 .chat-avatar--assistant {
   width: 30px;
   height: 30px;
-  background: var(--accent, #8b1e3f);
+  background: hsl(var(--accent));
+  color: hsl(var(--accent-foreground));
 }
 
 .chat-avatar--user {
@@ -82,15 +85,16 @@
   height: 30px;
   border-radius: 14px;
   padding: 0 6px;
-  background: #475569;
+  background: var(--color-inverse-surface);
+  color: var(--color-inverse-on-surface);
 }
 
 .chat-bubble {
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 12px 14px;
   font-size: 14px;
   line-height: 1.5;
-  color: #1e293b;
+  color: var(--color-on-surface);
 }
 
 .chat-bubble p {
@@ -103,21 +107,26 @@
 
 .chat-bubble code {
   font-size: 12px;
-  background: rgba(15, 23, 42, 0.06);
-  border-radius: 4px;
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface);
+  border-radius: var(--radius);
   padding: 1px 4px;
 }
 
 .chat-bubble--user {
-  background: #475569;
-  color: white;
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface);
+  border: var(--border-hairline) solid var(--color-outline-variant);
   max-width: 70%;
 }
 
+.chat-bubble--user code {
+  background: var(--color-surface-container-highest);
+}
+
 .chat-bubble--assistant {
-  background: white;
-  border: 1px solid #e5e7eb;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+  background: var(--color-surface-container-low);
+  border: var(--border-hairline) solid var(--color-outline-variant);
   flex: 1;
   min-width: 0;
 }

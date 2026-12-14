@@ -16,6 +16,7 @@ import {
   COMMODITY_COLOURS,
   MULTI_SERIES_COLORWAY,
 } from 'baselode';
+import { useTheme } from '../context/ThemeContext.jsx';
 import 'baselode/style.css';
 import proj4 from 'proj4';
 import './Drillhole.css';
@@ -57,7 +58,10 @@ function Drillhole() {
   const [usingPrecomputed, setUsingPrecomputed] = useState(false);
   const [showStructuralDiscs, setShowStructuralDiscs] = useState(true);
   const [showStripLogs, setShowStripLogs] = useState(false);
-  const [darkBackground, setDarkBackground] = useState(false);
+  const { theme } = useTheme();
+  // The scene background follows the app theme; the toggle still overrides it.
+  const [darkBackground, setDarkBackground] = useState(theme === 'dark');
+  useEffect(() => { setDarkBackground(theme === 'dark'); }, [theme]);
   const [perspectiveLevel, setPerspectiveLevel] = useState(FOV_STEPS.length - 1);
   const [sectionAxis, setSectionAxis] = useState(null);
   const [sectionPosition, setSectionPosition] = useState(0);
@@ -229,7 +233,7 @@ function Drillhole() {
   // Background colour
   useEffect(() => {
     sceneRef.current?.setBackground(darkBackground ? 'black' : 'white');
-  }, [darkBackground]);
+  }, [darkBackground, sceneInstance]);
 
   // Strip logs
   useEffect(() => {

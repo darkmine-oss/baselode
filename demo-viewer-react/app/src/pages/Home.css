@@ -18,7 +18,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  background: #f5f5f5;
+  background: var(--color-surface-container-low);
 }
 
 .map-controls {
@@ -41,7 +41,7 @@
 
 .controls-title {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--color-on-surface);
   font-size: 0.8rem;
   padding: 4px 0;
 }
@@ -54,10 +54,17 @@
 
 .search-input {
   flex: 1;
-  border: 1px solid #d0d7de;
-  border-radius: 6px;
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
   padding: 0.35rem 0.45rem;
   font-size: 0.8rem;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: var(--color-outline);
 }
 
 .error-banner.inline {
@@ -69,7 +76,7 @@
   align-items: center;
   gap: 0.5rem;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--color-on-surface);
   cursor: pointer;
 }
 
@@ -84,51 +91,22 @@
 
 .file-input span {
   padding: 0.35rem 0.6rem;
-  background: linear-gradient(90deg, var(--accent), var(--accent-light));
-  color: #fff;
-  border-radius: 6px;
+  background: hsl(var(--accent));
+  color: hsl(var(--accent-foreground));
+  border-radius: var(--radius);
   font-size: 0.9rem;
-  box-shadow: 0 2px 8px var(--accent-glow);
+  transition: filter 120ms ease;
 }
 
-.ghost-button {
-  border: 1px solid #d9d6d2;
-  background: #fdf8f9;
-  color: #2a161c;
-  border-radius: 6px;
-  padding: 0.3rem 0.5rem;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.ghost-button.small {
-  padding: 0.25rem 0.4rem;
-  font-size: 0.78rem;
-}
-
-.ghost-button:hover {
-  background: #f4eaed;
-}
-
-.error-banner {
-  color: #b42318;
-  background: #fee4e2;
-  border: 1px solid #fda29b;
-  border-radius: 6px;
-  padding: 0.4rem 0.6rem;
-  font-size: 0.9rem;
-}
-
-.error-banner.small {
-  font-size: 0.78rem;
-  padding: 0.3rem 0.45rem;
+.file-input:hover span {
+  filter: brightness(0.95);
 }
 
 .status-banner {
-  color: #0f5132;
-  background: #d1e7dd;
-  border: 1px solid #a3cfbb;
-  border-radius: 6px;
+  color: var(--color-on-surface);
+  background: var(--color-surface-container-high);
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
   padding: 0.35rem 0.6rem;
   font-size: 0.9rem;
 }
@@ -148,7 +126,14 @@
   align-items: center;
   gap: 0.4rem;
   font-size: 0.85rem;
-  color: #0f172a;
+  color: var(--color-on-surface);
+  background: transparent;
+}
+
+/* .file-input-label is also a filled upload button in Drillhole.css /
+   Drillhole2D.css (globally loaded); keep the inline popup labels unfilled. */
+.file-input-label.inline:hover {
+  background: transparent;
 }
 
 .checkbox-row {
@@ -156,13 +141,13 @@
   align-items: center;
   gap: 0.5rem;
   font-size: 0.82rem;
-  color: #0f172a;
+  color: var(--color-on-surface);
 }
 
 .hole-popup-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(0, 0, 0, 0.45);
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -171,9 +156,9 @@
 }
 
 .hole-popup-card {
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18);
+  background: var(--color-surface-container);
+  color: var(--color-on-surface);
+  border-radius: var(--radius);
   width: 250px;
   height: 780px;
   padding: 1.25rem;
@@ -193,14 +178,16 @@
 }
 
 .hole-popup-title {
+  font-family: var(--font-display);
   font-size: 1.1rem;
-  font-weight: 700;
-  color: #0f172a;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-on-surface);
 }
 
 .hole-popup-subtitle {
   font-size: 0.85rem;
-  color: #475569;
+  color: var(--color-on-surface-variant);
 }
 
 .hole-popup-actions {
@@ -213,9 +200,9 @@
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
-  border: 1.5px solid #d0d7de;
-  background: #fff;
-  color: #475569;
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  background: transparent;
+  color: var(--color-on-surface-variant);
   font-size: 1.25rem;
   line-height: 1;
   cursor: pointer;
@@ -227,9 +214,9 @@
 }
 
 .popup-close-btn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-  border-color: #94a3b8;
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface);
+  border-color: var(--color-outline);
 }
 
 .hole-popup-body {
@@ -259,25 +246,27 @@
   flex: 1;
   min-width: 0;
   margin-left: 0.35rem;
-  border: 1px solid rgba(255,255,255,0.4);
-  border-radius: 4px;
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
   padding: 0.25rem 0.4rem;
   font-size: 0.85rem;
-  background: rgba(255,255,255,0.15);
-  color: white;
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
 }
 
 .popup-select {
   margin-left: 0.35rem;
-  border: 1px solid #d0d7de;
-  border-radius: 6px;
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
   padding: 0.25rem 0.4rem;
   font-size: 0.85rem;
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
 }
 
 .popup-meta {
   font-size: 0.82rem;
-  color: #475569;
+  color: var(--color-on-surface-variant);
 }
 
 .hole-popup-plot {
@@ -290,9 +279,9 @@
 
 .hole-popup-placeholder {
   padding: 0.75rem;
-  border: 1px dashed #d0d7de;
-  border-radius: 8px;
-  background: #f8fafc;
-  color: #475569;
+  border: var(--border-hairline) dashed var(--color-outline-variant);
+  border-radius: var(--radius);
+  background: var(--color-surface-container-low);
+  color: var(--color-on-surface-variant);
   font-size: 0.9rem;
 }
