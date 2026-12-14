@@ -3,13 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import { withDataErrorContext } from './dataErrorUtils.js';
-/**
- * Convert value to number with optional fallback
- * @private
- */function toNumber(value, fallback = undefined) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
+import { toFiniteNumber as toNumber } from './csvRowUtils.js';
 
 /**
  * Normalize hole ID value to trimmed string

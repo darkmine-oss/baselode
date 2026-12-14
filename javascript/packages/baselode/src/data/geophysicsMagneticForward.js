@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 import descriptor from './geophysics_magnetic_forward.json';
 import {boundedJSON,keys,number,label,add,object,NeedsInput,ResourceError,BackendError} from './geophysicsForwardCommon.js';
-const clone=v=>JSON.parse(JSON.stringify(v)),limits=descriptor.resources,coords=['x_m','y_m','z_m'],moments=['moment_x_A_m2','moment_y_A_m2','moment_z_up_A_m2'];
+import {clone,producer} from './geophysicsShared.js';
+const limits=descriptor.resources,coords=['x_m','y_m','z_m'],moments=['moment_x_A_m2','moment_y_A_m2','moment_z_up_A_m2'];
 const factor=descriptor.model.vacuum_magnetic_permeability/(4*Math.PI)*1e9;
 const zero=v=>v===0?0:v;
 function sum(values){const t=[0],c=[0];for(const v of values)add(t,c,0,v);return t[0]+c[0];}
@@ -40,7 +41,7 @@ function totalField(v,b){return zero(sum(v.map((x,i)=>x*(2*b[i]+x)))/(Math.hypot
  * Background is required (vector or explicit null). Every failure withholds all results.
  */
 export function calculateGeophysicsMagneticForward(request){
- const report={schema:'baselode.geophysics.magnetic_forward_result',version:1,state:'ok',issues:[],model:clone(descriptor.model),request:null,fields:[],sensitivities:[],field_units:clone(descriptor.field_units),diagnostics:{},producer:{library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1},assumptions:clone(descriptor.assumptions)};
+ const report={schema:'baselode.geophysics.magnetic_forward_result',version:1,state:'ok',issues:[],model:clone(descriptor.model),request:null,fields:[],sensitivities:[],field_units:clone(descriptor.field_units),diagnostics:{},producer:producer(),assumptions:clone(descriptor.assumptions)};
  try{
   const p=prepare(request),background=p.background_nT===null?null:['x','y','z_up'].map(k=>p.background_nT[k]),totals=p.points.map(()=>[0,0,0]),corrections=p.points.map(()=>[0,0,0]);
   for(const source of p.sources){

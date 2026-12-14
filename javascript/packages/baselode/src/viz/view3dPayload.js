@@ -2,6 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+import { toFiniteNumber as toNumber } from '../data/csvRowUtils.js';
 
 /**
  * Ensure value is an array
@@ -17,15 +18,6 @@ function toArray(rows) {
  */
 function getHoleId(row = {}) {
   return row.hole_id ?? row.holeId ?? row.id;
-}
-
-/**
- * Convert value to finite number or undefined
- * @private
- */
-function toNumber(value, fallback = undefined) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 /**

@@ -4,14 +4,15 @@ import schema from './geophysics_observations.schema.json';
 import descriptor from './geophysics_observation_qc.json';
 import { jsonValue } from './geophysicsProvenance.js';
 import { geophysicsCoordinateUnit } from './geophysicsProcessing.js';
+import {clone,isPortableNumber as number,producer} from './geophysicsShared.js';
 
-const clone = (value) => JSON.parse(JSON.stringify(value));
+
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const whitespace = '[ \t\n\r\v\f\u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]';
 const surroundingWhitespace = new RegExp(`^${whitespace}+|${whitespace}+$`, 'g');
 const trim = (value) => typeof value === 'string' ? value.replace(surroundingWhitespace, '') : value;
 const text = (value) => typeof value === 'string' && trim(value).length > 0;
-const number = (value) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1e100;
+
 const label = (value) => typeof value === 'string' && [...value].length >= 1 && [...value].length <= 128 && text(value);
 // Shared internal validation vocabulary; intentionally not re-exported by package entry points.
 export {trim as trimObservationText,text as isObservationText,label as isObservationLabel};
@@ -125,7 +126,7 @@ const group = (map, key, index) => { if (!map.has(key)) map.set(key, []); map.ge
 /** Non-destructive QC. ok means checks completed, never scientific survey acceptance. */
 export function qcGeophysicsObservations(payload, options = null) {
   const report = { schema: 'baselode.geophysics.observation_qc', version: 1, state: 'ok', issues: [],
-    producer: { library: 'baselode', version: typeof __BASELODE_VERSION__ === 'undefined' ? 'unversioned' : __BASELODE_VERSION__, algorithm_version: 1 },
+    producer: producer(),
     flags: [], segments: [], edges: [], coincident_locations: [], repeats: [], summary: {},
     coverage: { within_line_edges: 0, speed_edges: 0, skipped_speed_edges: 0, spike_windows: 0, skipped_spike_windows: 0, spike_edge_rows: 0 },
     parameters: {}, assumptions: clone(descriptor.assumptions), flags_truncated: false };

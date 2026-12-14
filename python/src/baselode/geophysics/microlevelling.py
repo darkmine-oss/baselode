@@ -35,8 +35,7 @@ def describe_microlevelling():
 
 
 def _number(value):
-    # Bound integers before float conversion so oversized JSON integers reject.
-    return type(value) in (int, float) and abs(value) <= 1e100 and math.isfinite(value)
+    return baselode.geophysics.observations._number(value)
 
 
 def _parameters(options):

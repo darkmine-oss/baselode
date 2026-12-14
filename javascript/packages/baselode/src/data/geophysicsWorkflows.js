@@ -9,11 +9,12 @@ import { jsonValue, encodeProvenance } from './geophysicsProvenance.js';
 import { createGeophysicsRaster } from './geophysicsRaster.js';
 import { geophysicsCoordinateUnit, processGeophysicsRaster } from './geophysicsProcessing.js';
 import { combineGeophysicsRasters } from './geophysicsEditing.js';
+import {clone} from './geophysicsShared.js';
 
 const microlevelling=['estimate_magnetic_microlevelling','microlevel_magnetic_grid'];
 const pointwise=['radiometric_ratios','radiometric_ternary'];
 const operations = new Map(catalogue.map((item) => [item.id, item]));
-const clone = (value) => JSON.parse(JSON.stringify(value));
+
 const identifier = (value) => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value);
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keysEqual = (value, keys) => object(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(',');

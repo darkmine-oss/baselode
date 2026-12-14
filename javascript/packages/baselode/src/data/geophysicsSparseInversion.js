@@ -3,7 +3,8 @@
 import descriptor from './geophysics_sparse_potential_field_inversion.json';
 import {boundedJSON,number,keys,NeedsInput,ResourceError} from './geophysicsForwardCommon.js';
 import {_preparePotentialFieldGridInversion} from './geophysicsPotentialFieldOperator.js';
-const clone=v=>JSON.parse(JSON.stringify(v));
+import {clone,producer} from './geophysicsShared.js';
+
 function prepare(request){
  const p=boundedJSON(request,8388608,false,300000);keys(p,['schema','version','operator_request','observed','parameters','regularization','solver','initial_values','penalty','execution'],['metadata']);if(p.schema!=='baselode.geophysics.sparse_potential_field_inversion_request'||p.version!==1)throw Error('unsupported sparse inversion schema/version');
  const execution=p.execution;keys(execution,['max_operator_calls','max_kernel_evaluations']);for(const [key,lo,hi]of [['max_operator_calls',10,16384],['max_kernel_evaluations',10,1000000000]]){number(execution[key],lo,hi);if(!Number.isInteger(execution[key]))throw Error('total execution budgets must be integers');}
@@ -20,7 +21,7 @@ function prepare(request){
 }
 export function describeGeophysicsSparsePotentialFieldInversion(){return clone(descriptor);}
 export function validateGeophysicsSparsePotentialFieldInversion(request){
- const r={schema:'baselode.geophysics.sparse_potential_field_inversion_validation',version:1,state:'ok',issues:[],request:null,active_cell_ids:[],excluded:{},diagnostics:{},predicted:null,backend:null,parameters:[],fitted_operator_request:null,misfit:null,objective:null,convergence:null,penalty_weights:null,history:[],path:[],initial_predicted:null,producer:{library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1}};
+ const r={schema:'baselode.geophysics.sparse_potential_field_inversion_validation',version:1,state:'ok',issues:[],request:null,active_cell_ids:[],excluded:{},diagnostics:{},predicted:null,backend:null,parameters:[],fitted_operator_request:null,misfit:null,objective:null,convergence:null,penalty_weights:null,history:[],path:[],initial_predicted:null,producer:producer()};
  try{const info=prepare(request);Object.assign(r,{request:info.request,active_cell_ids:info.indices.map(i=>info.request.operator_request.grid.cell_ids[i]),excluded:info.excluded,diagnostics:info.diagnostics});boundedJSON(r,16777216,true,1000000);}
  catch(error){const context=error instanceof NeedsInput,resource=error instanceof ResourceError;Object.assign(r,{state:context?'needs_input':'rejected',issues:[{code:context?'context':resource?'resource':'contract',message:error.message}],request:null,active_cell_ids:[],excluded:{},diagnostics:{}});}
  return r;

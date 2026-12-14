@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Python geophysics input checks reject an integer too large for a float (such as `10**400`) as out of range, instead of raising `OverflowError`. Observations, crossovers, alignment, gridding, equivalent sources and corrections were affected. Internally, the repeated portable-number, deep-copy and `producer` helpers in the geophysics modules, and the repeated finite-number reader in the JavaScript loaders and views, now each live in one place.
 - The light and dark Plotly templates and palettes are defined once in `baselode_style.json`, which both packages load (canonical copy in the Python package; `python scripts/sync_shared_json.py` copies it to JavaScript). The dark templates now match:
   - **Python `baselode-dark`** takes the light template's typography and axis lines: Inter, system-ui at 12 px (titles 14 px, title at x = 0.05), and visible x and y axis lines. Before, it used 14 px text, 22 px left-anchored titles and no axis lines.
   - **JavaScript `BASELODE_DARK_TEMPLATE`** gains Python's dark backgrounds for ternary, polar and 3D plots. Before, dark ternary plots drew on a white triangle that hid their light points.

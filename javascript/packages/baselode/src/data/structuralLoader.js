@@ -6,6 +6,9 @@ import Papa from 'papaparse';
 import { standardizeColumns } from './keying.js';
 import { withDataErrorContext } from './dataErrorUtils.js';
 import { HOLE_ID, FROM, TO, DEPTH, DIP, AZIMUTH } from './datamodel.js';
+import { toFiniteNumber } from './csvRowUtils.js';
+
+const toNumber = (value) => toFiniteNumber(value, null);
 
 /**
  * Normalize a raw CSV row to standardized column names.
@@ -27,15 +30,6 @@ function detectSchema(rows) {
   if (hasInterval) return 'interval';
   if (hasPoint) return 'point';
   return null;
-}
-
-/**
- * Coerce a value to a finite number or null.
- * @private
- */
-function toNumber(v) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
 }
 
 /**

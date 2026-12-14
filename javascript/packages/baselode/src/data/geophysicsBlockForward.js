@@ -4,6 +4,7 @@ import descriptor from './geophysics_block_forward.json';
 import {boundedJSON,number,label,object,NeedsInput,ResourceError} from './geophysicsForwardCommon.js';
 import {validateGeophysicsGravityPrisms} from './geophysicsGravityPrisms.js';
 import {validateGeophysicsMagneticPrisms} from './geophysicsMagneticPrisms.js';
+import {producer} from './geophysicsShared.js';
 function keys(value,required,optional=[]){if(!object(value)||Object.keys(value).some(k=>!required.includes(k)&&!optional.includes(k)))throw Error('unknown fields or invalid object');const nullable=['active_column','background_nT','min_distance_m','parent_size'];if(required.some(k=>!Object.hasOwn(value,k)||(value[k]===null&&!nullable.includes(k))))throw new NeedsInput('supply every required block forward field');}
 const J=['magnetization_x_A_m','magnetization_y_A_m','magnetization_z_up_A_m'];
 export function describeGeophysicsBlockForward(){return JSON.parse(JSON.stringify(descriptor));}
@@ -41,6 +42,6 @@ function prepare(request){
 }
 /** Native core preparation; numerical execution uses Python baselode[potential-fields]. */
 export function prepareGeophysicsBlockForward(request){
- const report={schema:'baselode.geophysics.block_forward_preparation',version:1,state:'ok',issues:[],request:null,batches:[],cell_ids:[],inactive_ids:[],diagnostics:{},producer:{library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1}};
+ const report={schema:'baselode.geophysics.block_forward_preparation',version:1,state:'ok',issues:[],request:null,batches:[],cell_ids:[],inactive_ids:[],diagnostics:{},producer:producer()};
  try{Object.assign(report,prepare(request));boundedJSON(report,8388608,true);}catch(error){const context=error instanceof NeedsInput,resource=error instanceof ResourceError;Object.assign(report,{state:context?'needs_input':'rejected',issues:[{code:context?'context':resource?'resource':'contract',message:error.message}],request:null,batches:[],cell_ids:[],inactive_ids:[],diagnostics:{}});}return report;
 }

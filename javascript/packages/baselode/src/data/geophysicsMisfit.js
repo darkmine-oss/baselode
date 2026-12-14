@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 import descriptor from './geophysics_misfit.json';
 import {boundedJSON,keys,number,label,object,add,NeedsInput,ResourceError} from './geophysicsForwardCommon.js';
-const clone=v=>JSON.parse(JSON.stringify(v)),coords=['x_m','y_m','z_m'];
+import {clone,producer} from './geophysicsShared.js';
+const coords=['x_m','y_m','z_m'];
 const sum=v=>{const t=[0],c=[0];for(const x of v)add(t,c,0,x);return t[0]+c[0];};
 const rms=v=>{const scale=Math.max(...v.map(Math.abs));return scale?scale*Math.sqrt(sum(v.map(x=>(x/scale)**2))/v.length):0;};
 function distance(d){const scale=Math.max(...d.map(Math.abs));if(!scale)return 0;const [x,y,z]=d.map(v=>v/scale);return scale*Math.sqrt((x*x+y*y)+z*z);}
@@ -24,7 +25,7 @@ function prepare(request){
 function statistics(rows,weighted){if(!rows.length)return null;const r=rows.map(v=>v.residual),n=r.length,sse=sum(r.map(v=>v*v)),z=rows.map(v=>v.normalized_residual),chi=weighted?sum(z.map(v=>v*v)):null;return {count:n,bias:sum(r)/n,mae:sum(r.map(Math.abs))/n,rmse:rms(r),max_abs:Math.max(...r.map(Math.abs)),sse,chi_squared:chi,normalized_rmse:weighted?rms(z):null};}
 /** Match exact IDs and compatible quantities/frames; return immutable residual/QC reports. */
 export function calculateGeophysicsMisfit(request){
- const report={schema:'baselode.geophysics.misfit_result',version:1,state:'ok',issues:[],request:null,rows:[],groups:[],summary:null,unmatched_predicted_ids:[],units:null,producer:{library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1},assumptions:clone(descriptor.assumptions)};
+ const report={schema:'baselode.geophysics.misfit_result',version:1,state:'ok',issues:[],request:null,rows:[],groups:[],summary:null,unmatched_predicted_ids:[],units:null,producer:producer(),assumptions:clone(descriptor.assumptions)};
  try{
   const p=prepare(request),observed=p.observed.records,predicted=p.predicted.records,lookup=new Map(predicted.map(r=>[r.id,r])),ids=new Set(observed.map(r=>r.id)),o=p.options,weighted=o.weighting==='standard_deviation',unmatched=predicted.filter(r=>!ids.has(r.id)).map(r=>r.id);if(o.coverage_policy==='complete'&&(unmatched.length||observed.some(r=>!lookup.has(r.id))))throw new NeedsInput('complete coverage requires identical ID sets');
   const rows=[],pairs=[],groups=new Map();

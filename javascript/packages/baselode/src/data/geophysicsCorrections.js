@@ -8,8 +8,9 @@ import { createGeophysicsObservations, qcGeophysicsObservations, unicodeStrings 
 import { jsonValue, appendInput, encodeProvenance } from './geophysicsProvenance.js';
 import { geophysicsCoordinateUnit } from './geophysicsProcessing.js';
 import { computeCrossovers, crossoverSum, crossoverRms, describeGeophysicsCrossovers, CrossoverResourceError } from './geophysicsCrossovers.js';
+import {clone,producer} from './geophysicsShared.js';
 export { describeGeophysicsCrossovers };
-const clone = (value) => JSON.parse(JSON.stringify(value));
+
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = (value, names) => object(value) && Object.keys(value).length === names.length && names.every((name) => Object.hasOwn(value, name));
 const spaces = '[ \\t\\n\\r\\v\\f\\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]';
@@ -27,7 +28,6 @@ const aliases = new Map(Object.entries(descriptor.catalogue).flatMap(([name, ite
 const canonical = (value) => typeof value === 'string' ? aliases.get(value.toLowerCase().replace(/[ _-]/g, '')) : undefined;
 class NeedsInput extends Error {}
 class ResourceError extends Error {}
-const producer = () => ({ library: 'baselode', version: typeof __BASELODE_VERSION__ === 'undefined' ? 'unversioned' : __BASELODE_VERSION__, algorithm_version: 1 });
 /** Independent ledger/schema/alias/parameter contracts. No asynchronous work. */
 export function describeGeophysicsCorrections() { return clone(descriptor); }
 function report(operation) { return { schema: 'baselode.geophysics.corrections', version: 1, operation, state: 'ok', issues: [], observations: null, ledger: null, states: {}, proposals: [], diagnostics: {}, parameters: {}, producer: producer(), assumptions: clone(descriptor.assumptions) }; }

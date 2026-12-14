@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 import descriptor from './geophysics_gravity_forward.json';
 import {boundedJSON,keys,number,label,add,object,NeedsInput,ResourceError,BackendError} from './geophysicsForwardCommon.js';
-const clone=v=>JSON.parse(JSON.stringify(v));
+import {clone,producer} from './geophysicsShared.js';
+
 const limits=descriptor.resources,coords=['x_m','y_m','z_m'],G=descriptor.model.gravitational_constant;
 /** Independent synthetic-response schemas, model constants, conventions and budgets. */
 export function describeGeophysicsGravityForward(){return clone(descriptor);}
@@ -64,7 +65,7 @@ function field(id,v){
  * See describeGeophysicsGravityForward() for required geometry, units and budgets.
  */
 export function calculateGeophysicsGravityForward(request){
-  const report={schema:'baselode.geophysics.gravity_forward_result',version:1,state:'ok',issues:[],model:clone(descriptor.model),request:null,fields:[],sensitivities:[],field_units:clone(descriptor.field_units),diagnostics:{},producer:{library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1},assumptions:clone(descriptor.assumptions)};
+  const report={schema:'baselode.geophysics.gravity_forward_result',version:1,state:'ok',issues:[],model:clone(descriptor.model),request:null,fields:[],sensitivities:[],field_units:clone(descriptor.field_units),diagnostics:{},producer:producer(),assumptions:clone(descriptor.assumptions)};
   try{
     const p=prepare(request),totals=p.points.map(()=>[0,0,0,0]),corrections=p.points.map(()=>[0,0,0,0]);
     for(const source of p.sources){

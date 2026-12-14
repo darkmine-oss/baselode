@@ -39,7 +39,7 @@ def describe_regional_trend():
 
 
 def _number(value):
-    return type(value) in (int, float) and abs(value) <= 1e100 and math.isfinite(value)
+    return baselode.geophysics.observations._number(value)
 
 
 def _label(value):

@@ -5,10 +5,11 @@ import { createGeophysicsObservations } from './geophysicsObservations.js';
 import { geophysicsCoordinateUnit } from './geophysicsProcessing.js';
 import { jsonValue, inputRecord, encodeProvenance } from './geophysicsProvenance.js';
 import { createGeophysicsRaster } from './geophysicsRaster.js';
+import {clone,isPortableNumber as number,producer} from './geophysicsShared.js';
 
-const clone = (value) => JSON.parse(JSON.stringify(value));
+
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const number = (value) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1e100;
+
 const spaces = '[ \\t\\n\\r\\v\\f\\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]';
 const surrounding = new RegExp(`^${spaces}+|${spaces}+$`, 'g');
 const trim = (value) => typeof value === 'string' ? value.replace(surrounding, '') : value;
@@ -29,7 +30,7 @@ function sum(values) {
 export function describeGeophysicsGridding() { return clone(descriptor); }
 function report(kind) {
   return { schema: `baselode.geophysics.${kind}`, version: 1, state: 'ok', issues: [],
-    producer: { library: 'baselode', version: typeof __BASELODE_VERSION__ === 'undefined' ? 'unversioned' : __BASELODE_VERSION__, algorithm_version: 1 },
+    producer: producer(),
     parameters: {}, diagnostics: {}, assumptions: clone(descriptor.assumptions) };
 }
 function errorResult(result, error) {

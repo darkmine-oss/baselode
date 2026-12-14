@@ -6,7 +6,8 @@ import magneticVector from './geophysics_magnetic_vector_inversion.json';
 import {boundedJSON,keys,number,label,object,NeedsInput,ResourceError} from './geophysicsForwardCommon.js';
 import {prepareGeophysicsBlockForward} from './geophysicsBlockForward.js';
 import {calculateGeophysicsMisfit} from './geophysicsMisfit.js';
-const descriptors={density,susceptibility,magnetic_vector:magneticVector},clone=v=>JSON.parse(JSON.stringify(v));
+import {clone,producer} from './geophysicsShared.js';
+const descriptors={density,susceptibility,magnetic_vector:magneticVector};
 export function describeGeophysicsDensityInversion(){return clone(density);}
 function raiseValidation(report){if(report.state==='ok')return;const {code,message}=report.issues[0];if(code==='context')throw new NeedsInput(message);if(code==='resource')throw new ResourceError(message);throw Error(message);}
 const J=['magnetization_x_A_m','magnetization_y_A_m','magnetization_z_up_A_m'];
@@ -45,7 +46,7 @@ function prepare(request,kind){
  const diagnostics={active_cells:n,observations:total,parameters:expected.length,pair_count:n*m,edge_count:r.edges.length};if(kind==='magnetic_vector')Object.assign(diagnostics,{dataset_count:observations.length,prediction_points:m});return {request:p,diagnostics};
 }
 function validate(request,kind){
- const report={schema:'baselode.geophysics.'+kind+'_inversion_validation',version:1,state:'ok',issues:[],request:null,diagnostics:{},producer:{library:'baselode',version:typeof __BASELODE_VERSION__==='undefined'?'unversioned':__BASELODE_VERSION__,algorithm_version:1}};
+ const report={schema:'baselode.geophysics.'+kind+'_inversion_validation',version:1,state:'ok',issues:[],request:null,diagnostics:{},producer:producer()};
  try{Object.assign(report,prepare(request,kind));boundedJSON(report,descriptors[kind].resources.max_result_bytes,true);}catch(error){const context=error instanceof NeedsInput,resource=error instanceof ResourceError;Object.assign(report,{state:context?'needs_input':'rejected',issues:[{code:context?'context':resource?'resource':'contract',message:error.message}],request:null,diagnostics:{}});}return report;
 }
 /** Core-only contract validation; Python baselode[inversion] performs numerical fitting. */
