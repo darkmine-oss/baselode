@@ -27,6 +27,7 @@ so downstream functions can expect consistent keys.
 import pandas as pd
 import geopandas as gpd
 
+import baselode.datamodel
 from baselode.datamodel import (
     ALPHA,
     AZIMUTH,
@@ -38,8 +39,6 @@ from baselode.datamodel import (
     BASELODE_DATA_MODEL_STRUCTURAL_POINT,
     BETA,
     COMMENTS,
-    DECLINATION,
-    STRIKE,
     CRS,
     DATASOURCE_HOLE_ID,
     DEPTH,
@@ -91,8 +90,8 @@ DEFAULT_COLUMN_MAP = {
     DEPTH: ["depth", "survey_depth", "surveydepth", "md", "measured_depth", "dept"],
     ALPHA: ["alpha", "alpha_angle", "alpha_angle_deg", "alpha_2"],
     BETA: ["beta", "beta_angle", "beta_angle_deg", "beta_2"],
-    STRIKE: ["strike", "str"],
-    DECLINATION: ["declination", "dec"],
+    baselode.datamodel.STRIKE: ["strike", "str"],
+    baselode.datamodel.DECLINATION: ["declination", "dec"],
     COMMENTS: ["comment", "comments", "structcomment", "geology_comment", "geologycomment", "geology comment", "lithology_comment", "lithology comment", "geology_description", "geologydescription", "description"],
 }
 
@@ -407,7 +406,9 @@ def load_geology(source, source_column_map=None, flat=True, keep_all=True, **kwa
             df,
             label="Geology",
             code_candidates=[GEOLOGY_CODE, "lith_code", "code"],
-            value_candidates=[COMMENTS, "geology_value", "value", "description"],
+            # Explicit value columns win over free-text comments (which now
+            # include source "description" columns).
+            value_candidates=["geology_value", "value", COMMENTS],
         )
 
     required_cols = set(BASELODE_DATA_MODEL_DRILL_GEOLOGY.keys())

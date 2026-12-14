@@ -47,6 +47,16 @@ describe('column contract shared with Python', () => {
     expect(row).toMatchObject({ hole_id: 'A', comments: 'fresh basalt', strike: 45, declination: 1.5 });
   });
 
+  it('keeps the first populated value when several columns map to comments', () => {
+    const rows = standardizeColumns([
+      { Description: 'Joint', StructComment: null },
+      { StructComment: 'Vein', Description: '' },
+      { Comment: undefined, GeologyDescription: 'Basalt', comments: 'later' },
+      { Description: null, StructComment: '' },
+    ]);
+    expect(rows.map((row) => row.comments)).toEqual(['Joint', 'Vein', 'Basalt', null]);
+  });
+
   it('hides merge and source bookkeeping columns from strip logs', () => {
     const { byType: types } = classifyColumns([{ _source: 'a.csv', companyholeid_x: 'H1', companyholeid_y: 'H1', cu: 1.2 }]);
     expect(types._source).toBe('hidden');

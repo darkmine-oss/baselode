@@ -23,7 +23,12 @@ Two layers:
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
+
+import baselode.datamodel.regen_schemas
+import baselode.drill.columns
+import baselode.drill.data
 
 from baselode.datamodel.schemas import (
     ALL_MODELS,
@@ -149,10 +154,6 @@ class TestColumnContract:
     """The ``columns`` section the JS package reads its column metadata from."""
 
     def test_contract_mirrors_python_column_metadata(self):
-        import baselode.drill.columns
-        import baselode.drill.data
-        import baselode.datamodel.regen_schemas
-
         columns = json.loads(baselode.datamodel.regen_schemas.render())["columns"]
         assert columns["column_map"] == baselode.drill.data.DEFAULT_COLUMN_MAP
         assert columns["hidden_columns"] == sorted(baselode.drill.columns.HIDDEN_COLUMNS)
@@ -160,11 +161,25 @@ class TestColumnContract:
         assert columns["chart_options"] == baselode.drill.columns.CHART_OPTIONS
 
     def test_geology_text_maps_to_comments(self):
-        import pandas as pd
-        import baselode.drill.data
-
         df = baselode.drill.data.standardize_columns(pd.DataFrame({
             "HoleID": ["A"], "Geology_Description": ["fresh basalt"], "STR": [45], "Dec": [1.5],
         }))
         assert list(df.columns) == ["hole_id", "comments", "strike", "declination"]
         assert "geology_description" not in baselode.drill.data.DEFAULT_COLUMN_MAP
+
+    def test_first_populated_alias_wins(self):
+        df = baselode.drill.data.standardize_columns(pd.DataFrame({
+            "Description": ["Joint", None], "StructComment": [None, "Vein"],
+        }))
+        assert df["comments"].tolist() == ["Joint", "Vein"]
+
+    def test_long_geology_pivots_explicit_values_over_descriptions(self):
+        long = pd.DataFrame({
+            "hole_id": ["A", "A"], "from": [0.0, 0.0], "to": [10.0, 10.0],
+            "geology_code": ["lith1", "weath"], "geology_value": ["BIF", "OX"],
+            "description": ["banded iron", "banded iron"],
+        })
+        wide = baselode.drill.data.load_geology(long, flat=False, keep_all=True)
+        assert len(wide) == 1
+        assert wide["lith1"].tolist() == ["BIF"]
+        assert wide["weath"].tolist() == ["OX"]

@@ -32,9 +32,20 @@ function columnLookup(sourceColumnMap) {
   return lookup;
 }
 
+function isMissingValue(value) {
+  return value === undefined || value === null || value === '' || Number.isNaN(value);
+}
+
+// When several source columns map to one name, the first one holding a value
+// wins, as pandas' groupby().first() does in the Python standardize_columns
+// (an empty CSV cell is NaN there, so '' counts as missing).
 function renameRow(row, mapColumn) {
   const renamed = {};
-  for (const col of Object.keys(row)) renamed[mapColumn(col)] = row[col];
+  for (const col of Object.keys(row)) {
+    const key = mapColumn(col);
+    const value = row[col];
+    if (!Object.hasOwn(renamed, key) || (isMissingValue(renamed[key]) && !isMissingValue(value))) renamed[key] = value;
+  }
   return renamed;
 }
 

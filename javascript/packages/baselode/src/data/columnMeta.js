@@ -14,7 +14,7 @@
  * column contract generated from Python into ``baselode_schemas.json``
  * (``python -m baselode.datamodel.regen_schemas``), so the two packages agree.
  */
-import schemasDoc from './baselode_schemas.json';
+import schemasDoc from './baselode_schemas.json' with { type: 'json' };
 
 const COLUMN_CONTRACT = schemasDoc.columns;
 

@@ -15,7 +15,7 @@
  * The default column aliases come from the generated column contract in
  * ``baselode_schemas.json`` (``python -m baselode.datamodel.regen_schemas``).
  */
-import schemasDoc from './baselode_schemas.json';
+import schemasDoc from './baselode_schemas.json' with { type: 'json' };
 
 // --- Drilling and sampling primitives ---
 export const DATASOURCE = "datasource";
