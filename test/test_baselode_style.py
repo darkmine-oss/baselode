@@ -80,7 +80,7 @@ def test_default_striplog_leaves_room_for_depth_labels():
     assert fig.layout.yaxis.automargin is True
 
 
-def test_tadpole_log_hovers_along_depth():
+def test_tadpole_log_hovers_the_nearest_head():
     df = pd.DataFrame({"depth": [10.0, 20.0], "dip": [45.0, 45.0], "azimuth": [90.0, 180.0]})
     fig = baselode.drill.view.plot_tadpole_log(df, md_col="depth", dip_col="dip", az_col="azimuth")
-    assert fig.layout.hovermode == "y unified"
+    assert fig.layout.hovermode == "closest"

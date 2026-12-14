@@ -1922,9 +1922,10 @@ def plot_tadpole_log(df,
     fig.update_layout(
         template=template if template is not None else BASELODE_TEMPLATE_NAME,
         margin=dict(l=40, r=10, t=10, b=40),
-        # Hover along depth, as the JS tadpole log does: the template's
-        # 'x unified' would pick by dip and show another depth's reading.
-        hovermode="y unified",
+        # Hover the nearest head, as the JS tadpole log does: the template's
+        # 'x unified' picks readings by dip, and 'y unified' would hide a
+        # second reading at the same depth.
+        hovermode="closest",
         xaxis=dict(
             title="Dip (°)",
             range=[-2, 95],
