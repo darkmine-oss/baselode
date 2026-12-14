@@ -609,13 +609,31 @@ function Drillhole() {
         />
         {selectedHole && (
           <div className="selection-popup">
-            <div className="selection-header">Drillhole selected</div>
-            <div className="selection-body">
-              <div><strong>Hole ID:</strong> {selectedHole.holeId}</div>
-              <div><strong>Project:</strong> {selectedHole.project || 'N/A'}</div>
-              {Number.isFinite(selectedHole.md) && <div><strong>Depth:</strong> {selectedHole.md.toFixed(1)} m</div>}
-              <div className="selection-hint">F frames it · . pivots on it</div>
-            </div>
+            {selectedHole.type === 'structure' ? (
+              // The scene reports disc clicks through the drillhole click
+              // handler, as the measurement's fields with type 'structure'.
+              <>
+                <div className="selection-header">Structure selected</div>
+                <div className="selection-body">
+                  {selectedHole.structure_type && <div><strong>Type:</strong> {selectedHole.structure_type}</div>}
+                  <div><strong>Hole ID:</strong> {selectedHole.hole_id ?? 'N/A'}</div>
+                  {selectedHole.depth != null && Number.isFinite(Number(selectedHole.depth)) && <div><strong>Depth:</strong> {Number(selectedHole.depth).toFixed(1)} m</div>}
+                  {Number.isFinite(selectedHole.dip) && <div><strong>Dip:</strong> {selectedHole.dip.toFixed(0)}°</div>}
+                  {Number.isFinite(selectedHole.azimuth) && <div><strong>Azimuth:</strong> {selectedHole.azimuth.toFixed(0)}°</div>}
+                  {selectedHole.comments && <div><strong>Comments:</strong> {selectedHole.comments}</div>}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="selection-header">Drillhole selected</div>
+                <div className="selection-body">
+                  <div><strong>Hole ID:</strong> {selectedHole.holeId}</div>
+                  <div><strong>Project:</strong> {selectedHole.project || 'N/A'}</div>
+                  {Number.isFinite(selectedHole.md) && <div><strong>Depth:</strong> {selectedHole.md.toFixed(1)} m</div>}
+                  <div className="selection-hint">F frames it · . pivots on it</div>
+                </div>
+              </>
+            )}
             <button className="ghost-button" type="button" onClick={() => setSelectedHole(null)}>
               Close
             </button>
