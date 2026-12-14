@@ -3,6 +3,7 @@
   "private": true,
   "workspaces": [
     "javascript/packages/baselode",
+    "javascript/packages/baselode-style",
     "demo-viewer-react/app"
   ]
 }

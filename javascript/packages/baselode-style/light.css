@@ -1,0 +1,182 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Gothic Alabaster — Light theme tokens
+ *
+ * Two layers in this file:
+ *   1. Raw token vars   (`--color-*`, `--space-*`, `--type-*`)  ← canonical
+ *   2. Tailwind/shadcn aliases (`--background`, `--primary`, …) ← HSL channels
+ *      so `hsl(var(--token))` setups in tailwind.config.js work unchanged.
+ *
+ * Apply by importing once. Use `:root` for light-default, or `.light`
+ * if pairing with the dark stylesheet on `.dark`.
+ *
+ * Token shape is harmonized with dark/tokens.css — same keys exist in both.
+ * Light values reflect the gothic-vertical brand: dramatic stack rhythm,
+ * tighter inline rhythm (tall narrow columns).
+ */
+
+/* baselode-style: light is also the default when <html> has neither class
+   (dark.css comes later at the same specificity, so `.dark` still wins). */
+:root,
+.light {
+  /* ─── Color · Surface ─────────────────────────────────────────── */
+  --color-background: #f9f9f9;
+  --color-on-background: #1a1c1c;
+  --color-surface: #f9f9f9;
+  --color-surface-dim: #dadada;
+  --color-surface-bright: #f9f9f9;
+  --color-surface-variant: #e2e2e2;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f3f3f3;
+  --color-surface-container: #eeeeee;
+  --color-surface-container-high: #e8e8e8;
+  --color-surface-container-highest: #e2e2e2;
+  --color-on-surface: #1a1c1c;
+  --color-on-surface-variant: #4c4546;
+  --color-inverse-surface: #2f3131;
+  --color-inverse-on-surface: #f1f1f1;
+  --color-outline: #7e7576;
+  --color-outline-variant: #cfc4c5;
+  --color-surface-tint: #5e5e5e;
+
+  /* ─── Color · Primary (deep black structural) ─────────────────── */
+  --color-primary: #000000;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #1b1b1b;
+  --color-on-primary-container: #848484;
+  --color-inverse-primary: #c6c6c6;
+  --color-primary-fixed: #e2e2e2;
+  --color-primary-fixed-dim: #c6c6c6;
+  --color-on-primary-fixed: #1b1b1b;
+  --color-on-primary-fixed-variant: #474747;
+
+  /* ─── Color · Secondary (pale-lemon family lives here) ────────── */
+  --color-secondary: #62603d;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #e9e4b8;
+  --color-on-secondary-container: #686643;
+  --color-secondary-fixed: #e9e4b8;
+  --color-secondary-fixed-dim: #ccc89e;
+  --color-on-secondary-fixed: #1e1c03;
+  --color-on-secondary-fixed-variant: #4a4828;
+
+  /* ─── Color · Tertiary ────────────────────────────────────────── */
+  --color-tertiary: #000000;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #1c1b1b;
+  --color-on-tertiary-container: #858383;
+  --color-tertiary-fixed: #e5e2e1;
+  --color-tertiary-fixed-dim: #c8c6c5;
+  --color-on-tertiary-fixed: #1c1b1b;
+  --color-on-tertiary-fixed-variant: #474646;
+
+  /* ─── Color · Error ───────────────────────────────────────────── */
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
+
+  /* ─── Typography ──────────────────────────────────────────────── */
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Lexend", "Inter", system-ui, sans-serif;
+  --font-gothic: "PlainGermanica", "Lexend", serif;
+
+  --type-display-gothic-size: 64px;
+  --type-display-gothic-weight: 400;
+  --type-display-gothic-line: 1.1;
+  --type-display-gothic-tracking: 0.05em;
+
+  --type-display-lg-size: 48px;
+  --type-display-lg-weight: 600;
+  --type-display-lg-line: 1.1;
+  --type-display-lg-tracking: -0.02em;
+
+  --type-headline-lg-size: 32px;
+  --type-headline-lg-weight: 500;
+  --type-headline-lg-line: 1.2;
+  --type-headline-lg-tracking: -0.01em;
+
+  --type-headline-md-size: 24px;
+  --type-headline-md-weight: 500;
+  --type-headline-md-line: 1.2;
+  --type-headline-md-tracking: 0em;
+
+  --type-body-lg-size: 18px;
+  --type-body-lg-weight: 400;
+  --type-body-lg-line: 1.6;
+  --type-body-lg-tracking: 0em;
+
+  --type-body-md-size: 16px;
+  --type-body-md-weight: 400;
+  --type-body-md-line: 1.6;
+  --type-body-md-tracking: 0em;
+
+  --type-label-caps-size: 12px;
+  --type-label-caps-weight: 700;
+  --type-label-caps-line: 1;
+  --type-label-caps-tracking: 0.1em;
+
+  --type-code-alt-size: 14px;
+  --type-code-alt-weight: 400;
+  --type-code-alt-line: 1.4;
+  --type-code-alt-tracking: 0.05em;
+
+  /* ─── Spacing ─────────────────────────────────────────────────── *
+   * stack-* = vertical rhythm (taller in light to evoke gothic     *
+   *           arches and "high ceilings")                          *
+   * inline-* = horizontal rhythm (tighter in light to favor narrow *
+   *            columns over wide squat blocks)                     */
+  --space-unit: 4px;
+  --space-gutter: 24px;
+  --space-margin: 48px;
+
+  --space-stack-xs: 8px;
+  --space-stack-sm: 12px;
+  --space-stack-md: 24px;
+  --space-stack-lg: 40px;
+  --space-stack-xl: 64px;
+
+  --space-inline-xs: 4px;
+  --space-inline-sm: 8px;
+  --space-inline-md: 16px;
+  --space-inline-lg: 24px;
+  --space-inline-xl: 32px;
+
+  /* ─── Shape & border ──────────────────────────────────────────── */
+  --radius: 0px;
+  --border-hairline: 1px;
+
+  /* ─── Tailwind / shadcn HSL aliases ───────────────────────────── *
+   * Format: "H S% L%" — consumed via hsl(var(--token)) in CSS.    *
+   * Mapping faithful to the M3 light scheme: --primary = #000.    *
+   * Lemon highlight is exposed via --accent for cross-theme        *
+   * "highlight button" parity with dark.                           */
+  --background: 0 0% 97.6%;          /* #f9f9f9 */
+  --foreground: 180 3% 11%;          /* #1a1c1c */
+
+  --card: 0 0% 93%;                  /* surface-container #eeeeee */
+  --card-foreground: 180 3% 11%;
+  --popover: 0 0% 100%;              /* surface-container-lowest #fff */
+  --popover-foreground: 180 3% 11%;
+
+  --primary: 0 0% 0%;                /* #000000 */
+  --primary-foreground: 0 0% 100%;   /* #ffffff */
+
+  --secondary: 53 53% 81%;           /* secondary-container #e9e4b8 (lemon) */
+  --secondary-foreground: 57 21% 34%;/* on-secondary-container #686643 */
+
+  --muted: 0 0% 95%;                 /* surface-container-low #f3f3f3 */
+  --muted-foreground: 354 5% 28%;    /* on-surface-variant #4c4546 */
+
+  --accent: 53 53% 81%;              /* lemon highlight (#e9e4b8) */
+  --accent-foreground: 0 0% 0%;      /* black label per brand spec */
+
+  --destructive: 0 75% 42%;          /* error #ba1a1a */
+  --destructive-foreground: 0 0% 100%;
+
+  --border: 354 11% 79%;             /* outline-variant #cfc4c5 */
+  --input: 354 11% 79%;
+  --ring: 0 0% 0%;                   /* black focus ring on light */
+}

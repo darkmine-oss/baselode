@@ -1,0 +1,13 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The Baselode look: light and dark design tokens, document defaults and
+ * shared widgets. Light applies by default; add class="dark" to <html> for
+ * the dark scheme (class="light" also selects light). Fonts are separate:
+ * import 'baselode-style/fonts.css' or load Inter and Lexend yourself.
+ */
+@import './light.css';
+@import './dark.css';
+@import './base.css';
+@import './components.css';
