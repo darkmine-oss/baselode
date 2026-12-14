@@ -225,7 +225,15 @@ function normalizeAxisTitle(t) {
   return typeof t === 'string' ? { text: t } : t;
 }
 
-function applyStriplogLayoutDefaults(layout = {}) {
+/**
+ * Strip-log layout defaults shared by the drillhole and structural builders:
+ * compact margin (unless the layout sets one), depth-wise unified hover and
+ * small axis fonts. Axis titles may be strings or Plotly title objects.
+ *
+ * @param {Object} [layout] - Plotly layout to extend
+ * @returns {Object} The layout with the strip-log defaults applied
+ */
+export function applyStriplogLayoutDefaults(layout = {}) {
   const xTitle = normalizeAxisTitle(layout.xaxis && layout.xaxis.title);
   const yTitle = normalizeAxisTitle(layout.yaxis && layout.yaxis.title);
   return {
