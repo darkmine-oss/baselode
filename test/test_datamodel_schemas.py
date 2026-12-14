@@ -183,3 +183,29 @@ class TestColumnContract:
         assert len(wide) == 1
         assert wide["lith1"].tolist() == ["BIF"]
         assert wide["weath"].tolist() == ["OX"]
+
+    def test_blank_alias_does_not_hide_a_populated_one(self):
+        df = baselode.drill.data.standardize_columns(pd.DataFrame({
+            "Description": ["", "", None], "StructComment": ["Vein", "", None], "Dip": [10, 20, 30],
+        }))
+        assert df["comments"].tolist()[:2] == ["Vein", ""]
+        assert pd.isna(df["comments"].iloc[2])
+        assert df["dip"].tolist() == [10, 20, 30]
+
+    def test_long_geology_keeps_comments_out_of_the_interval_keys(self):
+        long = pd.DataFrame({
+            "hole_id": ["A", "A", "A", "A"], "from": [0.0, 0.0, 10.0, 10.0], "to": [10.0, 10.0, 20.0, 20.0],
+            "geology_code": ["lith1", "weath", "lith1", "weath"], "geology_value": ["BIF", "OX", "GRN", "FR"],
+            "description": ["banded iron", None, "granite", "fresh granite"],
+        })
+        wide = baselode.drill.data.load_geology(long, flat=False, keep_all=True)
+        assert wide["lith1"].tolist() == ["BIF", "GRN"]
+        assert wide["weath"].tolist() == ["OX", "FR"]
+        assert wide["comments"].tolist() == ["banded iron", "granite"]
+
+    def test_geology_model_keeps_comments(self):
+        geology = pd.DataFrame({
+            "HoleID": ["A"], "From": [0.0], "To": [10.0], "Lith1": ["FG"], "GeologyComment": ["Fresh granite"],
+        })
+        out = baselode.drill.data.load_geology(geology, keep_all=False)
+        assert out["comments"].tolist() == ["Fresh granite"]

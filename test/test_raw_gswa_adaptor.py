@@ -217,15 +217,16 @@ def test_convert_geology_eav_pivots_lithology_and_comment():
         "AttributeValue":  ["GRA", "fresh granite", "BIF"],
     })
     out = baselode.adaptors.raw_gswa.convert.convert_geology(raw)
-    # `geology_code` is in BASELODE_DATA_MODEL_DRILL_GEOLOGY → top-level.
-    # `comments` is NOT in the canonical geology model → folded into extras.
+    # `geology_code` and `comments` are both in BASELODE_DATA_MODEL_DRILL_GEOLOGY
+    # → top-level columns, not extras.
     assert HOLE_ID in out.columns
     assert "geology_code" in out.columns
-    assert "comments" not in out.columns
+    assert "comments" in out.columns
     assert EXTRA in out.columns
     assert sorted(out["geology_code"].tolist()) == ["BIF", "GRA"]
     by_from = out.set_index(FROM).sort_index()
-    assert by_from.loc[0.0, EXTRA].get("comments") == "fresh granite"
+    assert by_from.loc[0.0, "comments"] == "fresh granite"
+    assert "comments" not in by_from.loc[0.0, EXTRA]
 
 
 # ------------------------------------------------------------- convert_structures

@@ -171,6 +171,8 @@ export const BASELODE_DATA_MODEL_DRILL_GEOLOGY = {
   [TO]: "number",
   [MID]: "number",
   [GEOLOGY_CODE]: "string",
+  // Free-text geology description or comment for the interval
+  [COMMENTS]: "string",
   // Per-row dict of source-specific fields outside the canonical schema.
   [EXTRA]: "object"
 };

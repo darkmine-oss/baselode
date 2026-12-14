@@ -11,7 +11,8 @@ import * as datamodel from '../src/data/datamodel.js';
 import {
   CHART_OPTIONS, COMMENT_COLUMN_NAMES, HIDDEN_COLUMNS, classifyColumns,
 } from '../src/data/columnMeta.js';
-import { standardizeColumns } from '../src/data/datasetLoader.js';
+import { loadGeology, standardizeColumns } from '../src/data/datasetLoader.js';
+import { parseAssayHoleIdsWithAssaysFromRows } from '../src/data/assayLoader.js';
 
 const MODELS = {
   drill_collar: 'BASELODE_DATA_MODEL_DRILL_COLLAR',
@@ -55,6 +56,21 @@ describe('column contract shared with Python', () => {
       { Description: null, StructComment: '' },
     ]);
     expect(rows.map((row) => row.comments)).toEqual(['Joint', 'Vein', 'Basalt', null]);
+  });
+
+  it('does not count a comment-only interval as an assay result', () => {
+    const holes = parseAssayHoleIdsWithAssaysFromRows([{ HoleId: 'A', From: 0, To: 10, Comment: 'Not sampled' }]);
+    expect(holes).toEqual([]);
+  });
+
+  it('keeps geology comments when only model columns are kept', async () => {
+    const rows = await loadGeology([{ HoleID: 'A', From: 0, To: 10, Lith1: 'FG', GeologyComment: 'Fresh granite' }], { keepAll: false });
+    expect(rows[0]).toMatchObject({ hole_id: 'A', geology_code: 'FG', comments: 'Fresh granite' });
+  });
+
+  it('still classifies a raw geology_description column as comments', () => {
+    const { byType } = classifyColumns([{ geology_description: 'Fresh granite' }]);
+    expect(byType.geology_description).toBe('comment');
   });
 
   it('hides merge and source bookkeeping columns from strip logs', () => {

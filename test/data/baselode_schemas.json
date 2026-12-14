@@ -332,6 +332,13 @@
           ],
           "description": "Standardised lithology / geology code for strip-log colouring"
         },
+        "comments": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Per-row free-text comments"
+        },
         "extra": {
           "type": [
             "object",
@@ -814,6 +821,7 @@
       "comment",
       "comments",
       "description",
+      "geology_description",
       "log_description",
       "note",
       "notes",

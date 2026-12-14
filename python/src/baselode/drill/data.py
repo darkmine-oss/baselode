@@ -150,7 +150,7 @@ def _first_present_column(df, candidates):
     return None
 
 
-def _flatten_long_interval_table(df, label, code_candidates, value_candidates):
+def _flatten_long_interval_table(df, label, code_candidates, value_candidates, text_columns=()):
     code_col = _first_present_column(df, code_candidates)
     value_col = _first_present_column(df, value_candidates)
 
@@ -159,7 +159,11 @@ def _flatten_long_interval_table(df, label, code_candidates, value_candidates):
             f"{label} long-format table requires code and value columns; found code={code_col}, value={value_col}"
         )
 
-    base_cols = [col for col in df.columns if col not in {code_col, value_col}]
+    # Free text (e.g. comments) varies between the rows of one interval, so
+    # it is kept out of the pivot keys and joined back as the interval's
+    # first populated value.
+    text_cols = [col for col in text_columns if col in df.columns and col not in {code_col, value_col}]
+    base_cols = [col for col in df.columns if col not in {code_col, value_col, *text_cols}]
     if HOLE_ID not in base_cols or FROM not in base_cols or TO not in base_cols:
         raise ValueError(f"{label} long-format table must include columns: {HOLE_ID}, {FROM}, {TO}")
 
@@ -181,6 +185,12 @@ def _flatten_long_interval_table(df, label, code_candidates, value_candidates):
         ]
 
     wide.columns = [str(col).strip() for col in wide.columns]
+    if text_cols:
+        text = df[base_cols + text_cols].copy()
+        text[text_cols] = text[text_cols].mask(text[text_cols].eq(""))
+        text = text.groupby(base_cols, sort=False).first().reset_index()
+        text.columns = [str(col).strip() for col in text.columns]
+        wide = wide.merge(text, on=[str(col).strip() for col in base_cols], how="left")
     return wide
 
 
@@ -203,8 +213,41 @@ def standardize_columns(df, column_map=None, source_column_map=None):
         renamed[col] = mapped
     out = df.rename(columns=renamed)
     if not out.columns.is_unique:
-        out = out.T.groupby(level=0, sort=False).first().T
+        out = _coalesce_duplicate_columns(out)
     return out
+
+
+def _is_missing(series):
+    """Mask of missing values: NaN / None, or an empty string."""
+    return series.isna() | series.eq("")
+
+
+def _coalesce_duplicate_columns(df):
+    """Merge same-named columns, keeping each row's first populated value.
+
+    Used when several source columns map to one baselode column.  Empty
+    strings count as missing, as in the JavaScript loader, so a blank
+    ``Description`` does not hide a populated ``StructComment``.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Frame whose columns may repeat.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One column per name, in first-seen order.
+    """
+    merged = {}
+    for name in dict.fromkeys(df.columns):
+        same = df.loc[:, df.columns == name]
+        value = same.iloc[:, 0]
+        for i in range(1, same.shape[1]):
+            other = same.iloc[:, i]
+            value = value.mask(_is_missing(value) & ~_is_missing(other), other)
+        merged[name] = value
+    return pd.DataFrame(merged, index=df.index)
 
 
 def load_table(source,
@@ -409,6 +452,7 @@ def load_geology(source, source_column_map=None, flat=True, keep_all=True, **kwa
             # Explicit value columns win over free-text comments (which now
             # include source "description" columns).
             value_candidates=["geology_value", "value", COMMENTS],
+            text_columns=[COMMENTS],
         )
 
     required_cols = set(BASELODE_DATA_MODEL_DRILL_GEOLOGY.keys())
