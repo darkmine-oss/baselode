@@ -848,7 +848,7 @@ Convert dip/azimuth to a Three.js-compatible normal vector.
 Build discs for structural measurements that already have 3D positions (`x`/`y`/`z` or `easting`/`northing`/`elevation`) and a dip and azimuth or a normal (`nx`/`ny`/`nz`). Returns a `THREE.Group` holding one `THREE.InstancedMesh`, one instance per valid measurement, coloured by `structure_type`. Options: `radius` (5), `discThickness` (0.2), `opacity` (0.7), `segments` (32), `colorMap`. `Baselode3DScene.setStructuralDiscs` positions measurements along the hole traces and calls this for you.
 
 #### `structuralDiscAt(hit)`
-The measurement record (`hole_id`, `depth`, `structure_type`, `dip`, `azimuth`, `comments`) at a raycast hit on structural discs, from the hit's `instanceId`.
+The measurement record (`hole_id`, `depth`, `structure_type`, `dip`, `azimuth`, `comments`) at a raycast hit on structural discs. Hits record which measurement they struck, so a hit kept across frames still resolves after the discs are re-sorted. A disc mesh read back with `THREE.ObjectLoader` is a plain `InstancedMesh`: call `sortStructuralDiscs` on it once before raycasting.
 
 #### `sortStructuralDiscs(mesh, camera)`
 Reorder a disc mesh's instances back to front for `camera` so the transparent discs blend correctly. `Baselode3DScene` calls it before each frame; call it yourself before rendering if you add the discs to your own scene. The discs are one draw, so other transparent objects sort against the disc set as a whole, not between individual discs.

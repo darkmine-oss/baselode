@@ -137,7 +137,7 @@ export function buildStructuralDiscs(structures, opts = {}) {
     side: THREE.DoubleSide,
   });
   drawBackThenFront(mat);
-  const mesh = new THREE.InstancedMesh(geom, mat, discs.length);
+  const mesh = new StructuralDiscsMesh(geom, mat, discs.length);
   const origin = discs[0].position;
   mesh.position.copy(origin);
   // Discs are spread across the project; the instances, not the shared
@@ -173,7 +173,6 @@ export function buildStructuralDiscs(structures, opts = {}) {
     order: Array.from({ length: n }, (_, i) => i),
   };
   discState.set(mesh, { matrices, colors, centres });
-  mesh.raycast = raycastDiscs;
   group.add(mesh);
   return group;
 }
@@ -187,6 +186,15 @@ const discState = new WeakMap();
 // names its disc after the instances are re-sorted.
 // Only the first geometry copy is raycast: the second draws the same
 // triangles' other faces and would report every crossing twice.
+// The disc mesh's class, so clones keep its picking (three.js clones
+// through the constructor). A mesh read back by ObjectLoader is a plain
+// InstancedMesh: it gets the same picking when first sorted.
+class StructuralDiscsMesh extends THREE.InstancedMesh {
+  raycast(raycaster, intersects) {
+    raycastDiscs.call(this, raycaster, intersects);
+  }
+}
+
 function raycastDiscs(raycaster, intersects) {
   const from = intersects.length;
   const range = this.geometry.drawRange;
@@ -226,7 +234,7 @@ function stateOf(mesh) {
   }
   // Deserialised materials lose the face-pass shader hook; restore it.
   drawBackThenFront(mesh.material);
-  mesh.raycast = raycastDiscs;
+  if (!(mesh instanceof StructuralDiscsMesh)) mesh.raycast = raycastDiscs;
   state = { matrices, colors, centres };
   discState.set(mesh, state);
   return state;
@@ -352,6 +360,7 @@ export function getStructuralHighlightMesh(sceneCtx, hit) {
     proxy = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     proxy.matrixAutoUpdate = false;
     proxy.userData.isStructuralHighlight = true;
+    proxy.raycast = () => {}; // an outline only, never a pick
     sceneCtx._structuralHighlightMesh = proxy;
     group.add(proxy);
   }
@@ -360,7 +369,7 @@ export function getStructuralHighlightMesh(sceneCtx, hit) {
   // The disc's own matrix, wherever the instances now sit in draw order.
   const index = Number.isInteger(hit.measurementIndex) ? hit.measurementIndex : mesh.userData.order[hit.instanceId];
   const instance = new THREE.Matrix4().fromArray(stateOf(mesh).matrices, index * 16);
-  mesh.updateMatrix();
+  if (mesh.matrixAutoUpdate) mesh.updateMatrix(); // else the caller's matrix stands
   proxy.matrix.multiplyMatrices(mesh.matrix, instance);
   proxy.matrixWorldNeedsUpdate = true;
   return proxy;

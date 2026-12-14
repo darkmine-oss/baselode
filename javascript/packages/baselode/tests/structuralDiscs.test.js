@@ -271,6 +271,44 @@ describe('structural discs', () => {
     expect(proxy.userData.hole_id).toBe('H0');
   });
 
+  it('keeps a manually set disc mesh matrix when a disc is selected', () => {
+    const { group } = eastView();
+    const mesh = discMesh(group);
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.makeTranslation(500000, 6500000, 400); // raised 100
+    group.updateMatrixWorld();
+    const ray = new THREE.Raycaster(new THREE.Vector3(500000, 6500000, 1000), new THREE.Vector3(0, 0, -1));
+    const hit = ray.intersectObject(mesh, false)[0];
+    const proxy = getStructuralHighlightMesh({}, hit);
+    expect(mesh.matrix.elements[14]).toBe(400);
+    group.updateMatrixWorld();
+    expect(new THREE.Vector3().setFromMatrixPosition(proxy.matrixWorld).z).toBeCloseTo(400, 3);
+  });
+
+  it('leaves the outline copy out of raycasts', () => {
+    const { group } = eastView();
+    group.updateMatrixWorld();
+    const before = rayDownOnto(0).intersectObject(group, true).length;
+    getStructuralHighlightMesh({}, rayDownOnto(0).intersectObject(discMesh(group), false)[0]);
+    group.updateMatrixWorld();
+    expect(rayDownOnto(0).intersectObject(group, true)).toHaveLength(before);
+  });
+
+  it('picks a clone like the original before its first sort', () => {
+    const { group, camera } = eastView();
+    sortStructuralDiscs(discMesh(group), camera);
+    const copy = discMesh(group.clone());
+    copy.updateMatrixWorld();
+    const ray = new THREE.Raycaster(new THREE.Vector3(500001, 6500001, 1000), new THREE.Vector3(0, 0, -1));
+    const hits = ray.intersectObject(copy, false);
+    expect(hits).toHaveLength(2);
+    const other = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    other.position.set(499800, 6500000, 300);
+    other.lookAt(500100, 6500000, 300);
+    expect(sortStructuralDiscs(copy, other)).toBe(true);
+    expect(structuralDiscAt(hits[0]).hole_id).toBe('H0');
+  });
+
   it('hides the selection outline with the discs', () => {
     const scene = new THREE.Scene();
     const group = buildStructuralDiscs(rows());
