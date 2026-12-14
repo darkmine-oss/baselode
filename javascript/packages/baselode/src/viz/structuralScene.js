@@ -185,9 +185,20 @@ const discState = new WeakMap();
 
 // Hits carry their measurement index, so a hit kept across frames still
 // names its disc after the instances are re-sorted.
+// Only the first geometry copy is raycast: the second draws the same
+// triangles' other faces and would report every crossing twice.
 function raycastDiscs(raycaster, intersects) {
   const from = intersects.length;
-  THREE.InstancedMesh.prototype.raycast.call(this, raycaster, intersects);
+  const range = this.geometry.drawRange;
+  const { start, count } = range;
+  range.start = 0;
+  range.count = this.geometry.index.count / 2;
+  try {
+    THREE.InstancedMesh.prototype.raycast.call(this, raycaster, intersects);
+  } finally {
+    range.start = start;
+    range.count = count;
+  }
   const order = this.userData.order;
   for (let k = from; k < intersects.length; k += 1) {
     const hit = intersects[k];
@@ -346,8 +357,9 @@ export function getStructuralHighlightMesh(sceneCtx, hit) {
   }
   // The selected object carries the measurement, as a separate disc did.
   proxy.userData = { ...structuralDiscAt(hit), isStructuralHighlight: true };
-  const instance = new THREE.Matrix4();
-  mesh.getMatrixAt(hit.instanceId, instance);
+  // The disc's own matrix, wherever the instances now sit in draw order.
+  const index = Number.isInteger(hit.measurementIndex) ? hit.measurementIndex : mesh.userData.order[hit.instanceId];
+  const instance = new THREE.Matrix4().fromArray(stateOf(mesh).matrices, index * 16);
   mesh.updateMatrix();
   proxy.matrix.multiplyMatrices(mesh.matrix, instance);
   proxy.matrixWorldNeedsUpdate = true;

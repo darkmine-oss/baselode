@@ -134,6 +134,7 @@ describe('structural discs', () => {
     const hit = pickScene(sceneCtx);
     expect(hit).toMatchObject({ type: 'structure', hole_id: 'H2', structure_type: 'joint', depth: 12 });
     expect(hit.structures).toBeUndefined();
+    expect(structuralDiscAt(hit).hole_id).toBe('H2');
     updateSelectionFromPointer(sceneCtx);
     expect(selected).toHaveLength(1);
     expect(selected[0]).toBe(sceneCtx._structuralHighlightMesh);
@@ -240,6 +241,34 @@ describe('structural discs', () => {
     expect(camera.reversedDepth).toBe(true);
     sortStructuralDiscs(mesh, camera);
     expect(mesh.userData.order).toEqual([2, 1, 0]);
+  });
+
+  it('reports each crossing of a disc once', () => {
+    const { group } = eastView();
+    const mesh = discMesh(group);
+    mesh.updateMatrixWorld();
+    // Off-centre, straight down through disc 0: enters the top, leaves the bottom.
+    const ray = new THREE.Raycaster(new THREE.Vector3(500001, 6500001, 1000), new THREE.Vector3(0, 0, -1));
+    const hits = ray.intersectObject(mesh, false);
+    expect(hits).toHaveLength(2);
+    expect(hits.every((h) => structuralDiscAt(h).hole_id === 'H0')).toBe(true);
+  });
+
+  it('outlines a saved hit\'s own disc after the discs are re-sorted', () => {
+    const { group, camera } = eastView();
+    const mesh = discMesh(group);
+    sortStructuralDiscs(mesh, camera);
+    mesh.updateMatrixWorld();
+    const hit = rayDownOnto(0).intersectObject(mesh, false)[0];
+    const other = new THREE.PerspectiveCamera(40, 1, 1, 1e7);
+    other.position.set(499800, 6500000, 300);
+    other.lookAt(500100, 6500000, 300);
+    expect(sortStructuralDiscs(mesh, other)).toBe(true);
+    const proxy = getStructuralHighlightMesh({}, hit);
+    group.updateMatrixWorld();
+    const at = new THREE.Vector3().setFromMatrixPosition(proxy.matrixWorld);
+    expect(at.x).toBeCloseTo(500000, 3);
+    expect(proxy.userData.hole_id).toBe('H0');
   });
 
   it('hides the selection outline with the discs', () => {

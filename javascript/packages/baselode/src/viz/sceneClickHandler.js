@@ -94,7 +94,17 @@ export function pickScene(sceneCtx) {
   if (sceneCtx.structuralMeshes.length > 0) {
     const hit = raycaster.intersectObjects(sceneCtx.structuralMeshes, true)[0];
     const data = hit ? structuralDiscAt(hit) : null;
-    if (data) candidates.push({ type: 'structure', point: hit.point, distance: hit.distance, object: hit.object, ...data });
+    if (data) {
+      candidates.push({
+        ...data,
+        type: 'structure',
+        point: hit.point,
+        distance: hit.distance,
+        object: hit.object,
+        instanceId: hit.instanceId,
+        measurementIndex: hit.measurementIndex,
+      });
+    }
   }
   const drill = pickDrillhole(sceneCtx, raycaster);
   if (drill) candidates.push({ type: 'drillhole', ...drill });
@@ -151,7 +161,7 @@ export function attachCanvasClickHandler(sceneCtx) {
     if (hit.type === 'structure') {
       setSelectedDrillhole(sceneCtx, null);
       if (sceneCtx.drillholeClickHandler) {
-        const { object, point, distance, type, ...userData } = hit;
+        const { object, point, distance, type, instanceId, measurementIndex, ...userData } = hit;
         sceneCtx.drillholeClickHandler({ type: 'structure', ...userData });
       }
       return;
