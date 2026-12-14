@@ -1,17 +1,15 @@
+# Conda environment for developing baselode and running the Dash demo.
+# Runtime and optional dependencies come from the same files pip uses, so
+# this stays in step with python/pyproject.toml.
+#   conda env create -f environment.yml
+#   conda activate env-baselode
 name: env-baselode
 channels:
   - conda-forge
 dependencies:
-  - python=3.13
-  - folium
-  - numpy
-  - pandas
+  - python=3.12
   - pip
-  - pymssql
-  - pyodbc
-  - shapely
-  - unixodbc
   - pip:
-      - dotenv
-      - fastapi
-      - uvicorn
+      - -r python/requirements.txt
+      - -r demo-viewer-dash/requirements.txt
+      - -e ./python

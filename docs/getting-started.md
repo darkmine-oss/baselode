@@ -37,11 +37,15 @@ Some features need extra dependencies. Install them with `pip install "baselode[
 | Extra | Adds |
 |---|---|
 | `viz` | Folium collar maps |
-| `sql` | SQL loaders (SQLAlchemy) |
 | `las` | LAS well-log files (lasio) |
 | `raster` | GeoTIFF and other GDAL grids (rasterio). ER Mapper `.ers` grids load without it. |
 | `api` | Remote data APIs (requests) |
 | `omf` | Open Mining Format import and export |
+| `magnetics` | IGRF reference field (ppigrf) |
+| `gravity` | Normal gravity (boule) |
+| `potential-fields` | Prism gravity and terrain correction (harmonica, choclo) |
+| `inversion` | Bounded density and magnetic inversion (harmonica, choclo, scipy) |
+| `scalable` | Matrix-free operators for large models (SimPEG, discretize; Python 3.12 or later) |
 | `all` | Everything above |
 
 ### JavaScript / npm

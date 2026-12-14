@@ -24,14 +24,9 @@ found, keeping the API simple.  The individual checks can also be called
 independently when callers need fine-grained control.
 """
 
-from __future__ import annotations
-
 import numpy as np
 
-from baselode.grade_blocks.data import GradeBlock
-
-
-def validate_grade_block(block: GradeBlock) -> None:
+def validate_grade_block(block):
     """Validate a single :class:`GradeBlock` mesh.
 
     Checks performed:

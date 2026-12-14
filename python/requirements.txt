@@ -5,7 +5,7 @@ geopandas>=0.13
 pyproj>=3.4
 folium>=0.15
 pyarrow>=12.0
-sqlalchemy>=2.0
+shapely>=2.0
 rasterio>=1.4
 # Optional potential-fields backend used by CI/scientific scripts
 harmonica==0.7.0
