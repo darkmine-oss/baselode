@@ -8,7 +8,11 @@ import { withDataErrorContext } from './dataErrorUtils.js';
 import { HOLE_ID, FROM, TO, DEPTH, DIP, AZIMUTH } from './datamodel.js';
 import { toFiniteNumber } from './csvRowUtils.js';
 
-const toNumber = (value) => toFiniteNumber(value, null);
+// A blank cell is a missing reading: Number(null) and Number('') are 0,
+// which would turn every unmeasured dip/azimuth into a 0° measurement.
+const toNumber = (value) => (
+  value == null || (typeof value === 'string' && value.trim() === '') ? null : toFiniteNumber(value, null)
+);
 
 /**
  * Normalize a raw CSV row to standardized column names.
