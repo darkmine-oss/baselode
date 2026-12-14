@@ -57,6 +57,7 @@ export function buildEqualRangeColorScale(values = [], colors = ASSAY_COLOR_PALE
   }
 
   // Use percentile-based binning for better distribution
+  const edges = [];
   const bins = colors.map((_, index) => {
     const percentileLow = index / binCount;
     const percentileHigh = (index + 1) / binCount;
@@ -64,14 +65,11 @@ export function buildEqualRangeColorScale(values = [], colors = ASSAY_COLOR_PALE
     const idxHigh = Math.min(sorted.length - 1, Math.floor(percentileHigh * sorted.length));
     const lower = sorted[idxLow];
     const upper = index === binCount - 1 ? max : sorted[idxHigh];
-    
-    return {
-      index,
-      min: lower,
-      max: upper,
-      label: formatBinLabel(lower, upper)
-    };
+    edges.push(lower, upper);
+    return { index, min: lower, max: upper };
   });
+  const extraDecimals = decimalsToSeparate(edges);
+  bins.forEach((bin) => { bin.label = formatBinLabel(bin.min, bin.max, extraDecimals); });
 
   const step = (max - min) / binCount;
 
@@ -85,16 +83,31 @@ export function buildEqualRangeColorScale(values = [], colors = ASSAY_COLOR_PALE
 }
 
 /**
+ * Decimals needed so the closest pair of distinct bin edges print apart
+ * (capped at 6), e.g. 3 for edges 0.100 and 0.101.
+ * @private
+ */
+function decimalsToSeparate(edges) {
+  const distinct = [...new Set(edges)].sort((a, b) => a - b);
+  let gap = Infinity;
+  for (let i = 1; i < distinct.length; i++) gap = Math.min(gap, distinct[i] - distinct[i - 1]);
+  if (!Number.isFinite(gap) || gap <= 0) return 0;
+  // The tolerance stops a float gap such as 0.000999… asking for an extra digit.
+  return Math.min(6, Math.max(0, Math.ceil(-Math.log10(gap) - 1e-6)));
+}
+
+/**
  * Format bin label with appropriate precision
  * @private
  */
-function formatBinLabel(min, max) {
+function formatBinLabel(min, max, minDecimals = 0) {
   const formatVal = (v) => {
     if (!Number.isFinite(v)) return 'n/a';
-    if (Math.abs(v) >= 1000) return v.toFixed(0);
-    if (Math.abs(v) >= 10) return v.toFixed(1);
-    if (Math.abs(v) >= 0.1) return v.toFixed(2);
-    return v.toFixed(3);
+    let decimals = 3;
+    if (Math.abs(v) >= 1000) decimals = 0;
+    else if (Math.abs(v) >= 10) decimals = 1;
+    else if (Math.abs(v) >= 0.1) decimals = 2;
+    return v.toFixed(Math.max(decimals, minDecimals));
   };
   return `${formatVal(min)} – ${formatVal(max)}`;
 }
