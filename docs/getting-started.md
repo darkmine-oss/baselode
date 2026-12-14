@@ -62,7 +62,7 @@ npm install baselode react react-dom three three-viewport-gizmo plotly.js-dist-m
 
 Two peers are optional:
 
-- `zod` (4.6.6 or later), needed only for the `baselode/tool-ui` and `baselode/assistant-ui` entry points.
+- `zod` (4.6.6 or later), needed only for the Tool UI entry points: `baselode/tool-ui`, `baselode/tool-ui/registry`, `baselode/tool-ui/contracts` and `baselode/assistant-ui`.
 - `@assistant-ui/react`, needed only for `baselode/assistant-ui`.
 
 If you only need geophysics loading and processing, for example in a Web Worker, import from `baselode/geophysics`. That entry has no React, DOM or THREE.js dependencies.
