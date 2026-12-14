@@ -122,7 +122,7 @@ export function setDrillholes(sceneCtx, holes, options = {}) {
   uniforms.uHoleTex.value = holeTexture;
   if (packedTextures) uniforms.uHoleTexSize.value.set(holeTexture.image.width, holeTexture.image.height);
 
-  const material = createDrillholeTubeMaterial(uniforms);
+  const material = createDrillholeTubeMaterial(uniforms, { envMap: sceneCtx.scene?.environment || null });
   let mesh = null;
   const spheres = built.holes.map((h) => new THREE.Sphere(h.sphere.center.clone().sub(origin), h.sphere.radius + radius * 2));
   if (built.geometry) {

@@ -57,6 +57,10 @@ export function createDrillholeUniforms() {
  * @param {number} [opts.roughness=0.42]
  * @param {number} [opts.metalness=0.08]
  * @param {number} [opts.envMapIntensity=0.7]
+ * @param {THREE.Texture|null} [opts.envMap] - the scene's environment map.
+ *   Pass it so `envMapIntensity` applies: since three.js r163 a material
+ *   without its own envMap takes `scene.environment` at the scene-wide
+ *   `environmentIntensity` instead.
  * @returns {THREE.MeshStandardMaterial}
  */
 export function createDrillholeTubeMaterial(uniforms, opts = {}) {
@@ -65,7 +69,11 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
     roughness: opts.roughness ?? 0.42,
     metalness: opts.metalness ?? 0.08,
     side: THREE.FrontSide,
+    // Hole colours are data: ACES tone mapping would lift and desaturate
+    // them, so the tubes read paler than the unlit line LOD.
+    toneMapped: false,
   });
+  material.envMap = opts.envMap || null;
   material.envMapIntensity = opts.envMapIntensity ?? 0.7;
   material.userData.uniforms = uniforms;
   material.customProgramCacheKey = () => 'baselode-drillhole-tube-v3';
