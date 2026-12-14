@@ -191,6 +191,22 @@ describe('chunked raycasting', () => {
     expect(comparable(raycaster.intersectObject(mesh, false))).toEqual(comparable(expected));
   });
 
+  it('matches three.js on an interleaved index after it changes', () => {
+    const mesh = terrain(30, 16);
+    const source = mesh.geometry.index.array;
+    // At first every triangle is the first one (a corner cell)...
+    const buffer = new THREE.InterleavedBuffer(new Uint32Array(source.length).map((_, i) => source[i % 3]), 1);
+    mesh.geometry.setIndex(new THREE.InterleavedBufferAttribute(buffer, 1, 0));
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(501000, 6501000, 5000), new THREE.Vector3(0, 0, -1));
+    expect(raycaster.intersectObject(mesh, false)).toHaveLength(0);
+    // ...then the whole surface.
+    buffer.array.set(source);
+    buffer.needsUpdate = true;
+    const expected = plainHits(mesh, raycaster);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(comparable(raycaster.intersectObject(mesh, false))).toEqual(comparable(expected));
+  });
+
   it('picks merged block faces as before', () => {
     const rows = [];
     for (let x = 0; x < 12; x += 1) for (let y = 0; y < 12; y += 1) for (let z = 0; z < 6; z += 1) {
