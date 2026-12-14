@@ -25,6 +25,7 @@
   ],
   "files": [
     "*.css",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ]
 }

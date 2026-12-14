@@ -152,8 +152,10 @@
 }
 
 .theme-toggle-btn:focus-visible {
-  outline: none;
-  color: hsl(var(--accent));
+  /* A ring, not the frontend's lemon icon: lemon on the light sidebar is
+     nearly invisible. */
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
 }
 
 .theme-toggle-btn svg {
