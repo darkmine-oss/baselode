@@ -70,8 +70,14 @@
 .sidebar-menu a.active {
   background: var(--color-surface-container-high);
   color: var(--color-on-surface);
-  border-left-color: hsl(var(--accent));
+  /* Near-black in light (the lemon accent barely shows on the light row);
+     dark keeps the frontend's lemon. */
+  border-left-color: var(--color-on-surface);
   font-weight: 500;
+}
+
+.dark .sidebar-menu a.active {
+  border-left-color: hsl(var(--accent));
 }
 
 .sidebar-slot {
