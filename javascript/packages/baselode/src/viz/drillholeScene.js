@@ -697,7 +697,14 @@ export function updateDrillholeFrame(sceneCtx, { dt = 0.016, viewportHeight = 1 
     layer.labels.visible = allowed;
     if (allowed) {
       const L = Math.max(layer.typicalLength || 100, 10);
-      updateLabelSprites(layer.labels, camera, viewportHeight, { pixelHeight: 18, fadeStart: L * 18, fadeEnd: L * 32, origin: layer.origin });
+      updateLabelSprites(layer.labels, camera, viewportHeight, {
+        pixelHeight: 18,
+        fadeStart: L * 18,
+        fadeEnd: L * 32,
+        origin: layer.origin,
+        clippingPlanes: sceneCtx.renderer?.clippingPlanes,
+        clipIntersection: sceneCtx.renderer?.clipIntersection,
+      });
     }
   }
 }

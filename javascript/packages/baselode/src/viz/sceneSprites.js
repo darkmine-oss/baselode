@@ -39,6 +39,31 @@ export function spriteScaleForPixels(camera, viewportHeight, pixels) {
  * @returns {THREE.Sprite|null}
  */
 export function createTextSprite(text, opts = {}) {
+  const label = createTextTexture(text, opts);
+  if (!label) return null;
+  const material = new THREE.SpriteMaterial({
+    map: label.texture,
+    sizeAttenuation: false,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.userData.aspect = label.aspect;
+  sprite.userData.pixelHeight = label.pixelHeight;
+  sprite.userData.isLabel = true;
+  sprite.renderOrder = 1000;
+  return sprite;
+}
+
+/**
+ * Draw a text label (as for createTextSprite) into a canvas texture.
+ * @param {string} text
+ * @param {object} [opts] - the createTextSprite options
+ * @returns {{texture: THREE.CanvasTexture, aspect: number, pixelHeight: number}|null}
+ *   null outside a browser or without a 2D canvas context
+ */
+export function createTextTexture(text, opts = {}) {
   if (typeof document === 'undefined') return null;
   const fontSize = opts.fontSize ?? 12;
   const fontFamily = opts.fontFamily || 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -47,10 +72,7 @@ export function createTextSprite(text, opts = {}) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.font = `600 ${fontSize}px ${fontFamily}`;
-  const metrics = ctx.measureText(String(text));
-  const w = Math.ceil(metrics.width + padding * 2);
-  const h = Math.ceil(fontSize + padding * 2);
+  const { w, h } = textLabelBox(ctx, text, opts);
   canvas.width = Math.ceil(w * dpr);
   canvas.height = Math.ceil(h * dpr);
   ctx.scale(dpr, dpr);
@@ -72,19 +94,34 @@ export function createTextSprite(text, opts = {}) {
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
-  const material = new THREE.SpriteMaterial({
-    map: texture,
-    sizeAttenuation: false,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  });
-  const sprite = new THREE.Sprite(material);
-  sprite.userData.aspect = w / h;
-  sprite.userData.pixelHeight = h;
-  sprite.userData.isLabel = true;
-  sprite.renderOrder = 1000;
-  return sprite;
+  return { texture, aspect: w / h, pixelHeight: h };
+}
+
+/**
+ * The width-to-height ratio of a text label as createTextTexture would draw
+ * it, measured without drawing (one shared canvas context).
+ * @param {string} text
+ * @param {object} [opts] - the createTextSprite options
+ * @returns {number|null} null outside a browser or without a 2D context
+ */
+export function measureTextLabelAspect(text, opts = {}) {
+  if (typeof document === 'undefined') return null;
+  if (!measureContext) measureContext = document.createElement('canvas').getContext('2d');
+  if (!measureContext) return null;
+  const { w, h } = textLabelBox(measureContext, text, opts);
+  return w / h;
+}
+
+let measureContext = null;
+
+// A label's box in CSS pixels; leaves ctx.font set for drawing it.
+function textLabelBox(ctx, text, opts) {
+  const fontSize = opts.fontSize ?? 12;
+  const fontFamily = opts.fontFamily || 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const padding = opts.padding ?? 5;
+  ctx.font = `600 ${fontSize}px ${fontFamily}`;
+  const metrics = ctx.measureText(String(text));
+  return { w: Math.ceil(metrics.width + padding * 2), h: Math.ceil(fontSize + padding * 2) };
 }
 
 /**
