@@ -7,12 +7,11 @@ Run via::
 
     python -m baselode.datamodel.regen_schemas
 
-Writes two identical copies of the combined JSON Schema document:
-
-1. ``test/data/baselode_schemas.json`` — the parity-contract truth.
-2. ``javascript/packages/baselode/src/data/baselode_schemas.json`` —
-   bundled into the JS package so the loader can ship the schemas to
-   the browser without a network fetch.
+Writes the combined JSON Schema document to
+``javascript/packages/baselode/src/data/baselode_schemas.json``, bundled
+into the JS package so the loader can ship the schemas to the browser
+without a network fetch.  It is the one committed copy: the Python package
+generates the same document on demand (``render``).
 
 Besides the table schemas, the document carries a ``columns`` section
 with the column contract both packages share: the default source-column
@@ -20,9 +19,9 @@ aliases, the columns hidden from strip logs, the comment column names and
 the strip-log chart options.  The JS package reads these from the bundled
 copy instead of keeping its own.
 
-A separate parity test asserts that the two copies match the
-generator's current output bit-for-bit — failures there mean someone
-edited the JSON by hand or forgot to run the regen after touching a
+A parity test asserts that the committed copy matches the generator's
+current output bit-for-bit — a failure there means someone edited the
+JSON by hand or forgot to run the regen after touching a
 ``BASELODE_DATA_MODEL_*`` dict.
 """
 
@@ -70,7 +69,6 @@ def _find_repo_root(start):
 # immediately with the explanation above rather than silently writing
 # into site-packages.
 _REPO_ROOT = _find_repo_root(Path(__file__).resolve().parent)
-PY_OUT_PATH = _REPO_ROOT / "test" / "data" / "baselode_schemas.json"
 JS_OUT_PATH = (
     _REPO_ROOT / "javascript" / "packages" / "baselode" / "src" / "data" / "baselode_schemas.json"
 )
@@ -118,12 +116,8 @@ def write(path, text):
 
 def main(argv=None):
     text = render()
-    written = []
-    for out in (PY_OUT_PATH, JS_OUT_PATH):
-        write(out, text)
-        written.append(out)
-    for path in written:
-        print(f"wrote {path.relative_to(_REPO_ROOT)} ({len(text)} bytes)")
+    write(JS_OUT_PATH, text)
+    print(f"wrote {JS_OUT_PATH.relative_to(_REPO_ROOT)} ({len(text)} bytes)")
     return 0
 
 

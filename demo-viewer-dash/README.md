@@ -24,6 +24,11 @@ source .venv/bin/activate
 pip install -r demo-viewer-dash/requirements.txt
 pip install -e python/src
 
+# build the 3D viewer bundle and stylesheet into assets/ (first time, and
+# after changing the JavaScript library)
+npm ci --prefix javascript/packages/baselode
+npm run build:module --prefix javascript/packages/baselode
+
 # start the dev server with hot reload
 cd demo-viewer-dash
 uvicorn asgi:app --host 127.0.0.1 --port 8050 --reload

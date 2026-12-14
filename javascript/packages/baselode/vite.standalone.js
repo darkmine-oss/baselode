@@ -35,6 +35,10 @@ export default defineConfig({
       },
       output: {
         entryFileNames: 'baselode-module.js',
+        // One self-contained file: the Dash demo copies only this file, so
+        // lazily loaded modules (e.g. the selection-glow OutputPass) must be
+        // inlined rather than split into chunks next to it.
+        inlineDynamicImports: true,
       },
     },
     sourcemap: false,

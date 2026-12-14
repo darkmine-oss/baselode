@@ -10,10 +10,9 @@ Two layers:
 
 2. Reproducibility / parity:
    - `python -m baselode.datamodel.regen_schemas` must produce the
-     same bytes that are committed at `test/data/baselode_schemas.json`.
-   - The JS-bundled copy at
-     `javascript/packages/baselode/src/data/baselode_schemas.json`
-     must match the Python copy byte-for-byte.
+     same bytes that are committed at
+     `javascript/packages/baselode/src/data/baselode_schemas.json`,
+     the one copy the JS package bundles.
 
    These together mean a developer who touches a `BASELODE_DATA_MODEL_*`
    dict (or any of the metadata tables) must rerun the regen script
@@ -41,7 +40,6 @@ from baselode.datamodel import (
     BASELODE_DATA_MODEL_SURFACE_SAMPLE,
 )
 from baselode.datamodel.regen_schemas import (
-    PY_OUT_PATH,
     JS_OUT_PATH,
     _find_repo_root,
     render,
@@ -111,26 +109,16 @@ class TestGenerator:
 
 
 class TestRegenerationParity:
-    def test_committed_python_copy_matches_current_output(self):
-        actual = render()
-        committed = PY_OUT_PATH.read_text(encoding="utf-8")
-        assert committed == actual, (
-            "test/data/baselode_schemas.json is out of date.  "
+    def test_committed_copy_matches_current_output(self):
+        committed = JS_OUT_PATH.read_text(encoding="utf-8")
+        assert committed == render(), (
+            "javascript/packages/baselode/src/data/baselode_schemas.json is out of date.  "
             "Run `python -m baselode.datamodel.regen_schemas` and commit the result."
-        )
-
-    def test_js_copy_matches_python_copy(self):
-        py = PY_OUT_PATH.read_text(encoding="utf-8")
-        js = JS_OUT_PATH.read_text(encoding="utf-8")
-        assert py == js, (
-            "JavaScript-bundled baselode_schemas.json is out of sync "
-            "with the Python copy.  Run "
-            "`python -m baselode.datamodel.regen_schemas` to refresh both."
         )
 
     def test_committed_file_is_valid_json(self):
         # Round-trip parse — catches manual edits that corrupt the JSON.
-        doc = json.loads(PY_OUT_PATH.read_text(encoding="utf-8"))
+        doc = json.loads(JS_OUT_PATH.read_text(encoding="utf-8"))
         assert doc["title"] == "baselode data model"
         assert "schemas" in doc
 
@@ -139,7 +127,6 @@ class TestRepoRootDiscovery:
     def test_finds_the_real_root_from_inside_the_repo(self):
         # Resolved at import time — confirm the canonical paths land
         # inside the repo and not in site-packages or similar.
-        assert PY_OUT_PATH.is_relative_to(REPO_ROOT)
         assert JS_OUT_PATH.is_relative_to(REPO_ROOT)
 
     def test_raises_clear_error_outside_a_source_checkout(self, tmp_path):
