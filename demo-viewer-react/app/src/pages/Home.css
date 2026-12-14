@@ -178,7 +178,13 @@
   flex-wrap: wrap;
 }
 
+.hole-popup-header > div:first-child {
+  min-width: 0;
+}
+
 .hole-popup-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-size: 1.1rem;
   font-weight: 600;

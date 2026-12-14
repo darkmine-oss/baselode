@@ -327,7 +327,11 @@ function Home() {
         paint: {
           'circle-color': '#c49a6c',
           'circle-radius': 4,
-          'circle-opacity': 0.9
+          'circle-opacity': 0.9,
+          // A dark rim keeps the tan collars visible on light map tiles.
+          'circle-stroke-color': '#1a1c1c',
+          'circle-stroke-width': 1,
+          'circle-stroke-opacity': 0.7
         }
       });
 
