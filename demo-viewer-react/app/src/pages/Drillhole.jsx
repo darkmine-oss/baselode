@@ -14,6 +14,7 @@ import {
   minimumCurvatureDesurvey,
   classifyColumns,
   COMMODITY_COLOURS,
+  MULTI_SERIES_COLORWAY,
 } from 'baselode';
 import 'baselode/style.css';
 import proj4 from 'proj4';
@@ -197,7 +198,26 @@ function Drillhole() {
   // Render structural discs once both holes and structureRows are available
   useEffect(() => {
     if (sceneRef.current && holes?.length && structureRows?.length) {
-      sceneRef.current.setStructuralDiscs(structureRows, holes, { radius: 5, opacity: 0.75 });
+      // The GSWA sample logs the structure type as a 'defect' code (fr, jt,
+      // vn, ...); the discs read 'structure_type' for their colour and click
+      // payload, and their default colours are keyed by full names. Give the
+      // most common codes on the drawn holes one palette colour each; rarer
+      // codes stay the default grey rather than repeat a colour.
+      const rows = structureRows.map((row) => (row.structure_type == null && row.defect != null
+        ? { ...row, structure_type: row.defect }
+        : row));
+      const drawnHoles = new Set(holes.map((hole) => normalizeHoleKey(hole.id)));
+      const counts = new Map();
+      for (const row of rows) {
+        if (!drawnHoles.has(normalizeHoleKey(row.hole_id))) continue;
+        const type = row.structure_type == null ? '' : `${row.structure_type}`.toLowerCase().trim();
+        if (type) counts.set(type, (counts.get(type) || 0) + 1);
+      }
+      const colorMap = Object.fromEntries([...counts.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, MULTI_SERIES_COLORWAY.length)
+        .map(([type], i) => [type, MULTI_SERIES_COLORWAY[i]]));
+      sceneRef.current.setStructuralDiscs(rows, holes, { radius: 5, opacity: 0.75, colorMap });
     }
   }, [holes, structureRows]);
 
@@ -609,13 +629,31 @@ function Drillhole() {
         />
         {selectedHole && (
           <div className="selection-popup">
-            <div className="selection-header">Drillhole selected</div>
-            <div className="selection-body">
-              <div><strong>Hole ID:</strong> {selectedHole.holeId}</div>
-              <div><strong>Project:</strong> {selectedHole.project || 'N/A'}</div>
-              {Number.isFinite(selectedHole.md) && <div><strong>Depth:</strong> {selectedHole.md.toFixed(1)} m</div>}
-              <div className="selection-hint">F frames it · . pivots on it</div>
-            </div>
+            {selectedHole.type === 'structure' ? (
+              // The scene reports disc clicks through the drillhole click
+              // handler, as the measurement's fields with type 'structure'.
+              <>
+                <div className="selection-header">Structure selected</div>
+                <div className="selection-body">
+                  {selectedHole.structure_type && <div><strong>Type:</strong> {selectedHole.structure_type}</div>}
+                  <div><strong>Hole ID:</strong> {selectedHole.hole_id ?? 'N/A'}</div>
+                  {selectedHole.depth != null && Number.isFinite(Number(selectedHole.depth)) && <div><strong>Depth:</strong> {Number(selectedHole.depth).toFixed(1)} m</div>}
+                  {Number.isFinite(selectedHole.dip) && <div><strong>Dip:</strong> {selectedHole.dip.toFixed(0)}°</div>}
+                  {Number.isFinite(selectedHole.azimuth) && <div><strong>Azimuth:</strong> {selectedHole.azimuth.toFixed(0)}°</div>}
+                  {selectedHole.comments && <div><strong>Comments:</strong> {selectedHole.comments}</div>}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="selection-header">Drillhole selected</div>
+                <div className="selection-body">
+                  <div><strong>Hole ID:</strong> {selectedHole.holeId}</div>
+                  <div><strong>Project:</strong> {selectedHole.project || 'N/A'}</div>
+                  {Number.isFinite(selectedHole.md) && <div><strong>Depth:</strong> {selectedHole.md.toFixed(1)} m</div>}
+                  <div className="selection-hint">F frames it · . pivots on it</div>
+                </div>
+              </>
+            )}
             <button className="ghost-button" type="button" onClick={() => setSelectedHole(null)}>
               Close
             </button>
