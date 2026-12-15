@@ -1,38 +1,34 @@
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
 /*
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The look comes from baselode-style (tokens, document defaults, widgets);
+ * class="dark" on <html> selects the dark scheme. Fonts load from main.jsx.
  */
-}
+@import 'baselode-style';
 
-:root {
-  --accent: #8b1e3f;
-  --accent-strong: #751833;
-  --accent-light: #a8324f;
-  --accent-glow: rgba(139, 30, 63, 0.25);
+* {
+  margin: 0;
+  padding: 0;
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  background: #fff;
-  color: #1e293b;
   transition: background 120ms ease, color 120ms ease;
-}
-
-:root.dark body {
-  background: #1b1b1f;
-  color: #e2e8f0;
 }
 
 #root {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* One visible keyboard-focus ring for form controls (the page rules only
+   tint the border on focus). */
+:where(input, select, textarea, button):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
 }

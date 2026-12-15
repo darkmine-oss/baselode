@@ -11,6 +11,7 @@ import {
 } from 'baselode';
 import 'baselode/style.css';
 import './PolygonBlocks.css';
+import { useTheme } from '../context/ThemeContext.jsx';
 
 function PolygonBlocks() {
   const containerRef = useRef(null);
@@ -21,6 +22,10 @@ function PolygonBlocks() {
   const [selectedBlock, setSelectedBlock] = useState(null);
   const [error, setError] = useState('');
   const [controlMode, setControlMode] = useState('orbit');
+  const { theme } = useTheme();
+  // The scene background follows the app theme; the toggle still overrides it.
+  const [darkBackground, setDarkBackground] = useState(theme === 'dark');
+  useEffect(() => { setDarkBackground(theme === 'dark'); }, [theme]);
 
   // Load demo grade blocks JSON on mount
   useEffect(() => {
@@ -41,11 +46,19 @@ function PolygonBlocks() {
     scene.init(containerRef.current);
     sceneRef.current = scene;
 
+    // Follow the container's size (window resizes, and reflows such as the
+    // header settling once the web fonts load); the window listener is only
+    // a fallback where ResizeObserver is missing.
     const handleResize = () => scene.resize();
-    window.addEventListener('resize', handleResize);
+    const resizeObserver = typeof ResizeObserver === 'undefined' || !scene.container
+      ? null
+      : new ResizeObserver(handleResize);
+    if (resizeObserver) resizeObserver.observe(scene.container);
+    else window.addEventListener('resize', handleResize);
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       scene.dispose();
     };
   }, []);
@@ -144,6 +157,10 @@ function PolygonBlocks() {
     sceneRef.current?.setControlMode(controlMode);
   }, [controlMode]);
 
+  useEffect(() => {
+    sceneRef.current?.setBackground(darkBackground ? 'black' : 'white');
+  }, [darkBackground]);
+
   return (
     <div className="polygon-blocks-container">
       <div className="polygon-blocks-header">
@@ -167,6 +184,8 @@ function PolygonBlocks() {
         )}
 
         <Baselode3DControls
+          darkBackground={darkBackground}
+          onToggleDarkBackground={(e) => setDarkBackground(e.target.checked)}
           controlMode={controlMode}
           onToggleFly={() => setControlMode((m) => (m === 'orbit' ? 'fly' : 'orbit'))}
           onRecenter={() => sceneRef.current?.recenterCameraToOrigin(2000)}

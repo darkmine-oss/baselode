@@ -1,0 +1,8 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Optional: loads Inter (--font-sans) and Lexend (--font-display) from
+ * Google Fonts. Skip it to self-host the fonts or fall back to system-ui.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lexend:wght@400;500;600;700&display=swap');

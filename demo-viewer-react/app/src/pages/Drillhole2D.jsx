@@ -125,7 +125,9 @@ function Drillhole2D() {
   const [trackFillArea, setTrackFillArea] = useState(() => Array(PLOT_COUNT).fill(false));
   const [trackStartFromZero, setTrackStartFromZero] = useState(() => Array(PLOT_COUNT).fill(false));
 
-  const gridStyle = { gridTemplateColumns: `repeat(${PLOT_COUNT}, minmax(0, 1fr))` };
+  // Tracks never drop below the width their settings popover needs; narrower
+  // windows scroll the grid sideways instead of clipping the controls.
+  const gridStyle = { gridTemplateColumns: `repeat(${PLOT_COUNT}, minmax(200px, 1fr))` };
 
   return (
     <div className="drillhole2d-container">

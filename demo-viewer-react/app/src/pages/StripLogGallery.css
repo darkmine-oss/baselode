@@ -4,10 +4,12 @@
  */
 .striplog-gallery {
   /* Sidebar is `position: absolute; width: 200px`, so reserve the gutter. */
-  padding: 16px 24px 32px 224px;
+  padding: 16px 24px 32px 24px;
   box-sizing: border-box;
   max-width: 1620px;
   margin: 0 auto;
+  background: var(--color-background);
+  color: var(--color-on-surface);
 }
 
 .striplog-gallery__header {
@@ -21,33 +23,41 @@
 .striplog-gallery__header h1 {
   margin: 0 0 6px;
   font-size: 1.5rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-on-surface);
 }
 
 .striplog-gallery__header p {
   margin: 0;
-  color: var(--text-muted, #475569);
+  color: var(--color-on-surface-variant);
   font-size: 0.9rem;
   line-height: 1.45;
 }
 
 .striplog-gallery__header code,
 .striplog-gallery__section code {
-  background: rgba(148, 163, 184, 0.15);
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface);
   padding: 0 4px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   font-size: 0.85em;
 }
 
 .striplog-gallery__status {
   padding: 8px 12px;
-  background: rgba(148, 163, 184, 0.1);
-  border-radius: 6px;
+  background: var(--color-surface-container-low);
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  color: var(--color-on-surface-variant);
+  border-radius: var(--radius);
   font-size: 0.9rem;
 }
 
 .striplog-gallery__status--error {
-  background: rgba(220, 38, 38, 0.1);
-  color: #b91c1c;
+  background: var(--color-error-container);
+  color: var(--color-on-error-container);
+  border-color: var(--color-error);
 }
 
 .striplog-gallery__section {
@@ -58,11 +68,15 @@
 .striplog-gallery__section h2 {
   margin: 0 0 4px;
   font-size: 1.15rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-on-surface);
 }
 
 .striplog-gallery__section > p {
   margin: 0 0 10px;
-  color: var(--text-muted, #475569);
+  color: var(--color-on-surface-variant);
   font-size: 0.85rem;
   line-height: 1.45;
   max-width: 72ch;
@@ -77,8 +91,9 @@
   align-items: end;
   padding: 8px 10px;
   margin-bottom: 12px;
-  background: rgba(148, 163, 184, 0.08);
-  border-radius: 6px;
+  background: var(--color-surface-container-low);
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
 }
 
 .striplog-gallery__grid {
@@ -111,28 +126,10 @@
   margin-bottom: 0;
 }
 
-.striplog-gallery--dark {
-  background-color: #1b1b1f;
-  color: #e2e8f0;
-  /* Re-theme the library panels via the CSS custom properties they
-     expose, keeping the dark toggle in sync with the Plotly dark
-     template chosen in JS. */
-  --baselode-panel-bg: #24252a;
-  --baselode-panel-fg: #e2e8f0;
-  --baselode-panel-border: 1px solid #34353b;
-  --baselode-panel-muted: #94a3b8;
-  --baselode-panel-controls-bg: rgba(148, 163, 184, 0.08);
-  --baselode-control-bg: #24252a;
-  --baselode-control-border: #34353b;
-}
-
-.striplog-gallery--dark .striplog-gallery__header p,
-.striplog-gallery--dark .striplog-gallery__section > p {
-  color: #94a3b8;
-}
-
 /* The snapshot route removes app chrome and interactive controls so each
-   baseline contains only the stable, reviewable panel. */
+   baseline contains only the stable, reviewable panel. Capture mode keeps
+   fixed literal colours and fonts (not theme tokens) on purpose: the
+   committed visual baselines must not move with the app theme. */
 :root.striplog-snapshot-mode *,
 :root.striplog-snapshot-mode *::before,
 :root.striplog-snapshot-mode *::after {
@@ -153,6 +150,21 @@
   width: 100%;
   max-width: none;
   padding: 24px;
+  /* The snapshots are the docs' strip-log screenshots: show the library's
+     default panel look, not baselode-style's mapping of these hooks. */
+  --baselode-control-bg: initial;
+  --baselode-control-border: initial;
+  --baselode-panel-bg: initial;
+  --baselode-panel-border: initial;
+  --baselode-panel-controls-bg: initial;
+  --baselode-panel-controls-radius: initial;
+  --baselode-panel-fg: initial;
+  --baselode-panel-muted: initial;
+  --baselode-panel-radius: initial;
+  --baselode-popover-accent: initial;
+  --baselode-popover-bg: initial;
+  --baselode-popover-border: initial;
+  --baselode-popover-fg: initial;
 }
 
 .striplog-gallery__capture-matrix {
@@ -168,9 +180,27 @@
 
 .striplog-gallery--capture .plot-card {
   height: 560px;
+  background: #fff;
   padding: 12px;
   border: 1px solid #d0d7de;
   border-radius: 6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+/* The demo's own strip-log chrome, as the baselines were captured. */
+.striplog-gallery--capture .plot-select {
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+  background: #fff;
+  color: #000;
+}
+
+.striplog-gallery--capture .plot-title {
+  color: #333;
+}
+
+.striplog-gallery--capture .placeholder {
+  color: #888;
 }
 
 .striplog-gallery--capture .striplog-gallery__header,

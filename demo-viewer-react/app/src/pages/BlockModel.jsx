@@ -14,6 +14,7 @@ import {
 } from 'baselode';
 import 'baselode/style.css';
 import './BlockModel.css';
+import { useTheme } from '../context/ThemeContext.jsx';
 
 function BlockModel() {
   const containerRef = useRef(null);
@@ -29,6 +30,10 @@ function BlockModel() {
   const [clickedBlock, setClickedBlock] = useState(null);
   const [error, setError] = useState('');
   const [controlMode, setControlMode] = useState('orbit');
+  const { theme } = useTheme();
+  // The scene background follows the app theme; the toggle still overrides it.
+  const [darkBackground, setDarkBackground] = useState(theme === 'dark');
+  useEffect(() => { setDarkBackground(theme === 'dark'); }, [theme]);
   const [sectionAxis, setSectionAxis] = useState(null);
   const [sectionPosition, setSectionPosition] = useState(0);
   const [sliceAxis, setSliceAxis] = useState(null);
@@ -84,11 +89,19 @@ function BlockModel() {
     sectionRef.current = new SectionHelper(scene);
     sliceRef.current = new SliceHelper(scene);
 
+    // Follow the container's size (window resizes, and reflows such as the
+    // header settling once the web fonts load); the window listener is only
+    // a fallback where ResizeObserver is missing.
     const handleResize = () => scene.resize();
-    window.addEventListener('resize', handleResize);
+    const resizeObserver = typeof ResizeObserver === 'undefined' || !scene.container
+      ? null
+      : new ResizeObserver(handleResize);
+    if (resizeObserver) resizeObserver.observe(scene.container);
+    else window.addEventListener('resize', handleResize);
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       sectionRef.current?.dispose();
       sliceRef.current?.dispose();
       scene.dispose();
@@ -139,6 +152,10 @@ function BlockModel() {
   const updateSlice = (position) => { sliceRef.current?.setPosition(position); setSlicePosition(position); };
   const updateSliceWidth = (width) => { if (!Number.isFinite(width) || width <= 0) return; sliceRef.current?.setWidth(width); setSliceWidth(width); };
 
+  useEffect(() => {
+    sceneRef.current?.setBackground(darkBackground ? 'black' : 'white');
+  }, [darkBackground]);
+
   return (
     <div className="blockmodel-container">
       <div className="blockmodel-header">
@@ -159,6 +176,8 @@ function BlockModel() {
         )}
 
         <Baselode3DControls
+          darkBackground={darkBackground}
+          onToggleDarkBackground={(e) => setDarkBackground(e.target.checked)}
           controlMode={controlMode}
           onToggleFly={() => setControlMode((m) => (m === 'orbit' ? 'fly' : 'orbit'))}
           onRecenter={() => sceneRef.current?.recenterCameraToOrigin(2000)}

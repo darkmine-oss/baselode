@@ -7,23 +7,25 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #f5f5f5;
+  background: var(--color-background);
   box-sizing: border-box;
-  padding-left: 220px; /* account for overlay sidebar */
+  padding-left: 20px;
   position: relative;
 }
 
 .drillhole-header {
-  background: white;
+  background: var(--color-surface-container-low);
   padding: 20px;
-  border-bottom: 1px solid #e0e0e0;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  border-bottom: var(--border-hairline) solid var(--color-outline-variant);
 }
 
 .drillhole-header h1 {
   margin: 0 0 15px 0;
+  font-family: var(--font-display);
   font-size: 24px;
-  color: #333;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-on-surface);
 }
 
 .drillhole-controls {
@@ -38,7 +40,7 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #333;
+  color: var(--color-on-surface);
 }
 
 .drillhole-projection-slider {
@@ -46,22 +48,26 @@
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: #333;
+  color: var(--color-on-surface);
 }
 
 .drillhole-projection-slider input[type="range"] {
   width: 90px;
   cursor: pointer;
-  accent-color: var(--accent, #2563eb);
+  accent-color: var(--color-on-surface);
 }
 
 .drillhole-select {
   padding: 6px 10px;
-  border: 1px solid #d0d5dd;
-  border-radius: 6px;
-  background: #fff;
-  color: #333;
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
   font-size: 13px;
+}
+
+.drillhole-select:focus {
+  border-color: var(--color-outline);
 }
 
 .file-input-wrapper {
@@ -71,17 +77,17 @@
 .file-input-label {
   display: inline-block;
   padding: 10px 20px;
-  background: var(--accent);
-  color: white;
-  border-radius: 6px;
+  background: hsl(var(--accent));
+  color: hsl(var(--accent-foreground));
+  border-radius: var(--radius);
   cursor: pointer;
   font-size: 14px;
-  font-weight: 500;
-  transition: background 0.2s;
+  font-weight: 600;
+  transition: filter 120ms ease;
 }
 
 .file-input-label:hover {
-  background: var(--accent-strong);
+  filter: brightness(0.95);
 }
 
 .file-input-label input {
@@ -90,19 +96,19 @@
 
 .drillhole-info {
   font-size: 13px;
-  color: #666;
+  color: var(--color-on-surface-variant);
   margin-left: auto;
 }
 
 .drillhole-legend {
   width: 100%;
-  border-top: 1px solid #e0e0e0;
+  border-top: var(--border-hairline) solid var(--color-outline-variant);
   padding-top: 8px;
 }
 
 .drillhole-legend-title {
   font-size: 12px;
-  color: #666;
+  color: var(--color-on-surface-variant);
   margin-bottom: 6px;
 }
 
@@ -117,14 +123,14 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #333;
+  color: var(--color-on-surface);
 }
 
 .drillhole-legend-swatch {
   width: 14px;
   height: 10px;
-  border: 1px solid #d0d5dd;
-  border-radius: 2px;
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
 }
 
 .drillhole-legend-label {
@@ -153,16 +159,16 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid #d0d5dd;
-  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-surface-container) 90%, transparent);
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
   padding: 8px 6px;
 }
 
 .zoom-label {
   font-size: 14px;
   font-weight: 600;
-  color: #555;
+  color: var(--color-on-surface-variant);
   line-height: 1;
   user-select: none;
 }
@@ -182,7 +188,7 @@
   width: 120px;
   transform: rotate(-90deg);
   cursor: pointer;
-  accent-color: var(--accent, #2563eb);
+  accent-color: var(--color-on-surface);
 }
 
 .placeholder-message {
@@ -191,7 +197,7 @@
   left: 50%;
   transform: translate(-50%, -50%);
   text-align: center;
-  color: #999;
+  color: var(--color-on-surface-variant);
 }
 
 .placeholder-message .icon {
@@ -208,13 +214,13 @@
   position: absolute;
   bottom: 20px;
   right: 20px;
-  background: #ffffff;
-  border: 1px solid #e0e0e0;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
-  border-radius: 10px;
+  background: var(--color-surface-container);
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  border-radius: var(--radius);
   padding: 14px 16px;
   min-width: 220px;
-  color: #333;
+  color: var(--color-on-surface);
 }
 
 .selection-header {
@@ -232,7 +238,7 @@
 .drillhole-legend-grid--ramp .drillhole-legend-item { flex-direction: column; align-items: flex-start; gap: 2px; }
 .drillhole-legend-grid--ramp .drillhole-legend-swatch { width: 40px; height: 8px; }
 
-.selection-hint { font-size: 11px; color: #64748b; margin-top: 4px; }
+.selection-hint { font-size: 11px; color: var(--color-on-surface-variant); margin-top: 4px; }
 
 .canvas-container canvas:focus-visible { outline: none; }
 

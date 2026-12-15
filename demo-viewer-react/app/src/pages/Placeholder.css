@@ -8,34 +8,35 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: var(--color-background);
 }
 
 .placeholder-content {
   text-align: center;
-  color: white;
+  color: var(--color-on-surface);
   max-width: 600px;
   padding: 40px;
 }
 
 .placeholder-content h1 {
+  font-family: var(--font-display);
   font-size: 36px;
   margin-bottom: 10px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .placeholder-content > p {
   font-size: 18px;
   margin-bottom: 40px;
-  opacity: 0.9;
+  color: var(--color-on-surface-variant);
 }
 
 .placeholder-box {
-  background: rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(10px);
-  border-radius: 16px;
+  background: var(--color-surface-container-low);
+  border-radius: var(--radius);
   padding: 60px 40px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: var(--border-hairline) solid var(--color-outline-variant);
 }
 
 .placeholder-box span {
@@ -46,5 +47,5 @@
 
 .placeholder-box p {
   font-size: 16px;
-  opacity: 0.9;
+  color: var(--color-on-surface-variant);
 }

@@ -1,0 +1,31 @@
+{
+  "name": "baselode-style",
+  "version": "0.1.0",
+  "description": "The Baselode look as plain CSS: light and dark design tokens, document defaults and shared widgets.",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/darkmine-oss/baselode",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/darkmine-oss/baselode.git",
+    "directory": "javascript/packages/baselode-style"
+  },
+  "style": "./index.css",
+  "exports": {
+    ".": "./index.css",
+    "./index.css": "./index.css",
+    "./light.css": "./light.css",
+    "./dark.css": "./dark.css",
+    "./base.css": "./base.css",
+    "./components.css": "./components.css",
+    "./fonts.css": "./fonts.css",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "files": [
+    "*.css",
+    "README.md",
+    "LICENSE"
+  ]
+}

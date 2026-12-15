@@ -292,7 +292,7 @@ function Home() {
         source: 'collars',
         filter: ['has', 'point_count'],
         paint: {
-          'circle-color': '#8b1e3f',
+          'circle-color': '#c49a6c',
           'circle-radius': [
             'step',
             ['get', 'point_count'],
@@ -315,7 +315,7 @@ function Home() {
           'text-size': 12
         },
         paint: {
-          'text-color': '#ffffff'
+          'text-color': '#1a1c1c'
         }
       });
 
@@ -325,9 +325,13 @@ function Home() {
         source: 'collars',
         filter: ['!', ['has', 'point_count']],
         paint: {
-          'circle-color': '#8b1e3f',
+          'circle-color': '#c49a6c',
           'circle-radius': 4,
-          'circle-opacity': 0.9
+          'circle-opacity': 0.9,
+          // A dark rim keeps the tan collars visible on light map tiles.
+          'circle-stroke-color': '#1a1c1c',
+          'circle-stroke-width': 1,
+          'circle-stroke-opacity': 0.7
         }
       });
 
