@@ -111,11 +111,24 @@ function weights(rows) {
   return lengths.every((value) => value != null) ? lengths : rows.map(() => 1);
 }
 
-function mergeGroup(group, types) {
+// Depth of a row that is not an interval: its depth, else its zero-length from.
+const samplePosition = (point) => (finite(point.depth) ? point.depth : point.from);
+
+// `samples` marks a group of rows that are not intervals: several of them
+// merge to one point at their mean depth, with no from or to, so they never
+// make up an interval nobody measured.
+function mergeGroup(group, types, samples = false) {
   const merged = {};
   const keys = [...new Set(group.flatMap((point) => Object.keys(point)))];
+  if (samples && group.length > 1) {
+    if (!keys.includes('depth')) keys.push('depth');
+  }
   for (const key of keys) {
-    if (key === 'from') {
+    if (samples && group.length > 1 && (key === 'from' || key === 'to')) {
+      merged[key] = null;
+    } else if (samples && group.length > 1 && key === 'depth') {
+      merged.depth = group.reduce((sum, point) => sum + samplePosition(point), 0) / group.length;
+    } else if (key === 'from') {
       const values = group.map((point) => point.from).filter(finite);
       merged.from = values.length ? values.reduce((low, value) => Math.min(low, value)) : group.find((point) => key in point).from;
     } else if (key === 'to') {
@@ -173,23 +186,20 @@ function mergeGroup(group, types) {
 // A row the renderer can place: an interval (from and to) or a depth.
 const positioned = (point) => (finite(point.from) && finite(point.to)) || finite(point.depth);
 
-// Deepest point a row reaches.
-const reach = (point) => (finite(point.from) && finite(point.to) ? Math.max(point.from, point.to) : point.depth);
-
-// Split sorted rows where an interval starts below everything above it, so
-// a merged row never spans depths that were not sampled.
-function sampledRuns(sorted) {
+// Split sorted intervals where one starts below every interval above it, so
+// a merged interval never spans depths that were not sampled.
+function sampledRuns(intervals) {
   const runs = [];
   let run = [];
   let bottom = -Infinity;
-  for (const point of sorted) {
-    if (run.length && length(point) != null && point.from > bottom) {
+  for (const point of intervals) {
+    if (run.length && point.from > bottom) {
       runs.push(run);
       run = [];
       bottom = -Infinity;
     }
     run.push(point);
-    bottom = Math.max(bottom, reach(point));
+    bottom = Math.max(bottom, point.to);
   }
   if (run.length) runs.push(run);
   return runs;
@@ -211,12 +221,15 @@ function groupSize(runs, total, maxPoints) {
 
 /**
  * Merge neighbouring strip-log rows so at most `maxPoints` remain. Rows the
- * renderer cannot place (no from and to, and no depth) are dropped. Rows are
- * sorted by depth (from, else depth) and split where an interval starts
- * below every row above it, so no merged row spans an unsampled gap; each
- * run is joined in groups of one size. Each merged row spans its group (from = smallest from, to = largest to, depth =
- * mean depth); numbers become the interval-length-weighted mean (plain mean
- * when a row has no length); categories take the value covering the most
+ * renderer cannot place (no from and to, and no depth) are dropped.
+ * Intervals are sorted by from and split where one starts below every
+ * interval above it, so no merged interval spans an unsampled gap. Other
+ * rows (depths, zero-length intervals) merge only with each other, into a
+ * point at their mean depth with from and to null. Each run is joined in
+ * groups of one size, and the result is sorted by depth. A merged interval
+ * spans its group (from = smallest from, to = largest to, depth =
+ * mean depth); numbers become the interval-length-weighted mean (a plain
+ * mean for points); categories take the value covering the most
  * depth; other columns, and columns holding objects or arrays, keep their
  * first value. Missing values, and the category strings nan, null and none,
  * are skipped. `options.categorical` lists columns to merge as categories
@@ -246,7 +259,11 @@ export function mergeBaselodeStripLogPoints(points, maxPoints, options = {}) {
   for (const column of Object.keys(types)) {
     if (sorted.some((point) => present(point[column]) && !scalar(point[column]))) types[column] = null;
   }
-  const runs = sampledRuns(sorted);
+  // Intervals merge with intervals, within runs that have no gap; other rows
+  // (depths, zero-length intervals) merge with each other as points.
+  const samples = sorted.filter((point) => length(point) == null);
+  const runs = sampledRuns(sorted.filter((point) => length(point) != null));
+  if (samples.length) runs.push(samples);
   if (runs.length > maxPoints) {
     throw new RangeError(
       `The rows form ${runs.length} runs separated by unsampled gaps; maxPoints must be at least ${runs.length}.`,
@@ -256,8 +273,11 @@ export function mergeBaselodeStripLogPoints(points, maxPoints, options = {}) {
   const merged = [];
   for (const run of runs) {
     for (let start = 0; start < run.length; start += size) {
-      merged.push(mergeGroup(run.slice(start, start + size), types));
+      merged.push(mergeGroup(run.slice(start, start + size), types, run === samples));
     }
   }
-  return merged;
+  return merged
+    .map((point, index) => ({ point, index, depth: sortDepth(point) }))
+    .sort((a, b) => (a.depth - b.depth) || (a.index - b.index))
+    .map(({ point }) => point);
 }

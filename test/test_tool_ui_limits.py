@@ -57,6 +57,8 @@ def merge_cases():
         [{"from": float(i), "to": i + 1.0, "au": float(i)} for i in range(10)]
         + [{"from": 50.0 + i, "to": 51.0 + i, "au": 2.0} for i in range(3)]
         + [{"from": 200.0, "to": 202.0, "au": 7.0}, {"au": 99.0}, {"from": 5.0, "au": 1.0}]
+        + [{"depth": 120.0, "au": 4.0}, {"from": 130.0, "to": 130.0, "au": 6.0},
+           {"from": 0.5, "depth": 10.0, "au": 8.0}, {"to": 300.0, "depth": 11.0, "au": 9.0}]
     )
     codes = [{"from": i, "to": i + 1 + (i % 3), "rock": [1, 2, 2, 3][i % 4],
               "lith": ["BIF", " NaN ", "null", "None", "SHL"][i % 5],
@@ -68,11 +70,11 @@ def merge_cases():
         {"points": intervals, "maxPoints": 1},
         {"points": intervals, "maxPoints": 200},
         {"points": depths, "maxPoints": 6},
-        {"points": mixed, "maxPoints": 2},
+        {"points": mixed, "maxPoints": 3},
         {"points": codes, "maxPoints": 4, "categorical": ["rock", "missing"]},
         {"points": codes, "maxPoints": 3},
-        {"points": gapped, "maxPoints": 5},
-        {"points": gapped, "maxPoints": 3},
+        {"points": gapped, "maxPoints": 6},
+        {"points": gapped, "maxPoints": 4},
     ]
 
 
@@ -215,6 +217,26 @@ def test_merging_never_spans_unsampled_gaps():
     assert merged == [{"from": 0, "to": 2, "au": 2.0}, {"from": 100, "to": 101, "au": 5.0}]
     with pytest.raises(ValueError, match="at least 2"):
         baselode.tool_ui.limits.merge_strip_log_points(points, 1)
+
+
+def test_samples_never_bridge_gaps_or_make_intervals():
+    points = [
+        {"from": 0, "to": 1, "au": 1.0},
+        {"depth": 100.0, "au": 9.0},
+        {"from": 100, "to": 101, "au": 5.0},
+        {"from": 50, "to": 50, "au": 3.0},
+    ]
+    merged = baselode.tool_ui.limits.merge_strip_log_points(points, 3)
+    assert merged == [
+        {"from": 0, "to": 1, "au": 1.0},
+        {"depth": 75.0, "au": 6.0, "from": None, "to": None},
+        {"from": 100, "to": 101, "au": 5.0},
+    ]
+    partial = [{"from": 0.0, "depth": 10.0, "au": 1.0}, {"to": 100.0, "depth": 11.0, "au": 3.0},
+               {"depth": 12.0, "au": 5.0}]
+    assert baselode.tool_ui.limits.merge_strip_log_points(partial, 1) == [
+        {"from": None, "depth": 11.0, "au": 3.0, "to": None},
+    ]
 
 
 def test_merging_drops_rows_it_cannot_place():

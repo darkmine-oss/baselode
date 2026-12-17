@@ -109,6 +109,22 @@ describe('mergeBaselodeStripLogPoints', () => {
     expect(() => mergeBaselodeStripLogPoints(points, 1)).toThrow(RangeError);
   });
 
+  it('keeps depth samples apart from intervals so they never bridge a gap', () => {
+    const points = [
+      { from: 0, to: 1, au: 1 },
+      { depth: 100, au: 9 },
+      { from: 100, to: 101, au: 5 },
+      { from: 50, to: 50, au: 3 },
+    ];
+    expect(mergeBaselodeStripLogPoints(points, 3)).toEqual([
+      { from: 0, to: 1, au: 1 },
+      { depth: 75, au: 6, from: null, to: null },
+      { from: 100, to: 101, au: 5 },
+    ]);
+    const partial = [{ from: 0, depth: 10, au: 1 }, { to: 100, depth: 11, au: 3 }, { depth: 12, au: 5 }];
+    expect(mergeBaselodeStripLogPoints(partial, 1)).toEqual([{ from: null, depth: 11, au: 3, to: null }]);
+  });
+
   it('leaves short holes alone and rejects bad input', () => {
     const points = [{ from: 0, to: 1, cu: 1 }];
     expect(mergeBaselodeStripLogPoints(points, 1)).toEqual(points);

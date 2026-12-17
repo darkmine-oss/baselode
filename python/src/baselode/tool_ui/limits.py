@@ -216,11 +216,32 @@ def _category_key(value):
     return (isinstance(value, bool), value)
 
 
-def _merge_group(group, types):
+def _sample_position(point):
+    """Depth of a row that is not an interval: its depth, else its zero-length from."""
+    return point["depth"] if _finite(point.get("depth")) else point["from"]
+
+
+def _merge_group(group, types, samples=False):
+    """Merge one group of rows.
+
+    ``samples`` marks rows that are not intervals: several of them merge to
+    one point at their mean depth, with no from or to, so they never make up
+    an interval nobody measured.
+    """
     merged = {}
     keys = dict.fromkeys(key for point in group for key in point)
+    as_point = samples and len(group) > 1
+    if as_point:
+        keys.setdefault("depth")
     for key in keys:
-        if key in ("from", "to", "depth"):
+        if as_point and key in ("from", "to"):
+            merged[key] = None
+        elif as_point and key == "depth":
+            total = 0
+            for point in group:
+                total += _sample_position(point)
+            merged[key] = total / len(group)
+        elif key in ("from", "to", "depth"):
             values = [point[key] for point in group if _finite(point.get(key))]
             if not values:
                 merged[key] = _first_given(group, key)
@@ -266,24 +287,18 @@ def _positioned(point):
     return (_finite(point.get("from")) and _finite(point.get("to"))) or _finite(point.get("depth"))
 
 
-def _reach(point):
-    if _finite(point.get("from")) and _finite(point.get("to")):
-        return max(point["from"], point["to"])
-    return point["depth"]
-
-
-def _sampled_runs(rows):
-    """Split sorted rows where an interval starts below every row above it."""
+def _sampled_runs(intervals):
+    """Split sorted intervals where one starts below every interval above it."""
     runs = []
     run = []
     bottom = -math.inf
-    for point in rows:
-        if run and _length(point) is not None and point["from"] > bottom:
+    for point in intervals:
+        if run and point["from"] > bottom:
             runs.append(run)
             run = []
             bottom = -math.inf
         run.append(point)
-        bottom = max(bottom, _reach(point))
+        bottom = max(bottom, point["to"])
     if run:
         runs.append(run)
     return runs
@@ -311,12 +326,15 @@ def merge_strip_log_points(points, max_points, categorical=None):
     """Merge neighbouring strip-log rows so at most ``max_points`` remain.
 
     Rows the renderer cannot place (no ``from`` and ``to``, and no
-    ``depth``) are dropped.  Rows are sorted by depth (``from``, else
-    ``depth``) and split where an interval starts below every row above it,
-    so no merged row spans an unsampled gap; each run is joined in groups of
-    one size.  Each merged row spans its group (smallest ``from``,
+    ``depth``) are dropped.  Intervals are sorted by ``from`` and split
+    where one starts below every interval above it, so no merged interval
+    spans an unsampled gap.  Other rows (depths, zero-length intervals)
+    merge only with each other, into a point at their mean depth with
+    ``from`` and ``to`` set to ``None``.  Each run is joined in groups of
+    one size, and the result is sorted by depth.  A merged interval spans
+    its group (smallest ``from``,
     largest ``to``, mean ``depth``); numbers become the interval-length
-    weighted mean (a plain mean when a row has no length); categories take
+    weighted mean (a plain mean for points); categories take
     the value covering the most depth; other columns keep their first
     value, as do columns holding lists or dicts.  Missing values, and the
     category strings ``nan``, ``null`` and ``none``, are skipped.
@@ -365,15 +383,22 @@ def merge_strip_log_points(points, max_points, categorical=None):
     for column in types:
         if any(_present(point.get(column)) and not _scalar(point.get(column)) for point in rows):
             types[column] = None
-    runs = _sampled_runs(rows)
+    # Intervals merge with intervals, within runs that have no gap; other rows
+    # (depths, zero-length intervals) merge with each other as points.
+    samples = [point for point in rows if _length(point) is None]
+    runs = _sampled_runs([point for point in rows if _length(point) is not None])
+    if samples:
+        runs.append(samples)
     if len(runs) > max_points:
         raise ValueError(
             f"the rows form {len(runs)} runs separated by unsampled gaps; "
             f"max_points must be at least {len(runs)}"
         )
     size = _group_size(runs, len(rows), max_points)
-    return [
-        _merge_group(run[start:start + size], types)
+    merged = [
+        _merge_group(run[start:start + size], types, samples=run is samples)
         for run in runs
         for start in range(0, len(run), size)
     ]
+    ordered = sorted(enumerate(merged), key=lambda item: (_sort_depth(item[1]), item[0]))
+    return [point for _, point in ordered]
