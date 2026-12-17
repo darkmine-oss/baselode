@@ -7,8 +7,9 @@
 //     layout of python/src/baselode/tool_ui/tool_ui_definitions.json.
 //
 //   node tool_ui_parity.mjs check <in.json> <out.json>
-//     Reads [{ kind, payload }] and writes [{ success, issues }], parsing each
-//     payload with the widget's zod schema, the check the widgets run.
+//     Reads [{ kind, payload }] and writes [{ success, issues, columnTypes }],
+//     parsing each payload with the widget's zod schema, the check the widgets
+//     run; columnTypes is the strip-log widget's classifyColumns of hole.points.
 import fs from 'node:fs';
 import { withLibraryModules } from './vite_library.mjs';
 
@@ -16,6 +17,7 @@ const [mode, ...paths] = process.argv.slice(2);
 
 await withLibraryModules(async (load) => {
   const api = await load('/src/tool-ui/contracts-entry.js');
+  const { classifyColumns } = await load('/src/data/columnMeta.js');
   if (mode === 'definitions') {
     const document = { tools: api.getBaselodeToolDefinitions() };
     fs.writeFileSync(paths[0], `${JSON.stringify(document, null, 2)}\n`);
@@ -27,6 +29,10 @@ await withLibraryModules(async (load) => {
       const parsed = api.BASELODE_TOOL_UI_SCHEMA_CONTRACTS[kind].schema.safeParse(payload);
       return {
         success: parsed.success,
+        // How the strip-log widget will read each column.
+        columnTypes: kind === 'strip-log' && parsed.success
+          ? classifyColumns(parsed.data.hole.points).byType
+          : null,
         issues: parsed.success ? [] : parsed.error.issues.map((issue) => ({
           path: issue.path.map(String),
           message: issue.message,

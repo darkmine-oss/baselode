@@ -84,6 +84,10 @@ def built_payloads():
             pd.DataFrame({"depth": [1.0, 2.0, 3.5], "code": ["fr", "jt", "vn"], "v": [1, 2, 3]}),
             hole_id="DH9", result_id="s3",
         )),
+        ("strip-log", builders.strip_log_payload(
+            pd.DataFrame({"from": [0, 1], "to": [1, 2], "cu": [1, 2], "zone": [1, 2]}),
+            hole_id="DH8", tracks=[{"property": "cu", "color_by": "zone"}], result_id="s4",
+        )),
         ("scatter-plot", builders.scatter_plot_payload(
             table, "cu", "fe", color_by="zone", colour_map={"A": "#ff0000"}, marker_size=6,
             log_x=True, result_id="p1")),
@@ -200,6 +204,13 @@ def test_builder_payloads_pass_python_and_zod(tmp_path):
         assert result["success"], (kind, result["issues"])
         assert validation.validate_tool_ui_payload(kind, payload) == [], kind
         json.dumps(payload, allow_nan=False)
+        if kind == "strip-log":
+            # Python's mirror of the widget's column types agrees with the widget.
+            assert builders._widget_column_types(payload["hole"]["points"]) == result["columnTypes"]
+            for track in payload["tracks"]:
+                assert result["columnTypes"][track["property"]] in ("numeric", "categorical")
+                if "colorBy" in track:
+                    assert result["columnTypes"][track["colorBy"]] == "categorical"
 
 
 def test_check_raises_with_every_issue():
@@ -270,10 +281,32 @@ def test_strip_log_builder_uses_point_logs_for_depth_only_categories():
     assert payload["tracks"] == [{"property": "code", "displayType": "categorical", "chartType": "point-log"}]
 
 
-def test_strip_log_builder_keeps_categories_used_to_colour():
-    frame = pd.DataFrame({"from": [0, 1], "to": [1, 2], "cu": [1, 2], "zone": ["1", "2"]})
+def test_strip_log_builder_writes_colour_codes_as_text():
+    # The widget colours only by text columns; numeric codes would be ignored.
+    frame = pd.DataFrame({"from": [0, 1, 2], "to": [1, 2, 3], "cu": [1, 2, 3], "zone": [1, 2, np.nan]})
     payload = builders.strip_log_payload(frame, hole_id="DH1", tracks=[{"property": "cu", "color_by": "zone"}])
-    assert [point["zone"] for point in payload["hole"]["points"]] == ["1", "2"]
+    assert [point["zone"] for point in payload["hole"]["points"]] == ["1", "2", None]
+
+
+def test_strip_log_builder_leaves_out_rows_without_a_hole():
+    frame = pd.DataFrame({"hole_id": ["DH1", None, "DH1"], "from": [0, 1, 2], "to": [1, 2, 3], "cu": [1, 99, 3]})
+    payload = builders.strip_log_payload(frame)
+    assert payload["hole"]["id"] == "DH1"
+    assert [point["cu"] for point in payload["hole"]["points"]] == [1, 3]
+
+
+@pytest.mark.parametrize("tracks, message", [
+    (["cu", "au"], "'au' has no values"),
+    (["cu", "comments"], "comment column"),
+    ([{"property": "cu", "color_by": "au"}], "'au' has no values"),
+    ([{"property": "cu", "chart_type": "multi-line", "multi_props": ["cu", "lith"]}], "categorical values"),
+    ([{"property": "cu", "property_options": ["cu", "au"]}], "'au' has no values"),
+])
+def test_strip_log_builder_rejects_columns_the_widget_would_swap(tracks, message):
+    frame = pd.DataFrame({"from": [0, 1], "to": [1, 2], "cu": [1.0, 2.0], "au": [np.nan, np.nan],
+                          "comments": ["vein", "fault"], "lith": ["BAS", "DOL"]})
+    with pytest.raises(ValueError, match=message):
+        builders.strip_log_payload(frame, hole_id="DH1", tracks=tracks)
 
 
 def test_chart_builders_keep_only_drawn_columns():

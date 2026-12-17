@@ -360,6 +360,82 @@ def _track(spec, display_types):
     return track
 
 
+def _category(value):
+    """Return a category code as text, so the widget reads it as a category."""
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _widget_column_types(points):
+    """Classify columns as the strip-log widget does (JS ``classifyColumns``).
+
+    Parameters
+    ----------
+    points : list of dict
+        Serialised rows.
+
+    Returns
+    -------
+    dict
+        Column to ``numeric``, ``categorical``, ``comment`` or ``hidden``.
+    """
+    columns = dict.fromkeys(column for point in points for column in point)
+    types = {}
+    for column in columns:
+        normalised = column.lower().strip()
+        values = [point.get(column) for point in points]
+        if normalised in baselode.drill.columns.HIDDEN_COLUMNS:
+            types[column] = baselode.drill.columns.DISPLAY_HIDDEN
+            continue
+        present = [
+            value for value in values
+            if value is not None and not (isinstance(value, str) and not value.strip())
+        ]
+        if normalised in baselode.drill.columns.COMMENT_COLUMN_NAMES:
+            types[column] = (
+                baselode.drill.columns.DISPLAY_COMMENT
+                if any(str(value) != "null" for value in present)
+                else baselode.drill.columns.DISPLAY_HIDDEN
+            )
+        elif not present:
+            types[column] = baselode.drill.columns.DISPLAY_HIDDEN
+        elif any(isinstance(value, (int, float)) and not isinstance(value, bool) for value in present):
+            types[column] = baselode.drill.columns.DISPLAY_NUMERIC
+        else:
+            types[column] = baselode.drill.columns.DISPLAY_CATEGORICAL
+    return types
+
+
+def _check_tracks(tracks, types):
+    """Raise when a track names a column the widget would not draw.
+
+    The widget swaps such a track to another column, so the log would show
+    a different measurement from the one asked for.
+    """
+    numeric = baselode.drill.columns.DISPLAY_NUMERIC
+    categorical = baselode.drill.columns.DISPLAY_CATEGORICAL
+    for track in tracks:
+        needs = [(track["property"], (numeric, categorical))]
+        needs += [(column, (numeric,)) for column in track.get("multiProps", [])]
+        needs += [(column, (numeric, categorical)) for column in track.get("propertyOptions", [])]
+        if "colorBy" in track:
+            needs.append((track["colorBy"], (categorical,)))
+        for column, allowed in needs:
+            found = types.get(column, baselode.drill.columns.DISPLAY_HIDDEN)
+            if found in allowed:
+                continue
+            if found == baselode.drill.columns.DISPLAY_HIDDEN:
+                reason = "has no values for this hole"
+            elif found == baselode.drill.columns.DISPLAY_COMMENT:
+                reason = "is a free-text comment column, which chat strip logs cannot draw yet"
+            else:
+                reason = f"holds {found} values; {' or '.join(allowed)} are needed here"
+            raise ValueError(f"track column {column!r} {reason}")
+
+
 def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle=None,
                       property_meta=None, depth_range=None, default_depth_range=None,
                       allow_property_selection=None, allow_chart_type_selection=None,
@@ -423,6 +499,8 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
                     f"intervals hold {len(holes)} holes; pass hole_id to choose one"
                 )
             hole_id = holes[0]
+            # Rows with no hole id belong to no hole: leave them out.
+            frame = frame[frame[hole_column].notna() & (frame[hole_column].astype(str) == hole_id)]
     if hole_id is None:
         raise ValueError("pass hole_id: intervals have no hole_id column")
 
@@ -481,12 +559,16 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
         if column not in categorical and display_types.get(column) == baselode.drill.columns.DISPLAY_NUMERIC
     ]
 
+    points = _records(frame, [*depth_columns, *columns], numeric=[*depth_columns, *numeric])
+    colour_columns = {track["colorBy"] for track in built if "colorBy" in track}
+    for point in points:
+        for column in colour_columns:
+            point[column] = _category(point[column])
+    _check_tracks(built, _widget_column_types(points))
+
     payload = _base(result_id, title, template, height, show_mode_bar)
     _set(payload, "subtitle", subtitle, str)
-    hole = {
-        "id": str(hole_id),
-        "points": _records(frame, [*depth_columns, *columns], numeric=[*depth_columns, *numeric]),
-    }
+    hole = {"id": str(hole_id), "points": points}
     if metadata:
         hole["metadata"] = {str(key): json_value(value) for key, value in metadata.items()}
     payload["hole"] = hole
