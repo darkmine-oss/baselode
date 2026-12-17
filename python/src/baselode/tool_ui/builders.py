@@ -185,7 +185,7 @@ def scatter_plot_payload(frame, x, y, color_by=None, colour_map=None, marker_col
     _set(payload, "markerOpacity", marker_opacity, float)
     if log_x or log_y:
         payload["log"] = {"x": bool(log_x), "y": bool(log_y)}
-    return payload
+    return json_value(payload)
 
 
 def _distribution(frame, column, group_by, colour_map, marker_color, log, title, template,
@@ -233,7 +233,7 @@ def histogram_payload(frame, column, group_by=None, bins=None, opacity=None, col
                             template, height, show_mode_bar, result_id)
     _set(payload, "bins", bins, int)
     _set(payload, "opacity", opacity, float)
-    return payload
+    return json_value(payload)
 
 
 def box_plot_payload(frame, column, group_by=None, show_outliers=None, colour_map=None,
@@ -262,7 +262,7 @@ def box_plot_payload(frame, column, group_by=None, show_outliers=None, colour_ma
     payload = _distribution(frame, column, group_by, colour_map, marker_color, log, title,
                             template, height, show_mode_bar, result_id)
     _set(payload, "showOutliers", show_outliers, bool)
-    return payload
+    return json_value(payload)
 
 
 def violin_plot_payload(frame, column, group_by=None, show_box=None, show_mean_line=None,
@@ -292,7 +292,7 @@ def violin_plot_payload(frame, column, group_by=None, show_box=None, show_mean_l
                             template, height, show_mode_bar, result_id)
     _set(payload, "showBox", show_box, bool)
     _set(payload, "showMeanLine", show_mean_line, bool)
-    return payload
+    return json_value(payload)
 
 
 def ternary_plot_payload(frame, a, b, c, color_by=None, colour_map=None, marker_color=None,
@@ -323,7 +323,7 @@ def ternary_plot_payload(frame, a, b, c, color_by=None, colour_map=None, marker_
     _set(payload, "markerColor", marker_color, str)
     _set(payload, "markerSize", marker_size, float)
     _set(payload, "markerOpacity", marker_opacity, float)
-    return payload
+    return json_value(payload)
 
 
 _TRACK_KEYS = {
@@ -528,10 +528,15 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
         raise ValueError("intervals need from and to columns, or a depth column")
 
     classified = baselode.drill.columns.classify_columns(frame)["by_type"]
-    display_types = {
-        column: kind for column, kind in classified.items()
-        if kind in (baselode.drill.columns.DISPLAY_NUMERIC, baselode.drill.columns.DISPLAY_CATEGORICAL)
-    }
+    # Dip and alpha are tadpole columns in Python; the chat widget draws them
+    # as numeric tracks.
+    numeric_types = (baselode.drill.columns.DISPLAY_NUMERIC, baselode.drill.columns.DISPLAY_TADPOLE)
+    display_types = {}
+    for column, kind in classified.items():
+        if kind in numeric_types:
+            display_types[column] = baselode.drill.columns.DISPLAY_NUMERIC
+        elif kind == baselode.drill.columns.DISPLAY_CATEGORICAL:
+            display_types[column] = kind
     if tracks is None:
         tracks = list(display_types)
         if not tracks:
@@ -540,7 +545,13 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     if not built:
         raise ValueError("a strip log needs at least one track")
 
+    # Categorical bands need rows with to > from; without any, use point logs
+    # placed at depth (the widget would otherwise draw an empty track).
     point_depths = depth_columns == [depth_column]
+    if not point_depths and depth_column in depth_columns:
+        tops = pd.to_numeric(frame[from_column], errors="coerce")
+        bottoms = pd.to_numeric(frame[to_column], errors="coerce")
+        point_depths = not (bottoms > tops).any()
     columns = []
     for track in built:
         for key in ("property", "colorBy"):
@@ -599,4 +610,4 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     _set(payload, "allowPropertySelection", allow_property_selection, bool)
     _set(payload, "allowChartTypeSelection", allow_chart_type_selection, bool)
     _set(payload, "showLegend", show_legend, bool)
-    return payload
+    return json_value(payload)

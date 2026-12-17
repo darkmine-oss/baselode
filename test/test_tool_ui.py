@@ -307,6 +307,33 @@ def test_strip_log_builder_keeps_depth_beside_from_and_to():
     assert payload["hole"]["points"][1] == {"from": None, "to": None, "depth": 4.0, "cu": 2.0}
 
 
+def test_strip_log_builder_draws_dip_as_a_numeric_track():
+    frame = pd.DataFrame({"depth": [1.0, 2.0], "dip": ["45", "60"]})
+    payload = builders.strip_log_payload(frame, hole_id="DH1")
+    assert payload["tracks"] == [{"property": "dip", "displayType": "numeric"}]
+    assert [point["dip"] for point in payload["hole"]["points"]] == [45, 60]
+
+
+def test_strip_log_builder_uses_point_logs_when_no_row_has_an_interval():
+    frame = pd.DataFrame({"from": [None, None], "to": [None, None], "depth": [1.0, 2.0], "code": ["fr", "jt"]})
+    payload = builders.strip_log_payload(frame, hole_id="DH1")
+    assert payload["tracks"][0]["chartType"] == "point-log"
+    frame.loc[0, ["from", "to"]] = [0.5, 1.5]
+    assert "chartType" not in builders.strip_log_payload(frame, hole_id="DH1")["tracks"][0]
+
+
+def test_builders_turn_numpy_options_into_plain_values():
+    payload = builders.strip_log_payload(
+        pd.DataFrame({"from": [0], "to": [1], "cu": [1.0]}), hole_id="DH1", height=np.int64(420),
+        tracks=[{"property": "cu", "log_scale": np.bool_(True)}], show_legend=np.bool_(False),
+    )
+    json.dumps(payload, allow_nan=False)
+    assert payload["height"] == 420 and payload["tracks"][0]["logScale"] is True
+    chart = builders.histogram_payload(samples(), "cu", height=np.float64(300), bins=np.int32(5))
+    json.dumps(chart, allow_nan=False)
+    assert validation.validate_tool_ui_payload("histogram-plot", chart) == []
+
+
 def test_strip_log_builder_leaves_out_rows_without_a_hole():
     frame = pd.DataFrame({"hole_id": ["DH1", None, "DH1"], "from": [0, 1, 2], "to": [1, 2, 3], "cu": [1, 99, 3]})
     payload = builders.strip_log_payload(frame)
