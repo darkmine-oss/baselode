@@ -968,9 +968,8 @@ and the multi-property `multi-line`, `multi-stacked`, `two-curve` and
 `composition`, plus an optional `logScale: true`. For steps or shading use
 `line` with `stepped: true` or `fillArea: true`; the older `filled-line`,
 `step-line` and `colored-line` values still validate but draw a plain line.
-Categorical tracks accept `point-log` as an alternative to the bands, and categorical tracks accept `point-log` as an
-alternative to the bands, and `usePatterns: true` to hatch the bands with the
-built-in lithology pattern map.
+Categorical tracks accept `point-log` as an alternative to the bands, and
+`usePatterns: true` to hatch the bands with the built-in lithology pattern map.
 
 #### Tool definitions for the model
 
