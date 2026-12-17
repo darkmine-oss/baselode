@@ -118,11 +118,11 @@ describe('mergeBaselodeStripLogPoints', () => {
     ];
     expect(mergeBaselodeStripLogPoints(points, 3)).toEqual([
       { from: 0, to: 1, au: 1 },
-      { depth: 75, au: 6, from: null, to: null },
+      { depth: 75, au: 6 },
       { from: 100, to: 101, au: 5 },
     ]);
     const partial = [{ from: 0, depth: 10, au: 1 }, { to: 100, depth: 11, au: 3 }, { depth: 12, au: 5 }];
-    expect(mergeBaselodeStripLogPoints(partial, 1)).toEqual([{ from: null, depth: 11, au: 3, to: null }]);
+    expect(mergeBaselodeStripLogPoints(partial, 1)).toEqual([{ depth: 11, au: 3 }]);
   });
 
   it('sorts samples by their depth and counts overlapping category intervals once', () => {
@@ -137,6 +137,14 @@ describe('mergeBaselodeStripLogPoints', () => {
       { from: 5, to: 11, lith: 'B' },
     ];
     expect(mergeBaselodeStripLogPoints(overlapping, 1)[0].lith).toBe('B');
+  });
+
+  it('places and reads rows as the strip-log renderer does', () => {
+    expect(mergeBaselodeStripLogPoints([{ md: 1, au: 1 }, { md: 2, au: 3 }], 1)).toEqual([{ depth: 1.5, au: 2 }]);
+    const named = [{ samp_from: 0, samp_to: 1, au: 1 }, { samp_from: 1, samp_to: 3, au: '4' }];
+    expect(mergeBaselodeStripLogPoints(named, 1)).toEqual([{ from: 0, to: 3, au: 3 }]);
+    const reversed = [{ from: 5, to: 3, au: 100 }, { depth: 1, au: 2 }, { depth: 2, au: 4 }];
+    expect(mergeBaselodeStripLogPoints(reversed, 1)).toEqual([{ depth: 1.5, au: 3 }]);
   });
 
   it('leaves short holes alone and rejects bad input', () => {

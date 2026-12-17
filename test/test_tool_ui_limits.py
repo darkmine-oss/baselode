@@ -31,6 +31,10 @@ def js_limits(request, tmp_path):
     return json.loads(target.read_text(encoding="utf-8"))
 
 
+def as_floats(value):
+    return json.loads(json.dumps(value), parse_int=float)
+
+
 def merge_cases():
     rng = np.random.default_rng(840)
     intervals = []
@@ -60,6 +64,15 @@ def merge_cases():
         + [{"depth": 120.0, "au": 4.0}, {"from": 130.0, "to": 130.0, "au": 6.0},
            {"from": 0.5, "depth": 10.0, "au": 8.0}, {"to": 300.0, "depth": 11.0, "au": 9.0}]
     )
+    texts = ["1", " 12 ", "0x1A", "1_000", "Infinity", "", "  ", "-0", ".5", "1e3", "abc", "0b11"]
+    numbers = [1e21, 1e-7, 0.000001, 100.0, 123456789012345680000.0, -2.5, 0.1, 1.0]
+    renderer = (
+        [{"samp_from": str(i), "samp_to": i + 1, "au": texts[i % len(texts)] if i % 2 else float(i),
+          "code": numbers[i % len(numbers)] if i % 3 else ["BIF ", " BIF", True, "true"][i % 4]}
+         for i in range(24)]
+        + [{"md": 30.0 + i, "au": i} for i in range(6)]
+        + [{"from": 5.0, "to": 3.0, "au": 100.0}, {"from": "", "to": "7", "md": "40", "au": 1.0}]
+    )
     codes = [{"from": i, "to": i + 1 + (i % 3) * 2.5, "rock": [1, 2, 2, 3][i % 4],
               "lith": ["BIF", " NaN ", "null", "None", "SHL"][i % 5],
               "extra": {"a": i} if i % 2 else [i, i + 1]}
@@ -75,6 +88,8 @@ def merge_cases():
         {"points": codes, "maxPoints": 3},
         {"points": gapped, "maxPoints": 6},
         {"points": gapped, "maxPoints": 4},
+        {"points": renderer, "maxPoints": 3},
+        {"points": renderer, "maxPoints": 2, "categorical": ["code"]},
     ]
 
 
@@ -167,7 +182,8 @@ def test_merging_matches_javascript(tmp_path):
         ours = baselode.tool_ui.limits.merge_strip_log_points(
             case["points"], case["maxPoints"], categorical=case.get("categorical"),
         )
-        assert ours == merged
+        # JS writes a large double such as 1.2e20 as integer digits; read both as floats.
+        assert as_floats(ours) == as_floats(merged)
 
 
 def test_merging_weights_numbers_by_length_and_categories_by_coverage():
@@ -229,13 +245,13 @@ def test_samples_never_bridge_gaps_or_make_intervals():
     merged = baselode.tool_ui.limits.merge_strip_log_points(points, 3)
     assert merged == [
         {"from": 0, "to": 1, "au": 1.0},
-        {"depth": 75.0, "au": 6.0, "from": None, "to": None},
+        {"depth": 75.0, "au": 6.0},
         {"from": 100, "to": 101, "au": 5.0},
     ]
     partial = [{"from": 0.0, "depth": 10.0, "au": 1.0}, {"to": 100.0, "depth": 11.0, "au": 3.0},
                {"depth": 12.0, "au": 5.0}]
     assert baselode.tool_ui.limits.merge_strip_log_points(partial, 1) == [
-        {"from": None, "depth": 11.0, "au": 3.0, "to": None},
+        {"depth": 11.0, "au": 3.0},
     ]
 
 
@@ -252,6 +268,29 @@ def test_samples_sort_by_their_depth_and_overlaps_count_once():
         {"from": 5, "to": 11, "lith": "B"},
     ]
     assert baselode.tool_ui.limits.merge_strip_log_points(overlapping, 1)[0]["lith"] == "B"
+
+
+def test_merging_places_and_reads_rows_as_the_renderer_does():
+    aliases = [{"md": 1, "au": 1}, {"md": 2, "au": 3}]
+    assert baselode.tool_ui.limits.merge_strip_log_points(aliases, 1) == [{"depth": 1.5, "au": 2.0}]
+    named = [{"samp_from": 0, "samp_to": 1, "au": 1.0}, {"samp_from": 1, "samp_to": 3, "au": "4"}]
+    assert baselode.tool_ui.limits.merge_strip_log_points(named, 1) == [{"from": 0, "to": 3, "au": 3.0}]
+    reversed_rows = [{"from": 5, "to": 3, "au": 100.0}, {"depth": 1, "au": 2.0}, {"depth": 2, "au": 4.0}]
+    assert baselode.tool_ui.limits.merge_strip_log_points(reversed_rows, 1) == [{"depth": 1.5, "au": 3.0}]
+    labels = [{"from": 0, "to": 1, "lith": "BIF "}, {"from": 1, "to": 2, "lith": " BIF"},
+              {"from": 2, "to": 3.5, "lith": "SHL"}]
+    assert baselode.tool_ui.limits.merge_strip_log_points(labels, 1)[0]["lith"] == "BIF "
+
+
+def test_js_number_rules():
+    js_number = baselode.tool_ui.limits._js_number
+    assert js_number(" 12 ") == 12 and js_number("") == 0 and js_number("0x1A") == 26
+    assert js_number(True) == 1 and js_number("0b11") == 3 and js_number(".5") == 0.5
+    assert np.isnan(js_number("1_000")) and np.isnan(js_number([5])) and np.isinf(js_number("-Infinity"))
+    text = baselode.tool_ui.limits._js_number_text
+    assert [text(v) for v in (1e21, 1e-7, 0.000001, 100.0, 0.1, 123.456, -2.5e-9)] == [
+        "1e+21", "1e-7", "0.000001", "100", "0.1", "123.456", "-2.5e-9",
+    ]
 
 
 def test_merging_drops_rows_it_cannot_place():

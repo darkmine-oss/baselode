@@ -15,6 +15,7 @@ JavaScript helpers ``sampleBaselodeToolUiRows`` and
 """
 
 import copy
+import decimal
 import math
 import re
 
@@ -135,16 +136,6 @@ def _present(value):
     return value is not None and not (isinstance(value, str) and not value.strip())
 
 
-_MISSING_CATEGORY = re.compile(r"(nan|null|none)", re.IGNORECASE)
-
-
-def _present_category(value):
-    """The strip-log renderer skips the strings nan, null and none as missing."""
-    return _present(value) and not (
-        isinstance(value, str) and _MISSING_CATEGORY.fullmatch(value.strip())
-    )
-
-
 def _scalar(value):
     return isinstance(value, (str, int, float, bool))
 
@@ -185,145 +176,210 @@ def strip_log_column_types(points):
     return types
 
 
-def _sort_depth(point):
-    """Intervals sort by from; other rows by their depth, else their from."""
-    if _length(point) is not None:
-        return point["from"]
-    if _finite(point.get("depth")):
-        return point["depth"]
-    if _finite(point.get("from")):
-        return point["from"]
-    return math.inf
+# The strip-log renderer (JS buildIntervalPoints) reads a row's depths from
+# the first of these keys that is given, and converts values with Number().
+_FROM_KEYS = ("from", "samp_from", "sample_from", "fromdepth", "from_depth", "depth_from")
+_TO_KEYS = ("to", "samp_to", "sample_to", "todepth", "to_depth", "depth_to")
+_DEPTH_KEYS = ("depth", "md")
+_POSITION_KEYS = frozenset(_FROM_KEYS + _TO_KEYS + _DEPTH_KEYS)
+
+# JavaScript's whitespace, which Number() and String.prototype.trim() remove.
+_JS_SPACE = (
+    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
+    "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+_JS_DECIMAL = re.compile(r"[+-]?(?:Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)", re.ASCII)
+_JS_RADIX = re.compile(r"0(?:([xX])[0-9a-fA-F]+|([oO])[0-7]+|([bB])[01]+)", re.ASCII)
+_MISSING_CATEGORY = re.compile(r"(nan|null|none)", re.IGNORECASE)
 
 
-def _covered_length(intervals):
-    """Metres covered by a set of intervals, counting overlaps once."""
-    ordered = sorted(intervals, key=lambda point: (point["from"], point["to"]))
-    total = 0
-    start = None
-    end = None
-    for point in ordered:
-        low, high = point["from"], point["to"]
-        if end is None:
-            start, end = low, high
-        elif low > end:
-            total += end - start
-            start, end = low, high
-        else:
-            end = max(end, high)
-    return 0 if end is None else total + (end - start)
+def _to_float(value):
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
 
 
-def _length(point):
-    low, high = point.get("from"), point.get("to")
-    if _finite(low) and _finite(high) and high > low:
-        return high - low
+def _js_number(value):
+    """JavaScript ``Number(value)`` for a JSON scalar; other values are NaN."""
+    if isinstance(value, bool):
+        return 1.0 if value else 0.0
+    if isinstance(value, (int, float)):
+        return _to_float(value)
+    if not isinstance(value, str):
+        return math.nan
+    text = value.strip(_JS_SPACE)
+    if not text:
+        return 0.0
+    if _JS_DECIMAL.fullmatch(text):
+        return float(text)
+    match = _JS_RADIX.fullmatch(text)
+    if match:
+        base = 16 if match.group(1) else 8 if match.group(2) else 2
+        return _to_float(int(text[2:], base))
+    return math.nan
+
+
+def _js_number_text(value):
+    """JavaScript ``String(number)``: shortest digits, JS exponent rules."""
+    if math.isnan(value):
+        return "NaN"
+    if math.isinf(value):
+        return "Infinity" if value > 0 else "-Infinity"
+    if value == 0:
+        return "0"
+    sign = "-" if value < 0 else ""
+    parts = decimal.Decimal(repr(abs(value))).normalize().as_tuple()
+    digits = "".join(str(digit) for digit in parts.digits)
+    count = len(digits)
+    point = parts.exponent + count
+    if count <= point <= 21:
+        text = digits + "0" * (point - count)
+    elif 0 < point <= 21:
+        text = digits[:point] + "." + digits[point:]
+    elif -6 < point <= 0:
+        text = "0." + "0" * -point + digits
+    else:
+        exponent = point - 1
+        mantissa = digits[0] + ("." + digits[1:] if count > 1 else "")
+        text = f"{mantissa}e{'+' if exponent >= 0 else '-'}{abs(exponent)}"
+    return sign + text
+
+
+def _category_text(value):
+    """A category as the renderer draws it (trimmed text), or None when skipped."""
+    if isinstance(value, bool):
+        text = "true" if value else "false"
+    elif isinstance(value, (int, float)):
+        text = _js_number_text(_to_float(value))
+    elif isinstance(value, str):
+        text = value
+    else:
+        return None
+    text = text.strip(_JS_SPACE)
+    if not text or _MISSING_CATEGORY.fullmatch(text):
+        return None
+    return text
+
+
+def _first_given(point, keys):
+    for key in keys:
+        if point.get(key) is not None:
+            return point[key]
     return None
 
 
-def _weights(rows):
-    lengths = [_length(point) for point in rows]
-    if all(length is not None for length in lengths):
-        return lengths
-    return [1] * len(rows)
+def _placement(point):
+    """Where the renderer draws a row: ``(top, bottom)``, or None when skipped."""
+    top = _js_number(_first_given(point, _FROM_KEYS))
+    bottom = _js_number(_first_given(point, _TO_KEYS))
+    if not (math.isfinite(top) and math.isfinite(bottom)):
+        depth = _js_number(_first_given(point, _DEPTH_KEYS))
+        if math.isfinite(depth):
+            top = bottom = depth
+    if not (math.isfinite(top) and math.isfinite(bottom)) or bottom < top:
+        return None
+    return top, bottom
 
 
-def _first_given(group, key):
-    return next(point for point in group if key in point)[key]
+def _covered_length(rows):
+    """Metres covered by a set of rows, counting overlaps once."""
+    ordered = sorted(rows, key=lambda row: (row["top"], row["bottom"]))
+    total = 0
+    start = None
+    end = None
+    for row in ordered:
+        if end is None:
+            start, end = row["top"], row["bottom"]
+        elif row["top"] > end:
+            total += end - start
+            start, end = row["top"], row["bottom"]
+        else:
+            end = max(end, row["bottom"])
+    return 0 if end is None else total + (end - start)
 
 
-def _category_key(value):
-    # JSON keeps true and 1 apart; Python dict keys would not.
-    return (isinstance(value, bool), value)
+def _merge_group(group, types, samples):
+    """Merge placed rows (dicts with point, top and bottom).
 
-
-def _sample_position(point):
-    """Depth of a row that is not an interval: its depth, else its zero-length from."""
-    return point["depth"] if _finite(point.get("depth")) else point["from"]
-
-
-def _merge_group(group, types, samples=False):
-    """Merge one group of rows.
-
-    ``samples`` marks rows that are not intervals: several of them merge to
-    one point at their mean depth, with no from or to, so they never make up
-    an interval nobody measured.
+    A lone row is kept as it is.  Several intervals become one interval
+    (``from``, ``to``); several samples become one point at their mean depth
+    (``depth``), so they never make up an interval nobody measured.  Their
+    own depth keys are replaced.
     """
+    if len(group) == 1:
+        return dict(group[0]["point"])
     merged = {}
-    keys = dict.fromkeys(key for point in group for key in point)
-    as_point = samples and len(group) > 1
-    if as_point:
-        keys.setdefault("depth")
+    if samples:
+        total = 0
+        for row in group:
+            total += row["top"]
+        merged["depth"] = total / len(group)
+    else:
+        low = math.inf
+        high = -math.inf
+        for row in group:
+            low = min(low, row["top"])
+            high = max(high, row["bottom"])
+        merged["from"] = low
+        merged["to"] = high
+    keys = [
+        key for key in dict.fromkeys(key for row in group for key in row["point"])
+        if key not in _POSITION_KEYS
+    ]
     for key in keys:
-        if as_point and key in ("from", "to"):
-            merged[key] = None
-        elif as_point and key == "depth":
-            total = 0
-            for point in group:
-                total += _sample_position(point)
-            merged[key] = total / len(group)
-        elif key in ("from", "to", "depth"):
-            values = [point[key] for point in group if _finite(point.get(key))]
-            if not values:
-                merged[key] = _first_given(group, key)
-            elif key == "from":
-                merged[key] = min(values)
-            elif key == "to":
-                merged[key] = max(values)
-            else:
-                total = 0
-                for value in values:
-                    total += value
-                merged[key] = total / len(values)
-        elif types.get(key) == baselode.drill.columns.DISPLAY_NUMERIC:
-            rows = [point for point in group if _finite(point.get(key))]
-            if not rows:
-                merged[key] = None
-                continue
+        if types.get(key) == baselode.drill.columns.DISPLAY_NUMERIC:
             total = 0
             weight_sum = 0
-            for point, weight in zip(rows, _weights(rows)):
-                total += point[key] * weight
+            count = 0
+            for row in group:
+                value = row["point"].get(key)
+                if value is None or value == "":
+                    continue
+                number = _js_number(value)
+                if not math.isfinite(number):
+                    continue
+                weight = 1 if samples else row["bottom"] - row["top"]
+                total += number * weight
                 weight_sum += weight
-            merged[key] = total / weight_sum
+                count += 1
+            merged[key] = total / weight_sum if count else None
         elif types.get(key) == baselode.drill.columns.DISPLAY_CATEGORICAL:
-            rows = [point for point in group if _present_category(point.get(key))]
-            if not rows:
-                merged[key] = None
-                continue
-            by_value = {}
-            for point in rows:
-                by_value.setdefault(_category_key(point[key]), []).append(point)
-            intervals = all(_length(point) is not None for point in rows)
-            totals = {
-                category: _covered_length(value_rows) if intervals else len(value_rows)
-                for category, value_rows in by_value.items()
-            }
-            best = max(totals, key=totals.get)
-            merged[key] = best[1]
+            by_text = {}
+            for row in group:
+                text = _category_text(row["point"].get(key))
+                if text is None:
+                    continue
+                entry = by_text.setdefault(text, {"value": row["point"][key], "rows": []})
+                entry["rows"].append(row)
+            best = None
+            best_weight = -math.inf
+            for entry in by_text.values():
+                covered = len(entry["rows"]) if samples else _covered_length(entry["rows"])
+                if covered > best_weight:
+                    best = entry["value"]
+                    best_weight = covered
+            merged[key] = best
         else:
-            first = next((point for point in group if _present(point.get(key))), None)
-            merged[key] = first[key] if first is not None else _first_given(group, key)
+            first = next((row for row in group if _present(row["point"].get(key))), None)
+            if first is None:
+                first = next(row for row in group if key in row["point"])
+            merged[key] = first["point"][key]
     return merged
 
 
-def _positioned(point):
-    """A row the renderer can place: an interval (from and to) or a depth."""
-    return (_finite(point.get("from")) and _finite(point.get("to"))) or _finite(point.get("depth"))
-
-
 def _sampled_runs(intervals):
-    """Split sorted intervals where one starts below every interval above it."""
+    """Split intervals, sorted by top, where one starts below every interval above it."""
     runs = []
     run = []
     bottom = -math.inf
-    for point in intervals:
-        if run and point["from"] > bottom:
+    for row in intervals:
+        if run and row["top"] > bottom:
             runs.append(run)
             run = []
             bottom = -math.inf
-        run.append(point)
-        bottom = max(bottom, point["to"])
+        run.append(row)
+        bottom = max(bottom, row["bottom"])
     if run:
         runs.append(run)
     return runs
@@ -350,20 +406,23 @@ def _group_size(runs, total, max_points):
 def merge_strip_log_points(points, max_points, categorical=None):
     """Merge neighbouring strip-log rows so at most ``max_points`` remain.
 
-    Rows the renderer cannot place (no ``from`` and ``to``, and no
-    ``depth``) are dropped.  Intervals are sorted by ``from`` and split
-    where one starts below every interval above it, so no merged interval
-    spans an unsampled gap.  Other rows (depths, zero-length intervals)
-    merge only with each other, into a point at their mean depth with
-    ``from`` and ``to`` set to ``None``.  Each run is joined in groups of
-    one size, and the result is sorted by depth.  A merged interval spans
-    its group (smallest ``from``,
-    largest ``to``, mean ``depth``); numbers become the interval-length
-    weighted mean (a plain mean for points); categories take
-    the value covering the most depth; other columns keep their first
-    value, as do columns holding lists or dicts.  Missing values, and the
-    category strings ``nan``, ``null`` and ``none``, are skipped.
-    ``strip_log_payload`` takes ``max_points`` and does this for you.
+    Rows are placed as the strip-log renderer places them: depths from
+    ``from``/``to`` (or aliases such as ``samp_from``), else ``depth`` or
+    ``md``, read as JavaScript's ``Number()`` reads them; a row the
+    renderer skips (no depths, or ``to`` above ``from``) is dropped.
+    Intervals are split where one starts below every interval above it, so
+    no merged interval spans an unsampled gap.  Depth samples merge only
+    with each other.  Each run is joined in groups of one size, and the
+    result is sorted by depth.  A merged interval gets ``from``
+    (shallowest) and ``to`` (deepest); merged samples get ``depth`` (mean);
+    their old depth keys are dropped.  Numbers become the interval-length
+    weighted mean (a plain mean for samples); categories take the value
+    covering the most depth, counting overlaps once; other columns, and
+    columns holding lists or dicts, keep their first value.  A row merged
+    with no others is returned unchanged.  Missing values, and the category
+    strings ``nan``, ``null`` and ``none``, are skipped.  The result matches
+    JavaScript's ``mergeBaselodeStripLogPoints``.  ``strip_log_payload``
+    takes ``max_points`` and does this for you.
 
     Parameters
     ----------
@@ -392,26 +451,30 @@ def merge_strip_log_points(points, max_points, categorical=None):
         return list(points)
     if not all(isinstance(point, dict) for point in points):
         raise TypeError("every strip-log point must be a dict")
-    ordered = sorted(
-        ((index, point) for index, point in enumerate(points) if _positioned(point)),
-        key=lambda item: (_sort_depth(item[1]), item[0]),
-    )
-    rows = [point for _, point in ordered]
     if categorical is None:
         categorical = []
     if not isinstance(categorical, (list, tuple)):
         raise TypeError("categorical must be a list of column names")
-    types = strip_log_column_types(rows)
+    placed = []
+    for index, point in enumerate(points):
+        place = _placement(point)
+        if place is not None:
+            placed.append({"point": point, "index": index, "top": place[0], "bottom": place[1]})
+    placed.sort(key=lambda row: (row["top"], row["index"]))
+    types = strip_log_column_types([row["point"] for row in placed])
     for column in categorical:
         if column in types:
             types[column] = baselode.drill.columns.DISPLAY_CATEGORICAL
     for column in types:
-        if any(_present(point.get(column)) and not _scalar(point.get(column)) for point in rows):
+        if any(
+            _present(row["point"].get(column)) and not _scalar(row["point"].get(column))
+            for row in placed
+        ):
             types[column] = None
-    # Intervals merge with intervals, within runs that have no gap; other rows
-    # (depths, zero-length intervals) merge with each other as points.
-    samples = [point for point in rows if _length(point) is None]
-    runs = _sampled_runs([point for point in rows if _length(point) is not None])
+    # Intervals merge with intervals, within runs that have no gap; depth
+    # samples (and zero-length intervals) merge with each other.
+    samples = [row for row in placed if row["bottom"] == row["top"]]
+    runs = _sampled_runs([row for row in placed if row["bottom"] > row["top"]])
     if samples:
         runs.append(samples)
     if len(runs) > max_points:
@@ -419,11 +482,14 @@ def merge_strip_log_points(points, max_points, categorical=None):
             f"the rows form {len(runs)} runs separated by unsampled gaps; "
             f"max_points must be at least {len(runs)}"
         )
-    size = _group_size(runs, len(rows), max_points)
-    merged = [
-        _merge_group(run[start:start + size], types, samples=run is samples)
-        for run in runs
-        for start in range(0, len(run), size)
-    ]
-    ordered = sorted(enumerate(merged), key=lambda item: (_sort_depth(item[1]), item[0]))
-    return [point for _, point in ordered]
+    size = _group_size(runs, len(placed), max_points)
+    merged = []
+    for run in runs:
+        for start in range(0, len(run), size):
+            group = run[start:start + size]
+            point = _merge_group(group, types, run is samples)
+            # Sort by where the merged row is drawn: its top, or a merged sample's mean depth.
+            top = point["depth"] if run is samples and len(group) > 1 else group[0]["top"]
+            merged.append((top, len(merged), point))
+    merged.sort(key=lambda item: (item[0], item[1]))
+    return [point for _, _, point in merged]
