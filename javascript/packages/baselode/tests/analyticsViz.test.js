@@ -11,6 +11,7 @@ import {
   groupRowsBy,
   buildCategoricalColourResolver,
   NULLISH_CATEGORY,
+  translucentColour,
 } from '../src/viz/analyticsViz.js';
 import { buildScatterPlotConfig } from '../src/viz/scatterViz.js';
 import { buildHistogramPlotConfig } from '../src/viz/histogramViz.js';
@@ -79,6 +80,21 @@ describe('analytics helpers', () => {
     const resolve = buildCategoricalColourResolver('does-not-exist', '#fff', ['#100']);
     // Unknown built-in resolves to an empty map; the palette still cycles.
     expect(resolve('granite')).toBe('#100');
+  });
+});
+
+describe('translucentColour', () => {
+  it('reads hex and rgb colours', () => {
+    expect(translucentColour('#8b1e3f')).toBe('rgba(139, 30, 63, 0.35)');
+    expect(translucentColour('#fff', 0.5)).toBe('rgba(255, 255, 255, 0.5)');
+    expect(translucentColour('#11223344')).toBe('rgba(17, 34, 51, 0.35)');
+    expect(translucentColour('rgb(1, 2, 3)')).toBe('rgba(1, 2, 3, 0.35)');
+    expect(translucentColour('rgba(1,2,3,0.9)', 0.2)).toBe('rgba(1, 2, 3, 0.2)');
+  });
+
+  it('gives other colours a neutral translucent grey', () => {
+    expect(translucentColour('teal')).toBe('rgba(148, 163, 184, 0.35)');
+    expect(translucentColour(undefined)).toBe('rgba(148, 163, 184, 0.35)');
   });
 });
 
@@ -219,6 +235,15 @@ describe('buildBoxPlotConfig', () => {
     expect(names).toEqual(['granite', 'schist']);
     expect(layout.showlegend).toBe(true);
   });
+
+  it('fills each group in its own colour, not the template fill', () => {
+    const { data } = buildBoxPlotConfig(SAMPLE, {
+      prop: 'au_ppm', groupBy: 'lithology', colourMap: { granite: '#ff0000', schist: '#0000ff' },
+    });
+    const granite = data.find((trace) => trace.name === 'granite');
+    expect(granite.line.color).toBe('#ff0000');
+    expect(granite.fillcolor).toBe(translucentColour('#ff0000'));
+  });
 });
 
 describe('buildViolinPlotConfig', () => {
@@ -237,6 +262,14 @@ describe('buildViolinPlotConfig', () => {
     });
     expect(data[0].box.visible).toBe(false);
   });
+
+  it('fills each group in its own colour, not the template fill', () => {
+    const { data } = buildViolinPlotConfig(SAMPLE, {
+      prop: 'au_ppm', groupBy: 'lithology', colourMap: { granite: '#ff0000', schist: '#0000ff' },
+    });
+    const schist = data.find((trace) => trace.name === 'schist');
+    expect(schist.fillcolor).toBe(translucentColour('#0000ff'));
+  });
 });
 
 describe('buildTernaryPlotConfig', () => {
@@ -251,6 +284,15 @@ describe('buildTernaryPlotConfig', () => {
     expect(granite.b).toEqual([2.0, 8.0]);
     expect(granite.c).toEqual([0.5, 0.7]);
     expect(layout.ternary.aaxis.title.text).toBe('au_ppm');
+  });
+
+  it('keeps the legend clear of the top axis title', () => {
+    const { layout } = buildTernaryPlotConfig(SAMPLE, {
+      aProp: 'au_ppm', bProp: 'ag_ppm', cProp: 'cu_pct', colorBy: 'lithology',
+    });
+    expect(layout.legend).toMatchObject({ orientation: 'v', x: 1, xanchor: 'right', y: 1, yanchor: 'top' });
+    // The top vertex's axis title needs room above the plot area.
+    expect(layout.margin.t).toBe(50);
   });
 
   it('skips rows where any of the three components is missing', () => {

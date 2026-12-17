@@ -168,6 +168,38 @@
   display: block;
 }
 
+.theme-toggle-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--color-outline-variant);
+}
+
+/* Liquid glass: the sidebar floats over the page as a frosted pane. */
+.glass .sidebar {
+  margin: 10px 0 10px 10px;
+  height: calc(100vh - 20px);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--glass-radius);
+  background: var(--glass-sheen), var(--glass-tint);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    0 0 0 1px var(--glass-edge),
+    var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
+}
+
+.glass .theme-toggle {
+  background: var(--glass-tint);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--glass-edge);
+}
+
+.glass .theme-toggle-btn.active {
+  background: var(--glass-sheen), var(--glass-tint-strong);
+  box-shadow: inset 0 1px 0 var(--glass-specular), 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
 .source-link {
   font-size: 11px;
   color: var(--color-on-surface-variant);

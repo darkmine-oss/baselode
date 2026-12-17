@@ -14,7 +14,7 @@ const DepthRangeSchema = z.tuple([z.number(), z.number()])
 const ID_DESCRIPTION = 'Unique id for this visualisation, stable across re-renders of the same result.';
 const TITLE_DESCRIPTION = 'Heading shown above the visualisation.';
 const SUBTITLE_DESCRIPTION = 'Smaller text under the title.';
-const TEMPLATE_DESCRIPTION = 'Chart style: baselode (light, default), baselode-dark, or plotly-default.';
+const TEMPLATE_DESCRIPTION = 'Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.';
 const COLOUR_MAP_DESCRIPTION = 'Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour.';
 
 const PropertyMetaSchema = z.object({
@@ -130,7 +130,7 @@ export const SerializableBaselode3DSceneSchema = z.object({
   title: z.string().optional().describe(TITLE_DESCRIPTION),
   subtitle: z.string().optional().describe(SUBTITLE_DESCRIPTION),
   height: z.number().positive().max(1400).optional().describe('Height in pixels (default 520).'),
-  background: z.enum(['white', 'black']).optional().describe('Scene background colour.'),
+  background: z.enum(['white', 'black']).optional().describe('Scene background colour. Omit it to follow the light or dark theme of the app showing the scene.'),
   controlMode: z.enum(['orbit', 'fly']).optional()
     .describe('orbit (default) turns around a pivot; fly moves the camera freely.'),
   drillholes: z.object({

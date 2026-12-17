@@ -7,6 +7,7 @@ import {
   buildCategoricalColourResolver,
   collectNumericValues,
   groupRowsBy,
+  translucentColour,
 } from './analyticsViz.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
 
@@ -72,6 +73,7 @@ export function buildViolinPlotConfig(rows, options = {}) {
         name: group.key,
         marker: { color: colour },
         line: { color: colour },
+        fillcolor: translucentColour(colour),
       });
     }
   } else {

@@ -7,6 +7,7 @@ import {
   buildCategoricalColourResolver,
   collectNumericValues,
   groupRowsBy,
+  translucentColour,
 } from './analyticsViz.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
 
@@ -62,6 +63,7 @@ export function buildBoxPlotConfig(rows, options = {}) {
         boxpoints: showOutliers ? 'outliers' : false,
         marker: { color: resolveColour(group.key) },
         line: { color: resolveColour(group.key) },
+        fillcolor: translucentColour(resolveColour(group.key)),
       });
     }
   } else {

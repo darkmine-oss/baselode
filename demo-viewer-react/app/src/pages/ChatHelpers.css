@@ -134,3 +134,32 @@
 .chat-tool {
   margin-top: 10px;
 }
+
+/* Liquid glass: transparent page chrome, frosted message bubbles. */
+.glass .chat-helpers-container,
+.glass .chat-helpers-header {
+  background: transparent;
+}
+
+.glass .chat-helpers-header {
+  border-bottom-color: var(--glass-edge);
+}
+
+.glass .chat-bubble {
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--glass-radius);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    0 0 0 1px var(--glass-edge),
+    var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
+}
+
+.glass .chat-bubble--assistant {
+  background: var(--glass-sheen), var(--glass-tint);
+}
+
+.glass .chat-bubble--user {
+  background: var(--glass-sheen), var(--glass-tint-strong);
+}

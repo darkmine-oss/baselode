@@ -5,8 +5,8 @@
 
 import { useMemo } from 'react';
 import { buildTernaryPlotConfig } from '../viz/ternaryPlotViz.js';
-import { PlotlyChart } from './PlotlyChart.jsx';
-import { resolvePlotTemplate } from './theme.js';
+import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
+import { resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeTernaryPlotToolUI({
   rows = [],
@@ -23,6 +23,7 @@ export function BaselodeTernaryPlotToolUI({
   height = 520,
   showModeBar = false,
 }) {
+  const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildTernaryPlotConfig(rows, {
       aProp,
@@ -33,11 +34,21 @@ export function BaselodeTernaryPlotToolUI({
       markerColor,
       markerSize,
       markerOpacity,
-      title,
-      template: resolvePlotTemplate(template),
+      template: resolvePlotTemplate(resolvedTemplate),
     }),
-    [rows, aProp, bProp, cProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, title, template],
+    [rows, aProp, bProp, cProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, resolvedTemplate],
   );
 
-  return <PlotlyChart data={data} layout={layout} height={height} showModeBar={showModeBar} />;
+  return (
+    <ToolUiPlotFrame
+      rootRef={rootRef}
+      kind="ternary"
+      template={resolvedTemplate}
+      title={title}
+      data={data}
+      layout={layout}
+      height={height}
+      showModeBar={showModeBar}
+    />
+  );
 }

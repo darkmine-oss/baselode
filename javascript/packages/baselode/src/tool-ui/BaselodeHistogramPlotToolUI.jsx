@@ -5,8 +5,8 @@
 
 import { useMemo } from 'react';
 import { buildHistogramPlotConfig } from '../viz/histogramViz.js';
-import { PlotlyChart } from './PlotlyChart.jsx';
-import { resolvePlotTemplate } from './theme.js';
+import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
+import { resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeHistogramPlotToolUI({
   rows = [],
@@ -22,6 +22,7 @@ export function BaselodeHistogramPlotToolUI({
   height = 420,
   showModeBar = false,
 }) {
+  const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildHistogramPlotConfig(rows, {
       prop,
@@ -31,11 +32,21 @@ export function BaselodeHistogramPlotToolUI({
       bins,
       opacity,
       log,
-      title,
-      template: resolvePlotTemplate(template),
+      template: resolvePlotTemplate(resolvedTemplate),
     }),
-    [rows, prop, groupBy, colourMap, markerColor, bins, opacity, log, title, template],
+    [rows, prop, groupBy, colourMap, markerColor, bins, opacity, log, resolvedTemplate],
   );
 
-  return <PlotlyChart data={data} layout={layout} height={height} showModeBar={showModeBar} />;
+  return (
+    <ToolUiPlotFrame
+      rootRef={rootRef}
+      kind="histogram"
+      template={resolvedTemplate}
+      title={title}
+      data={data}
+      layout={layout}
+      height={height}
+      showModeBar={showModeBar}
+    />
+  );
 }

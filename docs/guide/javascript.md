@@ -1063,21 +1063,14 @@ import {
 
 #### Theming Tool UI chrome
 
-Plotly-rendered strip logs use the selected Baselode Plotly template. The
-surrounding Tool UI chrome, including headers, controls, legends, error states,
-and 3D scene frames, uses CSS custom properties derived from the same Baselode
-light and dark palettes.
+Every Tool UI renders as a `.baselode-tool` card: a header with the title, then the chart, scene or raster. The charts draw on a transparent paper, so the card's background shows through.
 
-`BaselodeStripLogToolUI` uses light chrome by default and switches to dark chrome
-when `template="baselode-dark"`. `Baselode3DSceneToolUI` uses light chrome by
-default and switches to dark chrome when `background="black"`.
+Without an explicit theme, a Tool UI follows the app showing it: a `dark` or `light` class on an ancestor (the convention of `baselode-style`, Tailwind and shadcn), else a `dark` or `light` class on `<body>` or `<html>`, else the page's `color-scheme`, else light. It follows changes to `<html>` and `<body>` and to the operating-system scheme live. `template` on the strip-log and analytics Tool UIs (`baselode`, `baselode-dark`, `plotly-default`) and `background` on `Baselode3DSceneToolUI` (`white`, `black`) override it.
 
-Override the CSS variables on a parent container when your app needs to theme
-Tool UI elements that Plotly templates do not cover:
+The card colours are `--baselode-tool-*` CSS variables taken from the Baselode light and dark palettes, chosen by the card's `data-baselode-theme` attribute. The stylesheet sets them with no specificity, so any rule of your own wins:
 
 ```css
-.my-assistant-theme .baselode-tool-strip-log,
-.my-assistant-theme .baselode-tool-3d-scene {
+.my-assistant-theme .baselode-tool[data-baselode-theme='baselode'] {
   --baselode-tool-bg: #ffffff;
   --baselode-tool-panel: #f8fafc;
   --baselode-tool-ink: #1e293b;
@@ -1091,6 +1084,21 @@ Tool UI elements that Plotly templates do not cover:
   --baselode-tool-primary: #8b1e3f;
 }
 ```
+
+The card frame has hooks of its own, unset by default. Set them on the cards or on any ancestor:
+
+| Variable | Controls |
+|---|---|
+| `--baselode-tool-font`, `--baselode-tool-title-font` | Body and title font families |
+| `--baselode-tool-radius`, `--baselode-tool-control-radius` | Card and select corner radius |
+| `--baselode-tool-surface` | Card background (any `background` value, gradients included) |
+| `--baselode-tool-header-bg` | Header background |
+| `--baselode-tool-control-bg` | Select background |
+| `--baselode-tool-border-color` | Card border and dividers |
+| `--baselode-tool-shadow` | Card shadow |
+| `--baselode-tool-backdrop` | A `backdrop-filter` for the card |
+
+The `baselode-style` package sets these for the Baselode look, and its opt-in liquid glass scheme (`class="glass"`) turns the cards into frosted glass.
 
 ### Plotly templates
 

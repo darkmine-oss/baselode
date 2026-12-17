@@ -1,0 +1,247 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Liquid glass: an opt-in scheme over the light or dark look. Add
+ * class="glass" to <html> (beside "dark" for dark glass), or to any container
+ * to scope it. Surfaces turn translucent and frosted, with a bright specular
+ * rim, a faint outer edge, soft depth and rounded corners. Plain CSS, no
+ * JavaScript; browsers without backdrop-filter, and users who ask for reduced
+ * transparency, get near-opaque surfaces instead.
+ *
+ * Applies itself to the shared widgets (.ghost-button, .primary-button, the
+ * banners), the baselode panel hooks and the baselode Tool UI cards. Use
+ * .glass-surface on your own panels, .glass-pill for pill shapes.
+ */
+
+/* ─── Tokens · light glass ────────────────────────────────────────── */
+/* A Tool UI card takes the glass of its own theme, which can differ from
+   the page's when a theme is given explicitly. */
+.glass,
+.glass .baselode-tool[data-baselode-theme='baselode'] {
+  --glass-tint: rgba(255, 255, 255, 0.5);
+  --glass-tint-strong: rgba(255, 255, 255, 0.7);
+  --glass-tint-hover: rgba(255, 255, 255, 0.68);
+  --glass-tint-solid: rgba(250, 250, 249, 0.94);
+  --glass-rim: rgba(255, 255, 255, 0.75);
+  --glass-edge: rgba(26, 28, 28, 0.09);
+  --glass-specular: rgba(255, 255, 255, 0.95);
+  --glass-glow: rgba(255, 255, 255, 0.45);
+  --glass-sheen: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 255, 255, 0.12) 36%,
+    rgba(255, 255, 255, 0) 60%,
+    rgba(255, 255, 255, 0.2) 100%
+  );
+  --glass-shadow:
+    0 1px 1px rgba(26, 28, 28, 0.04),
+    0 10px 30px -12px rgba(26, 28, 28, 0.2),
+    0 30px 60px -32px rgba(26, 28, 28, 0.22);
+  --glass-ambient:
+    radial-gradient(60vmax 50vmax at 6% -4%, rgba(233, 228, 184, 0.85), transparent 62%),
+    radial-gradient(50vmax 46vmax at 104% 18%, rgba(190, 208, 228, 0.75), transparent 60%),
+    radial-gradient(56vmax 50vmax at 46% 112%, rgba(228, 206, 214, 0.6), transparent 62%),
+    #f2f2ef;
+}
+
+/* ─── Tokens · dark glass ─────────────────────────────────────────── */
+.dark.glass,
+.dark .glass,
+.glass .baselode-tool[data-baselode-theme='baselode-dark'] {
+  --glass-tint: rgba(40, 40, 38, 0.48);
+  --glass-tint-strong: rgba(32, 32, 30, 0.7);
+  --glass-tint-hover: rgba(64, 64, 60, 0.55);
+  --glass-tint-solid: rgba(28, 28, 27, 0.95);
+  --glass-rim: rgba(255, 255, 255, 0.13);
+  --glass-edge: rgba(0, 0, 0, 0.55);
+  --glass-specular: rgba(255, 255, 255, 0.26);
+  --glass-glow: rgba(255, 255, 255, 0.07);
+  --glass-sheen: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.025) 38%,
+    rgba(255, 255, 255, 0) 60%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  --glass-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.3),
+    0 14px 36px -14px rgba(0, 0, 0, 0.7),
+    0 40px 80px -40px rgba(0, 0, 0, 0.65);
+  --glass-ambient:
+    radial-gradient(60vmax 50vmax at 6% -4%, rgba(204, 200, 158, 0.17), transparent 62%),
+    radial-gradient(50vmax 46vmax at 104% 22%, rgba(88, 118, 160, 0.22), transparent 60%),
+    radial-gradient(56vmax 50vmax at 46% 112%, rgba(150, 96, 118, 0.16), transparent 62%),
+    #0e0e0f;
+}
+
+/* ─── Tokens · shared ─────────────────────────────────────────────── */
+.glass {
+  --glass-blur: 22px;
+  --glass-saturation: 180%;
+  --glass-backdrop: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  --glass-radius: 18px;
+  --glass-radius-sm: 12px;
+  --glass-radius-pill: 999px;
+  --glass-spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+  /* The look's corner radius, for everything sized on --radius. */
+  --radius: 14px;
+
+  /* baselode panel hooks (PlotPanel, PropertySelect, LogToggle, popovers). */
+  --baselode-panel-bg: var(--glass-tint-strong);
+  --baselode-panel-border: 1px solid var(--glass-rim);
+  --baselode-panel-radius: var(--glass-radius);
+  --baselode-panel-controls-radius: var(--glass-radius-sm);
+  --baselode-panel-controls-bg: var(--glass-tint);
+  --baselode-control-bg: var(--glass-tint);
+  --baselode-control-border: var(--glass-rim);
+  --baselode-popover-bg: var(--glass-tint-solid);
+  --baselode-popover-border: var(--glass-rim);
+}
+
+/* The page shows through glass: give it something to show. */
+:root.glass body {
+  background: var(--glass-ambient);
+  background-attachment: fixed;
+}
+
+/* ─── Surfaces ────────────────────────────────────────────────────── */
+.glass .glass-surface,
+.glass.glass-surface {
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--glass-radius);
+  background: var(--glass-sheen), var(--glass-tint);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 -14px 24px -20px var(--glass-glow),
+    0 0 0 1px var(--glass-edge),
+    var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
+}
+
+.glass .glass-surface--strong,
+.glass.glass-surface--strong {
+  background: var(--glass-sheen), var(--glass-tint-strong);
+}
+
+.glass .glass-pill,
+.glass.glass-pill {
+  border-radius: var(--glass-radius-pill);
+}
+
+/* ─── Shared widgets ──────────────────────────────────────────────── */
+.glass .ghost-button {
+  border-color: var(--glass-rim);
+  border-radius: var(--glass-radius-pill);
+  padding: 6px 14px;
+  background: var(--glass-sheen), var(--glass-tint);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    0 0 0 1px var(--glass-edge),
+    0 4px 12px -6px rgba(0, 0, 0, 0.25);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
+  transition: background 160ms ease, transform 220ms var(--glass-spring);
+}
+
+.glass .ghost-button.small {
+  padding: 4px 10px;
+}
+
+.glass .ghost-button:hover {
+  border-color: var(--glass-rim);
+  background: var(--glass-sheen), var(--glass-tint-hover);
+}
+
+.glass .primary-button {
+  border-radius: var(--glass-radius-pill);
+  padding: 6px 16px;
+  background: var(--glass-sheen), hsl(var(--accent) / 0.88);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 0 0 1px var(--glass-edge),
+    0 6px 16px -6px hsl(var(--accent) / 0.7);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
+  transition: filter 160ms ease, transform 220ms var(--glass-spring);
+}
+
+.glass .ghost-button:active,
+.glass .primary-button:active {
+  transform: scale(0.97);
+}
+
+.glass .error-banner,
+.glass .warning-banner {
+  border-radius: var(--glass-radius-sm);
+  box-shadow: inset 0 1px 0 var(--glass-glow);
+}
+
+/* ─── baselode Tool UI cards ──────────────────────────────────────── */
+.glass .baselode-tool,
+.baselode-tool.glass {
+  --baselode-tool-radius: var(--glass-radius);
+  --baselode-tool-control-radius: var(--glass-radius-sm);
+  --baselode-tool-surface: var(--glass-sheen), color-mix(in srgb, var(--baselode-tool-bg) 52%, transparent);
+  --baselode-tool-control-bg: color-mix(in srgb, var(--baselode-tool-bg) 60%, transparent);
+  --baselode-tool-header-bg: transparent;
+  --baselode-tool-border-color: color-mix(in srgb, var(--baselode-tool-ink) 10%, transparent);
+  --baselode-tool-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 -14px 24px -20px var(--glass-glow),
+    0 0 0 1px var(--glass-edge),
+    var(--glass-shadow);
+  --baselode-tool-backdrop: var(--glass-backdrop);
+}
+
+.glass .baselode-tool-ui-loading,
+.glass .baselode-assistant-tool-state {
+  border-radius: var(--glass-radius);
+  box-shadow: inset 0 1px 0 var(--glass-specular), 0 0 0 1px var(--glass-edge);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
+}
+
+/* ─── Fallbacks ───────────────────────────────────────────────────── */
+/* Without a backdrop blur, translucent surfaces read as washed out. */
+/* :is() matches the specificity of the dark token rules above. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :is(.glass, .dark.glass, .dark .glass) {
+    --glass-tint: var(--glass-tint-solid);
+    --glass-tint-strong: var(--glass-tint-solid);
+  }
+
+  .glass .baselode-tool,
+  .baselode-tool.glass {
+    --baselode-tool-surface: var(--glass-sheen), var(--baselode-tool-bg);
+    --baselode-tool-control-bg: var(--baselode-tool-bg);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :is(.glass, .dark.glass, .dark .glass) {
+    --glass-tint: var(--glass-tint-solid);
+    --glass-tint-strong: var(--glass-tint-solid);
+    --glass-tint-hover: var(--glass-tint-solid);
+    --glass-backdrop: none;
+  }
+
+  .glass .baselode-tool,
+  .baselode-tool.glass {
+    --baselode-tool-surface: var(--baselode-tool-bg);
+    --baselode-tool-control-bg: var(--baselode-tool-bg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass .ghost-button,
+  .glass .primary-button {
+    transition: background 160ms ease, filter 160ms ease;
+  }
+
+  .glass .ghost-button:active,
+  .glass .primary-button:active {
+    transform: none;
+  }
+}

@@ -5,8 +5,8 @@
 
 import { useMemo } from 'react';
 import { buildScatterPlotConfig } from '../viz/scatterViz.js';
-import { PlotlyChart } from './PlotlyChart.jsx';
-import { resolvePlotTemplate } from './theme.js';
+import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
+import { resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 /**
  * React wrapper around :func:`buildScatterPlotConfig`.  Accepts the same
@@ -28,6 +28,7 @@ export function BaselodeScatterPlotToolUI({
   height = 480,
   showModeBar = false,
 }) {
+  const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildScatterPlotConfig(rows, {
       xProp,
@@ -38,11 +39,21 @@ export function BaselodeScatterPlotToolUI({
       markerSize,
       markerOpacity,
       log,
-      title,
-      template: resolvePlotTemplate(template),
+      template: resolvePlotTemplate(resolvedTemplate),
     }),
-    [rows, xProp, yProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, log, title, template],
+    [rows, xProp, yProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, log, resolvedTemplate],
   );
 
-  return <PlotlyChart data={data} layout={layout} height={height} showModeBar={showModeBar} />;
+  return (
+    <ToolUiPlotFrame
+      rootRef={rootRef}
+      kind="scatter"
+      template={resolvedTemplate}
+      title={title}
+      data={data}
+      layout={layout}
+      height={height}
+      showModeBar={showModeBar}
+    />
+  );
 }

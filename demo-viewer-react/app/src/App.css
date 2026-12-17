@@ -20,3 +20,8 @@
   z-index: 0;
   width: 100%;
 }
+
+/* Liquid glass: let the ambient page backdrop show through the shell. */
+.glass .app-container {
+  background: transparent;
+}

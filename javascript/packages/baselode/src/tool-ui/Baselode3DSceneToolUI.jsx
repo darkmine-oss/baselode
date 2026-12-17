@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Baselode3DScene from '../viz/baselode3dScene.js';
 import { createRasterOverlay } from '../viz/rasterOverlayScene.js';
 import { calculatePropertyStats } from '../data/blockModelLoader.js';
-import { getToolUiThemeName, getToolUiThemeStyle } from './theme.js';
+import { getToolUiThemeName, useToolUiSceneBackground } from './theme.js';
 
 // Shared defaults: a new [] on every render would re-apply the content.
 const NO_STRIP_LOGS = [];
@@ -47,7 +47,7 @@ export function Baselode3DSceneToolUI({
   title,
   subtitle,
   height = 520,
-  background = 'white',
+  background: backgroundProp,
   controlMode = 'orbit',
   drillholes,
   stripLogs = NO_STRIP_LOGS,
@@ -56,6 +56,7 @@ export function Baselode3DSceneToolUI({
   rasterOverlays = NO_RASTER_OVERLAYS,
   camera,
 }) {
+  const [rootRef, background] = useToolUiSceneBackground(backgroundProp);
   const containerRef = useRef(null);
   const [scene, setScene] = useState(null);
   // Errors per effect, so one recovering clears only its own message.
@@ -198,15 +199,15 @@ export function Baselode3DSceneToolUI({
 
   return (
     <article
-      className="baselode-tool-3d-scene"
+      ref={rootRef}
+      className="baselode-tool baselode-tool-3d-scene"
       data-tool-ui-id={id}
       data-baselode-theme={getToolUiThemeName(background)}
-      style={getToolUiThemeStyle(background)}
     >
       {(title || subtitle) && (
-        <header className="baselode-tool-3d-scene__header">
-          {title && <h3>{title}</h3>}
-          {subtitle && <p>{subtitle}</p>}
+        <header className="baselode-tool__header baselode-tool-3d-scene__header">
+          {title && <h3 className="baselode-tool__title">{title}</h3>}
+          {subtitle && <p className="baselode-tool__subtitle">{subtitle}</p>}
         </header>
       )}
       {renderError && (

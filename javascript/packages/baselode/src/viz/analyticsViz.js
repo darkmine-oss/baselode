@@ -113,4 +113,24 @@ export function collectNumericValues(rows, property) {
   return { values, sourceRows };
 }
 
+/**
+ * A translucent version of *colour* for box and violin fills, so each group
+ * is filled in its own colour rather than the template's single fill colour.
+ * Reads hex (#rgb, #rrggbb, #rrggbbaa) and rgb()/rgba(); any other CSS colour
+ * gets a neutral translucent grey, so the group's outline stays visible.
+ */
+export function translucentColour(colour, alpha = 0.35) {
+  const text = `${colour ?? ''}`.trim();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(text);
+  if (hex) {
+    let body = hex[1];
+    if (body.length === 3) body = body.split('').map((c) => c + c).join('');
+    const channels = [0, 2, 4].map((at) => parseInt(body.slice(at, at + 2), 16));
+    return `rgba(${channels.join(', ')}, ${alpha})`;
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(text);
+  if (rgb) return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})`;
+  return `rgba(148, 163, 184, ${alpha})`;
+}
+
 export { NULLISH_CATEGORY };
