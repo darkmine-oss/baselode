@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Baselode3DScene from '../viz/baselode3dScene.js';
 import { createRasterOverlay } from '../viz/rasterOverlayScene.js';
-import { isMissingBlockValue } from '../data/blockModelLoader.js';
+import { calculatePropertyStats } from '../data/blockModelLoader.js';
 import { getToolUiThemeName, getToolUiThemeStyle } from './theme.js';
 
 // Shared defaults: a new [] on every render would re-apply the content.
@@ -13,29 +13,15 @@ const NO_STRIP_LOGS = [];
 const NO_RASTER_OVERLAYS = [];
 
 // The colour scale for the selected block property: the payload's when it
-// names a type, otherwise computed from the rows (min/max without spreading,
-// so large models cannot overflow the call stack).
+// names a type or gives categories or a range, otherwise the library's own
+// calculation from the rows.
 export function resolveBlockStats(blocks) {
   const given = blocks?.stats;
   if (given && (given.type === 'numeric' || given.type === 'categorical')) return given;
   // Older payloads may give categories or a range without naming the type.
   if (Array.isArray(given?.categories)) return { ...given, type: 'categorical' };
   if (Number.isFinite(given?.min) && Number.isFinite(given?.max)) return { ...given, type: 'numeric' };
-  const values = [];
-  for (const row of blocks?.data || []) {
-    const value = row?.[blocks.selectedProperty];
-    if (!isMissingBlockValue(value)) values.push(value);
-  }
-  if (values.length && values.every((value) => typeof value === 'number')) {
-    let min = Infinity;
-    let max = -Infinity;
-    for (const value of values) {
-      if (value < min) min = value;
-      if (value > max) max = value;
-    }
-    return { type: 'numeric', min, max, values };
-  }
-  return { type: 'categorical', categories: [...new Set(values)], values };
+  return calculatePropertyStats(blocks?.data || [], blocks?.selectedProperty);
 }
 
 export function Baselode3DSceneToolUI({

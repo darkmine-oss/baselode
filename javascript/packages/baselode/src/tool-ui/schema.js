@@ -64,14 +64,14 @@ export const SerializableBaselodeStripLogTrackSchema = z.object({
   // Pin the depth axis shallow end to 0 so tracks of one hole align even
   // when sampling starts down-hole.
   startFromZero: z.boolean().optional()
-    .describe('Start the depth axis at 0 m so tracks of one hole line up.'),
+    .describe('Start a numeric track\'s depth axis at 0 m. To line up point-log tracks too, set defaultDepthRange instead.'),
   // Assays plotted together in a `multi-line` / `multi-stacked` / `two-curve`
   // / `composition` track. When omitted the component seeds from the track
   // property + other numeric columns.
   multiProps: z.array(z.string().min(1)).optional()
     .describe('Columns drawn together by multi-line, multi-stacked, two-curve and composition tracks.'),
   propertyOptions: z.array(z.string().min(1)).optional()
-    .describe('Columns the user may switch this track to.'),
+    .describe('Columns the user may switch this track to. Include the track\'s own property: if it is missing, the track starts on the first option.'),
   allowPropertySelection: z.boolean().optional()
     .describe('Show a property picker on this track.'),
   allowChartTypeSelection: z.boolean().optional()
@@ -100,7 +100,7 @@ export const SerializableBaselodeStripLogSchema = z.object({
     .describe(TEMPLATE_DESCRIPTION),
   showModeBar: z.boolean().optional().describe('Show the Plotly toolbar.'),
   propertyOptions: z.array(z.string().min(1)).optional()
-    .describe('Columns the user may pick from on any track; defaults to every data column.'),
+    .describe('Columns the user may pick from on any track; defaults to every data column. Include every track\'s property: a track whose property is missing starts on the first option.'),
   propertyMeta: z.record(z.string(), PropertyMetaSchema).optional()
     .describe('Labels and units per property, keyed by column name.'),
   deriveMetaFromRows: z.boolean().optional()

@@ -131,13 +131,19 @@ export function loadBlockModelMetadata(source) {
 export function calculatePropertyStats(data, property) {
   const values = data
     .map((row) => row[property])
-    .filter((v) => v !== null && v !== undefined);
+    .filter((v) => !isMissingBlockValue(v));
 
   const isNumeric = values.length > 0 && values.every((v) => typeof v === 'number');
 
   if (isNumeric) {
-    const min = Math.min(...values);
-    const max = Math.max(...values);
+    // A loop rather than Math.min(...values), which overflows the call stack
+    // on large models.
+    let min = Infinity;
+    let max = -Infinity;
+    for (const value of values) {
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
     return { type: 'numeric', min, max, values };
   }
 
@@ -235,7 +241,35 @@ export function calculateBlockVolume(data, criteria = null) {
  * @returns {THREE.Color} Color object for the value
  */
 export function getColorForValue(value, stats, THREEInstance) {
-  return createBlockColourer(stats, THREEInstance)(value);
+  if (!stats) return new THREEInstance.Color(NO_DATA_COLOUR);
+  if (stats.type === 'numeric') return numericColour(value, stats, THREEInstance);
+  const categories = Array.isArray(stats.categories) ? stats.categories : [];
+  const index = isMissingBlockValue(value) ? -1 : categories.indexOf(value);
+  return categoryColour(index, categories.length, THREEInstance);
+}
+
+// A finite number, or text that reads as one ('1.25'); otherwise null.
+function blockNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+  return null;
+}
+
+function numericColour(value, stats, THREEInstance) {
+  const number = blockNumber(value);
+  if (number === null) return new THREEInstance.Color(NO_DATA_COLOUR);
+  const range = stats.max - stats.min;
+  const normalized = range === 0 ? 0.5 : (number - stats.min) / range;
+  const hue = (1 - normalized) * 240; // blue=240, red=0
+  return new THREEInstance.Color().setHSL(hue / 360, 0.8, 0.5);
+}
+
+function categoryColour(index, count, THREEInstance) {
+  if (index < 0) return new THREEInstance.Color(NO_DATA_COLOUR);
+  return new THREEInstance.Color().setHSL(index / Math.max(count, 1), 0.7, 0.5);
 }
 
 const NO_DATA_COLOUR = '#888888';
@@ -255,26 +289,15 @@ export function isMissingBlockValue(value) {
  * @returns {function(*): THREE.Color}
  */
 export function createBlockColourer(stats, THREEInstance) {
-  const noData = () => new THREEInstance.Color(NO_DATA_COLOUR);
-  if (!stats) return noData;
-  if (stats.type === 'numeric') {
-    const range = stats.max - stats.min;
-    return (value) => {
-      if (typeof value !== 'number' || !Number.isFinite(value)) return noData();
-      const normalized = range === 0 ? 0.5 : (value - stats.min) / range;
-      const hue = (1 - normalized) * 240; // blue=240, red=0
-      return new THREEInstance.Color().setHSL(hue / 360, 0.8, 0.5);
-    };
-  }
+  if (!stats) return () => new THREEInstance.Color(NO_DATA_COLOUR);
+  if (stats.type === 'numeric') return (value) => numericColour(value, stats, THREEInstance);
   const categories = Array.isArray(stats.categories) ? stats.categories : [];
   const positions = new Map();
   categories.forEach((category, index) => {
     if (!positions.has(category)) positions.set(category, index);
   });
-  const count = Math.max(categories.length, 1);
   return (value) => {
-    const index = isMissingBlockValue(value) ? undefined : positions.get(value);
-    if (index === undefined) return noData();
-    return new THREEInstance.Color().setHSL(index / count, 0.7, 0.5);
+    const index = isMissingBlockValue(value) ? -1 : (positions.get(value) ?? -1);
+    return categoryColour(index, categories.length, THREEInstance);
   };
 }

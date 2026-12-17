@@ -223,6 +223,14 @@ describe('calculateBlockVolume', () => {
 // getColorForValue
 // ---------------------------------------------------------------------------
 
+describe('calculatePropertyStats missing values', () => {
+  it('ignores blank grades and handles large models', () => {
+    expect(calculatePropertyStats([{ g: 1 }, { g: ' ' }, { g: 3 }], 'g')).toMatchObject({ type: 'numeric', min: 1, max: 3 });
+    const big = Array.from({ length: 300_000 }, (_, i) => ({ g: i }));
+    expect(calculatePropertyStats(big, 'g')).toMatchObject({ min: 0, max: 299_999 });
+  });
+});
+
 describe('getColorForValue', () => {
   it('returns grey for null stats', () => {
     const c = getColorForValue(1.0, null, THREE_STUB);
@@ -279,6 +287,21 @@ describe('getColorForValue', () => {
     categories.push('c');
     expect(getColorForValue('a', stats, THREE_STUB)._hsl[0]).not.toBe(before);
     expect(getColorForValue('c', stats, THREE_STUB)._hsl).toBeDefined();
+  });
+
+  it('colours numeric text on a numeric scale', () => {
+    const stats = { type: 'numeric', min: 0, max: 2 };
+    expect(getColorForValue('1.25', stats, THREE_STUB)._hsl)
+      .toEqual(getColorForValue(1.25, stats, THREE_STUB)._hsl);
+    expect(createBlockColourer(stats, THREE_STUB)('1.25')._hsl).toBeDefined();
+  });
+
+  it('gives single lookups and colourers the same colours', () => {
+    const stats = { type: 'categorical', categories: ['a', 'b', 'c'] };
+    const colourFor = createBlockColourer(stats, THREE_STUB);
+    for (const value of ['a', 'c', 'z', null, '']) {
+      expect(colourFor(value)).toEqual(getColorForValue(value, stats, THREE_STUB));
+    }
   });
 
   it('treats blank text as missing', () => {
