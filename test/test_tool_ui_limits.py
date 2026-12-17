@@ -21,13 +21,10 @@ import baselode.tool_ui.definitions
 import baselode.tool_ui.limits
 import js_parity
 
-limits = baselode.tool_ui.limits
-builders = baselode.tool_ui.builders
-
 
 def js_limits(request, tmp_path):
     """Run the JS sampling and merging on ``request``; return its answers."""
-    source = tmp_path / "limits.json"
+    source = tmp_path / "baselode.tool_ui.limits.json"
     target = tmp_path / "limits-out.json"
     source.write_text(json.dumps(request), encoding="utf-8")
     js_parity.run_script("tool_ui_parity.mjs", "limits", source, target)
@@ -56,6 +53,11 @@ def merge_cases():
               for i in range(50)]
     mixed = [{"from": 0, "to": 1, "au": 1}, {"depth": 0.5, "au": 3}, {"au": 9},
              {"from": 2, "to": 2, "au": 5}, {"from": 3, "to": 5, "au": 2}]
+    gapped = (
+        [{"from": float(i), "to": i + 1.0, "au": float(i)} for i in range(10)]
+        + [{"from": 50.0 + i, "to": 51.0 + i, "au": 2.0} for i in range(3)]
+        + [{"from": 200.0, "to": 202.0, "au": 7.0}, {"au": 99.0}, {"from": 5.0, "au": 1.0}]
+    )
     codes = [{"from": i, "to": i + 1 + (i % 3), "rock": [1, 2, 2, 3][i % 4],
               "lith": ["BIF", " NaN ", "null", "None", "SHL"][i % 5],
               "extra": {"a": i} if i % 2 else [i, i + 1]}
@@ -69,18 +71,20 @@ def merge_cases():
         {"points": mixed, "maxPoints": 2},
         {"points": codes, "maxPoints": 4, "categorical": ["rock", "missing"]},
         {"points": codes, "maxPoints": 3},
+        {"points": gapped, "maxPoints": 5},
+        {"points": gapped, "maxPoints": 3},
     ]
 
 
 def test_size_limits_cover_every_widget_and_are_fresh_copies():
-    sizes = limits.size_limits()
+    sizes = baselode.tool_ui.limits.size_limits()
     assert list(sizes) == baselode.tool_ui.definitions.widget_kinds()
     assert sizes["strip-log"] == {"points": 1000}
     assert sizes["geophysics-raster"] == {"cells": 40000}
     assert sizes["3d-scene"]["tracePoints"] == 20000
     assert all(sizes[kind] == {"rows": 2000} for kind in sizes if kind.endswith("-plot"))
     sizes["strip-log"]["points"] = 1
-    assert limits.size_limits()["strip-log"]["points"] == 1000
+    assert baselode.tool_ui.limits.size_limits()["strip-log"]["points"] == 1000
 
 
 def test_limits_appear_in_the_model_descriptions():
@@ -105,41 +109,41 @@ def test_sampling_matches_javascript(tmp_path):
     ]
     expected = js_limits({"samples": cases}, tmp_path)["samples"]
     for case, picked in zip(cases, expected):
-        ours = limits.sample_indexes(case["count"], case["maxRows"], case["seed"])
+        ours = baselode.tool_ui.limits.sample_indexes(case["count"], case["maxRows"], case["seed"])
         assert ours == picked
         assert len(ours) == min(case["count"], case["maxRows"])
         assert ours == sorted(set(ours))
 
 
 def test_sampling_spreads_over_the_rows():
-    picked = limits.sample_indexes(100_000, 2000, seed=3)
+    picked = baselode.tool_ui.limits.sample_indexes(100_000, 2000, seed=3)
     # About a fifth of the picks in each fifth of the rows.
     counts = np.histogram(picked, bins=5, range=(0, 100_000))[0]
     assert counts.min() > 300
-    assert limits.sample_indexes(100_000, 2000, seed=3) == picked
-    assert limits.sample_indexes(100_000, 2000, seed=4) != picked
+    assert baselode.tool_ui.limits.sample_indexes(100_000, 2000, seed=3) == picked
+    assert baselode.tool_ui.limits.sample_indexes(100_000, 2000, seed=4) != picked
 
 
 def test_sample_rows_keeps_the_type_and_order():
     frame = pd.DataFrame({"x": range(50)}, index=[f"r{i}" for i in range(50)])
-    sampled = limits.sample_rows(frame, 10, seed=5)
+    sampled = baselode.tool_ui.limits.sample_rows(frame, 10, seed=5)
     assert isinstance(sampled, pd.DataFrame)
-    assert list(sampled["x"]) == limits.sample_indexes(50, 10, seed=5)
+    assert list(sampled["x"]) == baselode.tool_ui.limits.sample_indexes(50, 10, seed=5)
     assert list(sampled.index) == [f"r{i}" for i in sampled["x"]]
     rows = [{"x": i} for i in range(50)]
-    assert limits.sample_rows(rows, 10, seed=5) == [{"x": i} for i in sampled["x"]]
-    assert limits.sample_rows(rows, 60) == rows
+    assert baselode.tool_ui.limits.sample_rows(rows, 10, seed=5) == [{"x": i} for i in sampled["x"]]
+    assert baselode.tool_ui.limits.sample_rows(rows, 60) == rows
 
 
 @pytest.mark.parametrize(
     "call",
     [
-        lambda: limits.sample_indexes(10, 0),
-        lambda: limits.sample_indexes(10, 2.5),
-        lambda: limits.sample_indexes(10, True),
-        lambda: limits.sample_indexes(-1, 2),
-        lambda: limits.sample_indexes(10, 2, seed=1.5),
-        lambda: limits.merge_strip_log_points([{"from": 0, "to": 1}], 0),
+        lambda: baselode.tool_ui.limits.sample_indexes(10, 0),
+        lambda: baselode.tool_ui.limits.sample_indexes(10, 2.5),
+        lambda: baselode.tool_ui.limits.sample_indexes(10, True),
+        lambda: baselode.tool_ui.limits.sample_indexes(-1, 2),
+        lambda: baselode.tool_ui.limits.sample_indexes(10, 2, seed=1.5),
+        lambda: baselode.tool_ui.limits.merge_strip_log_points([{"from": 0, "to": 1}], 0),
     ],
 )
 def test_bad_sizes_raise(call):
@@ -149,16 +153,16 @@ def test_bad_sizes_raise(call):
 
 def test_bad_rows_raise():
     with pytest.raises(TypeError):
-        limits.sample_rows("abc", 2)
+        baselode.tool_ui.limits.sample_rows("abc", 2)
     with pytest.raises(TypeError):
-        limits.merge_strip_log_points([{"from": 0}, [1], {"from": 2}], 1)
+        baselode.tool_ui.limits.merge_strip_log_points([{"from": 0}, [1], {"from": 2}], 1)
 
 
 def test_merging_matches_javascript(tmp_path):
     cases = merge_cases()
     expected = js_limits({"merges": cases}, tmp_path)["merges"]
     for case, merged in zip(cases, expected):
-        ours = limits.merge_strip_log_points(
+        ours = baselode.tool_ui.limits.merge_strip_log_points(
             case["points"], case["maxPoints"], categorical=case.get("categorical"),
         )
         assert ours == merged
@@ -171,20 +175,20 @@ def test_merging_weights_numbers_by_length_and_categories_by_coverage():
         {"from": 4, "to": 5, "cu": None, "lith": "BIF", "hole_id": "H1"},
         {"from": 5, "to": 6, "cu": 1.0, "lith": "SHL", "hole_id": "H1"},
     ]
-    merged = limits.merge_strip_log_points(points, 1)
+    merged = baselode.tool_ui.limits.merge_strip_log_points(points, 1)
     assert merged == [{
         "from": 0, "to": 6,
         "cu": (10.0 * 1 + 2.0 * 3 + 1.0 * 1) / 5,
         "lith": "SHL",
         "hole_id": "H1",
     }]
-    assert limits.merge_strip_log_points(points, 4) == points
-    assert limits.merge_strip_log_points(points, 4) is not points
+    assert baselode.tool_ui.limits.merge_strip_log_points(points, 4) == points
+    assert baselode.tool_ui.limits.merge_strip_log_points(points, 4) is not points
 
 
 def test_merging_sorts_by_depth_and_keeps_true_apart_from_one():
     points = [{"depth": 3.0, "flag": True}, {"depth": 1.0, "flag": 1}, {"depth": 2.0, "flag": 1}]
-    assert limits.merge_strip_log_points(points, 1) == [{"depth": 2.0, "flag": 1}]
+    assert baselode.tool_ui.limits.merge_strip_log_points(points, 1) == [{"depth": 2.0, "flag": 1}]
 
 
 def test_merging_keeps_numeric_codes_whole_and_skips_missing_categories():
@@ -193,16 +197,34 @@ def test_merging_keeps_numeric_codes_whole_and_skips_missing_categories():
         {"from": 1, "to": 3, "rock": 2, "lith": "nan"},
         {"from": 3, "to": 3.5, "rock": 1, "lith": " NULL "},
     ]
-    merged = limits.merge_strip_log_points(points, 1, categorical=["rock"])
+    merged = baselode.tool_ui.limits.merge_strip_log_points(points, 1, categorical=["rock"])
     assert merged == [{"from": 0, "to": 3.5, "rock": 2, "lith": "BIF"}]
-    assert limits.merge_strip_log_points(points, 1)[0]["rock"] == pytest.approx(5.5 / 3.5)
+    assert baselode.tool_ui.limits.merge_strip_log_points(points, 1)[0]["rock"] == pytest.approx(5.5 / 3.5)
     with pytest.raises(TypeError):
-        limits.merge_strip_log_points(points, 1, categorical="rock")
+        baselode.tool_ui.limits.merge_strip_log_points(points, 1, categorical="rock")
+
+
+def test_merging_never_spans_unsampled_gaps():
+    points = [
+        {"from": 0, "to": 1, "au": 1.0},
+        {"from": 1, "to": 2, "au": 3.0},
+        {"from": 100, "to": 101, "au": 5.0},
+        {"au": 99.0},
+    ]
+    merged = baselode.tool_ui.limits.merge_strip_log_points(points, 2)
+    assert merged == [{"from": 0, "to": 2, "au": 2.0}, {"from": 100, "to": 101, "au": 5.0}]
+    with pytest.raises(ValueError, match="at least 2"):
+        baselode.tool_ui.limits.merge_strip_log_points(points, 1)
+
+
+def test_merging_drops_rows_it_cannot_place():
+    points = [{"from": 0, "to": 1, "au": 1.0}, {"au": 99.0}, {"from": 1, "au": 50.0}]
+    assert baselode.tool_ui.limits.merge_strip_log_points(points, 2) == [{"from": 0, "to": 1, "au": 1.0}]
 
 
 def test_merging_keeps_the_first_nested_value():
     points = [{"from": 0, "to": 1, "tags": ["a"]}, {"from": 1, "to": 2, "tags": {"b": 1}}]
-    assert limits.merge_strip_log_points(points, 1) == [{"from": 0, "to": 2, "tags": ["a"]}]
+    assert baselode.tool_ui.limits.merge_strip_log_points(points, 1) == [{"from": 0, "to": 2, "tags": ["a"]}]
 
 
 def frame(rows=2500):
@@ -218,23 +240,23 @@ def frame(rows=2500):
 @pytest.mark.parametrize(
     "build",
     [
-        lambda data, **kw: builders.scatter_plot_payload(data, "au", "cu", color_by="lith", **kw),
-        lambda data, **kw: builders.histogram_payload(data, "au", group_by="lith", **kw),
-        lambda data, **kw: builders.box_plot_payload(data, "au", **kw),
-        lambda data, **kw: builders.violin_plot_payload(data, "au", **kw),
-        lambda data, **kw: builders.ternary_plot_payload(data, "au", "cu", "fe", **kw),
+        lambda data, **kw: baselode.tool_ui.builders.scatter_plot_payload(data, "au", "cu", color_by="lith", **kw),
+        lambda data, **kw: baselode.tool_ui.builders.histogram_payload(data, "au", group_by="lith", **kw),
+        lambda data, **kw: baselode.tool_ui.builders.box_plot_payload(data, "au", **kw),
+        lambda data, **kw: baselode.tool_ui.builders.violin_plot_payload(data, "au", **kw),
+        lambda data, **kw: baselode.tool_ui.builders.ternary_plot_payload(data, "au", "cu", "fe", **kw),
     ],
 )
 def test_chart_builders_sample_and_warn(build):
     data = frame()
-    with pytest.warns(limits.ToolUiSizeWarning, match="max_rows=2000"):
+    with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="max_rows=2000"):
         assert len(build(data)["rows"]) == 2500
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         sampled = build(data, max_rows=100, seed=2)
         assert len(sampled["rows"]) == 100
         assert len(build(data.head(2000))["rows"]) == 2000
-    picked = limits.sample_indexes(2500, 100, seed=2)
+    picked = baselode.tool_ui.limits.sample_indexes(2500, 100, seed=2)
     assert sampled["rows"][0]["au"] == pytest.approx(data["au"].iloc[picked[0]])
 
 
@@ -247,11 +269,11 @@ def test_strip_log_builder_merges_and_warns():
         "cu": np.linspace(0, 100, rows),
         "lith": np.where(np.arange(rows) < 600, "BIF", "SHL"),
     })
-    with pytest.warns(limits.ToolUiSizeWarning, match="max_points=1000"):
-        assert len(builders.strip_log_payload(data)["hole"]["points"]) == rows
+    with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="max_points=1000"):
+        assert len(baselode.tool_ui.builders.strip_log_payload(data)["hole"]["points"]) == rows
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        payload = builders.strip_log_payload(data, max_points=100)
+        payload = baselode.tool_ui.builders.strip_log_payload(data, max_points=100)
     points = payload["hole"]["points"]
     assert len(points) == 100
     assert points[0]["from"] == 0 and points[-1]["to"] == rows * 0.5
@@ -267,7 +289,7 @@ def test_strip_log_builder_merges_categorical_codes_as_categories():
         "rock": np.where(np.arange(1200) % 2 == 0, 1, 2),
     })
     tracks = [{"property": "rock", "display_type": "categorical"}]
-    points = builders.strip_log_payload(data, tracks=tracks, max_points=100)["hole"]["points"]
+    points = baselode.tool_ui.builders.strip_log_payload(data, tracks=tracks, max_points=100)["hole"]["points"]
     assert {point["rock"] for point in points} <= {1, 2}
 
 
@@ -276,5 +298,5 @@ def test_raster_payload_defaults_to_the_recommended_cells():
     raster = baselode.geophysics.raster.GeophysicsRaster(data)
     grid = raster.to_tool_ui_payload()["raster"]["data"][0]
     cells = len(grid) * len(grid[0])
-    assert cells <= limits.size_limits()["geophysics-raster"]["cells"]
+    assert cells <= baselode.tool_ui.limits.size_limits()["geophysics-raster"]["cells"]
     assert cells > 20_000

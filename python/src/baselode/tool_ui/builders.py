@@ -502,8 +502,9 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     metadata : dict, optional
         Extra facts about the hole, such as project or collar coordinates.
     max_points : int, optional
-        Merge neighbouring rows so at most this many remain (see
-        ``baselode.tool_ui.limits.merge_strip_log_points``).  Without it,
+        Merge neighbouring rows so at most this many remain, never across
+        an unsampled gap (see ``baselode.tool_ui.limits.merge_strip_log_points``,
+        which raises ``ValueError`` when the gaps leave more runs than this).  Without it,
         more rows than the recommended size (1,000) give a
         ``ToolUiSizeWarning``.
 

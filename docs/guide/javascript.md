@@ -1040,8 +1040,8 @@ import {
 // A seeded random sample, kept in order: the same rows and seed give the same sample.
 const rows = sampleBaselodeToolUiRows(assays, BASELODE_TOOL_UI_SIZE_LIMITS['scatter-plot'].rows, { seed: 0 });
 
-// Merge neighbouring intervals: numbers become the length-weighted mean,
-// categories take the value covering the most depth.
+// Merge neighbouring intervals, never across an unsampled gap: numbers become
+// the length-weighted mean, categories take the value covering the most depth.
 const points = mergeBaselodeStripLogPoints(holeRows, BASELODE_TOOL_UI_SIZE_LIMITS['strip-log'].points);
 ```
 

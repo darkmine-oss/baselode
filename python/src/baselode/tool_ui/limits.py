@@ -261,11 +261,60 @@ def _merge_group(group, types):
     return merged
 
 
+def _positioned(point):
+    """A row the renderer can place: an interval (from and to) or a depth."""
+    return (_finite(point.get("from")) and _finite(point.get("to"))) or _finite(point.get("depth"))
+
+
+def _reach(point):
+    if _finite(point.get("from")) and _finite(point.get("to")):
+        return max(point["from"], point["to"])
+    return point["depth"]
+
+
+def _sampled_runs(rows):
+    """Split sorted rows where an interval starts below every row above it."""
+    runs = []
+    run = []
+    bottom = -math.inf
+    for point in rows:
+        if run and _length(point) is not None and point["from"] > bottom:
+            runs.append(run)
+            run = []
+            bottom = -math.inf
+        run.append(point)
+        bottom = max(bottom, _reach(point))
+    if run:
+        runs.append(run)
+    return runs
+
+
+def _group_size(runs, total, max_points):
+    """Smallest group size giving at most ``max_points`` groups over all runs."""
+    def groups(size):
+        return sum(math.ceil(len(run) / size) for run in runs)
+
+    low = math.ceil(total / max_points)
+    high = max([len(run) for run in runs] + [1])
+    if low >= high:
+        return low
+    while low < high:
+        middle = (low + high) // 2
+        if groups(middle) <= max_points:
+            high = middle
+        else:
+            low = middle + 1
+    return low
+
+
 def merge_strip_log_points(points, max_points, categorical=None):
     """Merge neighbouring strip-log rows so at most ``max_points`` remain.
 
-    Rows are sorted by depth (``from``, else ``depth``) and joined in runs
-    of equal size.  Each merged row spans its run (smallest ``from``,
+    Rows the renderer cannot place (no ``from`` and ``to``, and no
+    ``depth``) are dropped.  Rows are sorted by depth (``from``, else
+    ``depth``) and split where an interval starts below every row above it,
+    so no merged row spans an unsampled gap; each run is joined in groups of
+    one size.  Each merged row spans its group (smallest ``from``,
     largest ``to``, mean ``depth``); numbers become the interval-length
     weighted mean (a plain mean when a row has no length); categories take
     the value covering the most depth; other columns keep their first
@@ -287,6 +336,11 @@ def merge_strip_log_points(points, max_points, categorical=None):
     -------
     list of dict
         A new list; the same rows when there are at most ``max_points``.
+
+    Raises
+    ------
+    ValueError
+        When the gaps leave more runs than ``max_points``.
     """
     if not isinstance(points, (list, tuple)):
         raise TypeError("points must be a list")
@@ -295,7 +349,10 @@ def merge_strip_log_points(points, max_points, categorical=None):
         return list(points)
     if not all(isinstance(point, dict) for point in points):
         raise TypeError("every strip-log point must be a dict")
-    ordered = sorted(enumerate(points), key=lambda item: (_sort_depth(item[1]), item[0]))
+    ordered = sorted(
+        ((index, point) for index, point in enumerate(points) if _positioned(point)),
+        key=lambda item: (_sort_depth(item[1]), item[0]),
+    )
     rows = [point for _, point in ordered]
     if categorical is None:
         categorical = []
@@ -308,5 +365,15 @@ def merge_strip_log_points(points, max_points, categorical=None):
     for column in types:
         if any(_present(point.get(column)) and not _scalar(point.get(column)) for point in rows):
             types[column] = None
-    size = math.ceil(len(rows) / max_points)
-    return [_merge_group(rows[start:start + size], types) for start in range(0, len(rows), size)]
+    runs = _sampled_runs(rows)
+    if len(runs) > max_points:
+        raise ValueError(
+            f"the rows form {len(runs)} runs separated by unsampled gaps; "
+            f"max_points must be at least {len(runs)}"
+        )
+    size = _group_size(runs, len(rows), max_points)
+    return [
+        _merge_group(run[start:start + size], types)
+        for run in runs
+        for start in range(0, len(run), size)
+    ]

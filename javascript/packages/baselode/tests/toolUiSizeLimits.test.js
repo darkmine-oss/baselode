@@ -95,6 +95,20 @@ describe('mergeBaselodeStripLogPoints', () => {
     expect(() => mergeBaselodeStripLogPoints(points, 1, { categorical: 'rock' })).toThrow(TypeError);
   });
 
+  it('never spans unsampled gaps and drops rows it cannot place', () => {
+    const points = [
+      { from: 0, to: 1, au: 1 },
+      { from: 1, to: 2, au: 3 },
+      { from: 100, to: 101, au: 5 },
+      { au: 99 },
+    ];
+    expect(mergeBaselodeStripLogPoints(points, 2)).toEqual([
+      { from: 0, to: 2, au: 2 },
+      { from: 100, to: 101, au: 5 },
+    ]);
+    expect(() => mergeBaselodeStripLogPoints(points, 1)).toThrow(RangeError);
+  });
+
   it('leaves short holes alone and rejects bad input', () => {
     const points = [{ from: 0, to: 1, cu: 1 }];
     expect(mergeBaselodeStripLogPoints(points, 1)).toEqual(points);

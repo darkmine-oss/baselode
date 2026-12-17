@@ -1047,8 +1047,8 @@ log = tool_ui_builders.strip_log_payload(intervals, hole_id='GSWA-001', max_poin
 ```
 
 `max_rows` keeps a seeded random sample, in order. `max_points` merges
-neighbouring intervals: numbers become the length-weighted mean and
-categories take the value covering the most depth. `sample_rows` and
+neighbouring intervals, never across an unsampled gap: numbers become the
+length-weighted mean and categories take the value covering the most depth. `sample_rows` and
 `merge_strip_log_points` in `baselode.tool_ui.limits` do the same on their
 own, and pick exactly the rows the JavaScript helpers pick.
 `GeophysicsRaster.to_tool_ui_payload()` block-averages to 40,000 cells by

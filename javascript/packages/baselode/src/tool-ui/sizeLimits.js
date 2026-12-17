@@ -170,17 +170,59 @@ function mergeGroup(group, types) {
   return merged;
 }
 
+// A row the renderer can place: an interval (from and to) or a depth.
+const positioned = (point) => (finite(point.from) && finite(point.to)) || finite(point.depth);
+
+// Deepest point a row reaches.
+const reach = (point) => (finite(point.from) && finite(point.to) ? Math.max(point.from, point.to) : point.depth);
+
+// Split sorted rows where an interval starts below everything above it, so
+// a merged row never spans depths that were not sampled.
+function sampledRuns(sorted) {
+  const runs = [];
+  let run = [];
+  let bottom = -Infinity;
+  for (const point of sorted) {
+    if (run.length && length(point) != null && point.from > bottom) {
+      runs.push(run);
+      run = [];
+      bottom = -Infinity;
+    }
+    run.push(point);
+    bottom = Math.max(bottom, reach(point));
+  }
+  if (run.length) runs.push(run);
+  return runs;
+}
+
+// Smallest group size that splits every run into at most maxPoints groups in all.
+function groupSize(runs, total, maxPoints) {
+  const groups = (size) => runs.reduce((sum, run) => sum + Math.ceil(run.length / size), 0);
+  let low = Math.ceil(total / maxPoints);
+  let high = runs.reduce((largest, run) => Math.max(largest, run.length), 1);
+  if (low >= high) return low;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (groups(middle) <= maxPoints) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
 /**
- * Merge neighbouring strip-log rows so at most `maxPoints` remain. Rows are
- * sorted by depth (from, else depth) and joined in runs of equal size: each
- * merged row spans its run (from = smallest from, to = largest to, depth =
+ * Merge neighbouring strip-log rows so at most `maxPoints` remain. Rows the
+ * renderer cannot place (no from and to, and no depth) are dropped. Rows are
+ * sorted by depth (from, else depth) and split where an interval starts
+ * below every row above it, so no merged row spans an unsampled gap; each
+ * run is joined in groups of one size. Each merged row spans its group (from = smallest from, to = largest to, depth =
  * mean depth); numbers become the interval-length-weighted mean (plain mean
  * when a row has no length); categories take the value covering the most
  * depth; other columns, and columns holding objects or arrays, keep their
  * first value. Missing values, and the category strings nan, null and none,
  * are skipped. `options.categorical` lists columns to merge as categories
  * even when they hold numbers, such as the property of a categorical track
- * with numeric codes. Use it to fit a long hole's `hole.points` under the
+ * with numeric codes. Throws a RangeError when the gaps leave more runs
+ * than `maxPoints`. Use it to fit a long hole's `hole.points` under the
  * recommended size.
  */
 export function mergeBaselodeStripLogPoints(points, maxPoints, options = {}) {
@@ -192,6 +234,7 @@ export function mergeBaselodeStripLogPoints(points, maxPoints, options = {}) {
   }
   const sorted = points
     .map((point, index) => ({ point, index, depth: sortDepth(point) }))
+    .filter(({ point }) => positioned(point))
     .sort((a, b) => (a.depth - b.depth) || (a.index - b.index))
     .map(({ point }) => point);
   const { categorical = [] } = options;
@@ -203,10 +246,18 @@ export function mergeBaselodeStripLogPoints(points, maxPoints, options = {}) {
   for (const column of Object.keys(types)) {
     if (sorted.some((point) => present(point[column]) && !scalar(point[column]))) types[column] = null;
   }
-  const size = Math.ceil(sorted.length / maxPoints);
+  const runs = sampledRuns(sorted);
+  if (runs.length > maxPoints) {
+    throw new RangeError(
+      `The rows form ${runs.length} runs separated by unsampled gaps; maxPoints must be at least ${runs.length}.`,
+    );
+  }
+  const size = groupSize(runs, sorted.length, maxPoints);
   const merged = [];
-  for (let start = 0; start < sorted.length; start += size) {
-    merged.push(mergeGroup(sorted.slice(start, start + size), types));
+  for (const run of runs) {
+    for (let start = 0; start < run.length; start += size) {
+      merged.push(mergeGroup(run.slice(start, start + size), types));
+    }
   }
   return merged;
 }
