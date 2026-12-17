@@ -322,6 +322,34 @@ def test_strip_log_builder_uses_point_logs_when_no_row_has_an_interval():
     assert "chartType" not in builders.strip_log_payload(frame, hole_id="DH1")["tracks"][0]
 
 
+def test_strip_log_builder_chooses_point_logs_per_track():
+    # Assays span intervals; structural codes sit at a depth on other rows.
+    frame = pd.DataFrame({
+        "from": [0.0, 2.0, None], "to": [2.0, 4.0, None], "depth": [None, None, 3.1],
+        "lith": ["BAS", "DOL", None], "code": [None, None, "fr"],
+    })
+    tracks = {track["property"]: track for track in builders.strip_log_payload(frame, hole_id="DH1")["tracks"]}
+    assert "chartType" not in tracks["lith"]
+    assert tracks["code"]["chartType"] == "point-log"
+    zero = pd.DataFrame({"from": [1.0, 2.0], "to": [1.0, 2.0], "code": ["fr", "jt"]})
+    assert builders.strip_log_payload(zero, hole_id="DH1")["tracks"][0]["chartType"] == "point-log"
+
+
+@pytest.mark.parametrize("flags", [[True, False], pd.array([True, None], dtype="boolean")])
+def test_strip_log_builder_reads_true_false_columns_as_categories(flags, tmp_path):
+    frame = pd.DataFrame({"depth": [1.0, 2.0], "veined": flags})
+    payload = builders.strip_log_payload(frame, hole_id="DH1")
+    assert payload["tracks"] == [{"property": "veined", "displayType": "categorical", "chartType": "point-log"}]
+    result = zod_results([("strip-log", payload)], tmp_path)[0]
+    assert result["success"] and result["columnTypes"]["veined"] == "categorical"
+
+
+def test_strip_log_builder_rejects_a_numeric_track_also_used_for_colour():
+    frame = pd.DataFrame({"from": [0, 1], "to": [1, 2], "cu": [1.0, 2.0], "zone": [1, 2]})
+    with pytest.raises(ValueError, match="both a numeric track and a colour_by"):
+        builders.strip_log_payload(frame, hole_id="DH1", tracks=["zone", {"property": "cu", "color_by": "zone"}])
+
+
 def test_builders_turn_numpy_options_into_plain_values():
     payload = builders.strip_log_payload(
         pd.DataFrame({"from": [0], "to": [1], "cu": [1.0]}), hole_id="DH1", height=np.int64(420),

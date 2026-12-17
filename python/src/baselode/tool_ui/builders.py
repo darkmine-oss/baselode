@@ -467,8 +467,9 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
         (``{"property": "cu_ppm", "chart_type": "bar", "log_scale": True}``).
         ``display_type`` defaults to categorical for the ``categorical`` and
         ``point-log`` chart types, else numeric for columns holding numbers
-        and categorical otherwise.  ``property_options`` always starts with
-        the track's own property.  Defaults to one track per numeric or
+        and categorical otherwise.  A categorical track with no value on a
+        row where ``to`` > ``from`` is drawn as a point log.
+        ``property_options`` always starts with the track's own property.  Defaults to one track per numeric or
         categorical column with data, in column order.
     title, subtitle : str, optional
         Heading text.
@@ -533,7 +534,11 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     numeric_types = (baselode.drill.columns.DISPLAY_NUMERIC, baselode.drill.columns.DISPLAY_TADPOLE)
     display_types = {}
     for column, kind in classified.items():
-        if kind in numeric_types:
+        if kind != baselode.drill.columns.DISPLAY_HIDDEN and pd.api.types.is_bool_dtype(frame[column]):
+            # True/False reach the widget as JSON booleans, which it reads as
+            # categories.
+            display_types[column] = baselode.drill.columns.DISPLAY_CATEGORICAL
+        elif kind in numeric_types:
             display_types[column] = baselode.drill.columns.DISPLAY_NUMERIC
         elif kind == baselode.drill.columns.DISPLAY_CATEGORICAL:
             display_types[column] = kind
@@ -545,13 +550,6 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     if not built:
         raise ValueError("a strip log needs at least one track")
 
-    # Categorical bands need rows with to > from; without any, use point logs
-    # placed at depth (the widget would otherwise draw an empty track).
-    point_depths = depth_columns == [depth_column]
-    if not point_depths and depth_column in depth_columns:
-        tops = pd.to_numeric(frame[from_column], errors="coerce")
-        bottoms = pd.to_numeric(frame[to_column], errors="coerce")
-        point_depths = not (bottoms > tops).any()
     columns = []
     for track in built:
         for key in ("property", "colorBy"):
@@ -559,11 +557,35 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
                 columns.append(track[key])
         columns.extend(track.get("multiProps", []))
         columns.extend(track.get("propertyOptions", []))
-        if (point_depths and track["displayType"] == "categorical"
-                and track.get("chartType", "categorical") == "categorical"):
-            track["chartType"] = "point-log"
     columns = list(dict.fromkeys(columns))
     _require_columns(frame, columns, "track column")
+
+    # Categorical bands draw only rows with to > from.  A categorical track
+    # whose values sit on no such row is drawn as a point log at each row's
+    # depth instead of as an empty track.
+    if from_column in depth_columns:
+        tops = pd.to_numeric(frame[from_column], errors="coerce")
+        spans = pd.to_numeric(frame[to_column], errors="coerce") > tops
+    else:
+        spans = pd.Series(False, index=frame.index)
+    for track in built:
+        if track["displayType"] != "categorical" or track.get("chartType", "categorical") != "categorical":
+            continue
+        values = frame[track["property"]]
+        present = values.notna() & (values.astype(str).str.strip() != "")
+        if not (present & spans).any():
+            track["chartType"] = "point-log"
+
+    colour_columns = {track["colorBy"] for track in built if "colorBy" in track}
+    for track in built:
+        if track["displayType"] != "numeric":
+            continue
+        clashes = colour_columns & {track["property"], *track.get("multiProps", [])}
+        if clashes:
+            raise ValueError(
+                f"column {sorted(clashes)[0]!r} is both a numeric track and a colour_by column; "
+                "colouring needs it as text, so copy it to another column name for one of them"
+            )
     hidden = [column for column in columns if column.lower().strip() in baselode.drill.columns.HIDDEN_COLUMNS]
     if hidden:
         raise ValueError(
@@ -585,7 +607,6 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     ]
 
     points = _records(frame, [*depth_columns, *columns], numeric=[*depth_columns, *numeric])
-    colour_columns = {track["colorBy"] for track in built if "colorBy" in track}
     for point in points:
         for column in colour_columns:
             point[column] = _category(point[column])
