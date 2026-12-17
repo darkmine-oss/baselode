@@ -11,6 +11,29 @@ import { getToolUiThemeName, getToolUiThemeStyle } from './theme.js';
 const NO_STRIP_LOGS = [];
 const NO_RASTER_OVERLAYS = [];
 
+// The colour scale for the selected block property: the payload's when it
+// names a type, otherwise computed from the rows (min/max without spreading,
+// so large models cannot overflow the call stack).
+export function resolveBlockStats(blocks) {
+  const given = blocks?.stats;
+  if (given && (given.type === 'numeric' || given.type === 'categorical')) return given;
+  const values = [];
+  for (const row of blocks?.data || []) {
+    const value = row?.[blocks.selectedProperty];
+    if (value !== null && value !== undefined) values.push(value);
+  }
+  if (values.length && values.every((value) => typeof value === 'number')) {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const value of values) {
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
+    return { type: 'numeric', min, max, values };
+  }
+  return { type: 'categorical', categories: [...new Set(values)], values };
+}
+
 export function Baselode3DSceneToolUI({
   id,
   title,
@@ -97,7 +120,12 @@ export function Baselode3DSceneToolUI({
       }),
       attempt(() => {
         if (blocks?.data?.length) {
-          scene.setBlocks(blocks.data, blocks.selectedProperty, blocks.stats || {}, blocks.options || {});
+          scene.setBlocks(
+            blocks.data,
+            blocks.selectedProperty,
+            resolveBlockStats(blocks),
+            blocks.options || {},
+          );
         } else {
           scene.setBlocks(null);
         }

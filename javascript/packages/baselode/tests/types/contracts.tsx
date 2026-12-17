@@ -49,7 +49,14 @@ const definitions: BaselodeToolDefinition[] = getBaselodeToolDefinitions({
   kinds: ['scatter-plot'],
   descriptions: { 'scatter-plot': 'Plot assays.' },
 });
-definitions[0].inputSchema.type;
+// The SDKs' tool schema types require an object schema with a literal type.
+type SdkObjectSchema = { type: 'object'; properties?: unknown; required?: string[]; [k: string]: unknown };
+const claudeTool: { name: string; description: string; input_schema: SdkObjectSchema } = {
+  name: definitions[0].name,
+  description: definitions[0].description,
+  input_schema: definitions[0].inputSchema,
+};
+claudeTool.input_schema.type;
 getBaselodeToolUiJsonSchema('strip-log').properties;
 
 const toolkit: Toolkit = createBaselodeAssistantUiToolkit({

@@ -2,6 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+import Ajv from 'ajv';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import {
@@ -12,6 +13,7 @@ import {
   getBaselodeToolUiJsonSchema,
   parseBaselodeToolUiResult,
 } from '../src/tool-ui/contracts-entry.js';
+import { resolveBlockStats } from '../src/tool-ui/Baselode3DSceneToolUI.jsx';
 
 const KINDS = Object.keys(BASELODE_TOOL_UI_SCHEMA_CONTRACTS);
 
@@ -41,7 +43,8 @@ const VALID = {
   '3d-scene': {
     id: 'scene',
     background: 'black',
-    drillholes: { holes: [{ id: 'H1', points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -50 }] }] },
+    drillholes: { holes: [{ id: 'H1', points: [{ x: 0, y: 0, z: 0, md: 0 }, { x: 0, y: 0, z: -50, md: 50 }] }] },
+    stripLogs: [{ holeId: 'H1', depths: [0, 25, 50], values: [0.1, 0.4, 0.2] }],
     structuralDiscs: { structures: [{ hole_id: 'H1', depth: 10, dip: 45, azimuth: 90 }], visible: true },
     rasterOverlays: [{ source: { type: 'url', url: 'https://example.org/tmi.png' }, bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 } }],
     camera: { fitToBounds: true, focusPadding: 1.5 },
@@ -134,12 +137,15 @@ describe('Baselode Tool UI tool definitions', () => {
   describe.each(KINDS)('%s', (kind) => {
     const schema = getBaselodeToolUiJsonSchema(kind);
     const validate = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true }).compile(schema);
+    // The MCP SDKs validate tool schemas with draft-07 Ajv.
+    const validate07 = new Ajv({ strict: true, allowUnionTypes: true, allErrors: true }).compile(schema);
 
     it('is plain JSON Schema that model APIs accept', () => {
       const text = JSON.stringify(schema);
       expect(text).not.toContain('$schema');
       expect(text).not.toContain('propertyNames');
       expect(text).not.toContain('$ref');
+      expect(text).not.toContain('prefixItems');
       expect(schema.description).toBeUndefined();
       expect(schema.required).toContain('id');
     });
@@ -151,11 +157,44 @@ describe('Baselode Tool UI tool definitions', () => {
     it('accepts what the zod schema accepts', () => {
       expect(parseBaselodeToolUiResult(kind, VALID[kind]).success).toBe(true);
       expect(validate(VALID[kind]), JSON.stringify(validate.errors)).toBe(true);
+      expect(validate07(VALID[kind]), JSON.stringify(validate07.errors)).toBe(true);
     });
 
     it('rejects what the zod schema rejects', () => {
       expect(parseBaselodeToolUiResult(kind, INVALID[kind]).success).toBe(false);
       expect(validate(INVALID[kind])).toBe(false);
+      expect(validate07(INVALID[kind])).toBe(false);
     });
+  });
+
+  it('keeps fixed-length numeric tuples', () => {
+    const strip = getBaselodeToolUiJsonSchema('strip-log').properties.defaultDepthRange;
+    expect(strip).toMatchObject({ type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 });
+    const raster = getBaselodeToolUiJsonSchema('geophysics-raster');
+    expect(raster.properties.raster.properties.transform.anyOf[0]).toMatchObject({ minItems: 6, maxItems: 6 });
+    const validate07 = new Ajv({ allowUnionTypes: true }).compile(getBaselodeToolUiJsonSchema('strip-log'));
+    expect(validate07({ ...VALID['strip-log'], defaultDepthRange: [0, 1, 2] })).toBe(false);
+    expect(validate07({ ...VALID['strip-log'], defaultDepthRange: [0, 'deep'] })).toBe(false);
+  });
+});
+
+describe('3D scene block colour scale', () => {
+  it('uses stats that name a type', () => {
+    const stats = { type: 'numeric', min: 0, max: 9 };
+    expect(resolveBlockStats({ data: [{ au: 1 }], selectedProperty: 'au', stats })).toBe(stats);
+  });
+
+  it('computes numeric and categorical stats when they are missing', () => {
+    const data = [{ au: 3 }, { au: -1 }, { au: null }, { au: 7 }];
+    expect(resolveBlockStats({ data, selectedProperty: 'au' })).toMatchObject({ type: 'numeric', min: -1, max: 7 });
+    expect(resolveBlockStats({ data, selectedProperty: 'au', stats: {} })).toMatchObject({ type: 'numeric' });
+    const rocks = [{ rock: 'BAS' }, { rock: 'SAP' }, { rock: 'BAS' }];
+    expect(resolveBlockStats({ data: rocks, selectedProperty: 'rock' }))
+      .toMatchObject({ type: 'categorical', categories: ['BAS', 'SAP'] });
+  });
+
+  it('handles models too large to spread into Math.min', () => {
+    const data = Array.from({ length: 300_000 }, (_, i) => ({ grade: i }));
+    expect(resolveBlockStats({ data, selectedProperty: 'grade' })).toMatchObject({ min: 0, max: 299_999 });
   });
 });

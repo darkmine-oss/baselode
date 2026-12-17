@@ -963,9 +963,12 @@ In that registry the 3D scene and geophysics raster components load on first ren
 
 Import the registry from `baselode/tool-ui/registry` when an app renders results only through it. That entry leaves out the direct component exports, so three.js is fetched only when a 3D result is rendered, provided the app keeps dynamic imports as separate chunks: native ES modules, or a bundler with code splitting (Vite and Rollup by default; esbuild with `splitting: true`). A single-file bundle inlines three.js. `baselode/tool-ui` re-exports `Baselode3DSceneToolUI`, which some bundlers and unbundled loaders fetch eagerly.
 
-Numeric tracks accept any of the numeric chart types (including `filled-line`,
-`step-line`, `heat-strip` and the multi-property `two-curve` / `composition`)
-plus an optional `logScale: true`; categorical tracks accept `point-log` as an
+Numeric tracks accept `bar`, `markers`, `line`, `markers+line`, `heat-strip`
+and the multi-property `multi-line`, `multi-stacked`, `two-curve` and
+`composition`, plus an optional `logScale: true`. For steps or shading use
+`line` with `stepped: true` or `fillArea: true`; the older `filled-line`,
+`step-line` and `colored-line` values still validate but draw a plain line.
+Categorical tracks accept `point-log` as an alternative to the bands, and categorical tracks accept `point-log` as an
 alternative to the bands, and `usePatterns: true` to hatch the bands with the
 built-in lithology pattern map.
 
@@ -993,8 +996,9 @@ writes the payload:
 - **The model writes the payload.** Use `inputSchema` as the tool's
   parameters, and set `payloadSource: 'args'` on the assistant-ui toolkit.
   - Claude Messages API: `{ name, description, input_schema: inputSchema }`.
-  - OpenAI Responses API: `{ type: 'function', name, description, parameters: inputSchema }`.
-    Leave `strict` off: strict mode needs every field required.
+  - OpenAI Responses API: `{ type: 'function', name, description, parameters: inputSchema, strict: false }`.
+    Set `strict: false` explicitly: strict mode needs every field required
+    and closed objects, and the Responses API may otherwise apply it.
   - MCP: `{ name, description, inputSchema }`.
 - **Your backend builds the payload.** Your tool keeps its own parameters,
   such as a hole id. The payload schema is then the tool's result: use it as

@@ -15,7 +15,7 @@ const ID_DESCRIPTION = 'Unique id for this visualisation, stable across re-rende
 const TITLE_DESCRIPTION = 'Heading shown above the visualisation.';
 const SUBTITLE_DESCRIPTION = 'Smaller text under the title.';
 const TEMPLATE_DESCRIPTION = 'Chart style: baselode (light, default), baselode-dark, or plotly-default.';
-const COLOUR_MAP_DESCRIPTION = 'Category colours: a palette name, or an object mapping each category value to a CSS colour.';
+const COLOUR_MAP_DESCRIPTION = 'Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour.';
 
 const PropertyMetaSchema = z.object({
   label: z.string().optional().describe('Display name for the property.'),
@@ -40,9 +40,9 @@ export const SerializableBaselodeStripLogTrackSchema = z.object({
     'filled-line', 'step-line', 'heat-strip',
     'two-curve', 'composition', 'point-log',
   ]).optional().describe(
-    'How to draw the track. Numeric: bar, markers, line, markers+line, colored-line, filled-line, '
-    + 'step-line, heat-strip, or multi-property multi-line, multi-stacked, two-curve, composition. '
-    + 'Categorical: categorical (coloured bands) or point-log.',
+    'How to draw the track. Numeric: bar, markers, line, markers+line, heat-strip, or the '
+    + 'multi-property multi-line, multi-stacked, two-curve and composition (use line with stepped '
+    + 'or fillArea for steps or shading). Categorical: categorical (coloured bands) or point-log.',
   ),
   colourMap: z.union([z.string(), z.record(z.string(), z.string())]).optional()
     .describe(COLOUR_MAP_DESCRIPTION),
@@ -109,7 +109,7 @@ export const SerializableBaselodeStripLogSchema = z.object({
     .describe('Show chart-type pickers on every track.'),
   showLegend: z.boolean().optional().describe('Show track legends.'),
   depthRange: DepthRangeSchema.optional()
-    .describe('Fixed depth window; the user cannot zoom away from it.'),
+    .describe('Depth window set by the caller and reapplied whenever the result changes.'),
   defaultDepthRange: DepthRangeSchema.optional()
     .describe('Initial depth window; the user can zoom from it.'),
 }).describe('Downhole strip log for one drillhole: data tracks side by side against depth.');
@@ -129,17 +129,25 @@ export const SerializableBaselode3DSceneSchema = z.object({
     .describe('orbit (default) turns around a pivot; fly moves the camera freely.'),
   drillholes: z.object({
     holes: z.array(JsonObjectSchema).describe(
-      'Holes to draw: each { id, project?, points: [{ x, y, z, md?, ...properties }] } '
-      + 'in projected map coordinates (metres), z up.',
+      'Holes to draw: each { id, project?, points: [{ x, y, z, md, ...properties }] } '
+      + 'in projected map coordinates (metres), z up. md is the measured depth along the hole '
+      + 'in metres; structural discs and strip logs are placed by it.',
     ),
     options: JsonObjectSchema.optional()
       .describe('Drawing options, e.g. the property to colour holes by.'),
   }).optional().describe('Drillhole traces.'),
   stripLogs: z.array(JsonObjectSchema).optional()
-    .describe('Strip logs drawn beside holes: each { holeId, property, values, ... }. Needs drillholes.'),
+    .describe(
+      'Strip logs drawn beside holes: each { holeId, depths, values, options? } where holeId matches '
+      + 'a drillhole id and depths (metres along the hole) and values are parallel numeric arrays '
+      + 'of at least two pairs. options: panelWidth, lateralOffset, color, valueMin, valueMax.',
+    ),
   structuralDiscs: z.object({
     structures: z.array(JsonObjectSchema)
-      .describe('Structural measurements: each { hole_id, depth, dip, azimuth, structure_type?, ... }.'),
+      .describe(
+        'Structural measurements: each { hole_id, depth, dip, azimuth, structure_type?, ... }, '
+        + 'with depth in metres along the hole.',
+      ),
     options: JsonObjectSchema.optional().describe('Disc options, e.g. radius, opacity, colorMap.'),
     visible: z.boolean().optional().describe('Show the discs (default true).'),
   }).optional().describe('Structural discs placed on the drillholes. Needs drillholes.'),
@@ -147,8 +155,14 @@ export const SerializableBaselode3DSceneSchema = z.object({
     data: z.array(JsonObjectSchema)
       .describe('Block rows: each { x, y, z, dx, dy, dz, ...properties }, centres and sizes in metres.'),
     selectedProperty: z.string().min(1).describe('Block property to colour by.'),
-    stats: JsonObjectSchema.optional().describe('Precomputed statistics for the colour scale.'),
-    options: JsonObjectSchema.optional().describe('Drawing options, e.g. opacity.'),
+    stats: JsonObjectSchema.optional().describe(
+      'Colour scale for the selected property: { type: numeric, min, max } or '
+      + '{ type: categorical, categories }. Computed from data when omitted.',
+    ),
+    options: JsonObjectSchema.optional().describe(
+      'Drawing options: opacity, and autoCenter (default true, which moves the model to the '
+      + 'origin; set false when blocks share map coordinates with drillholes).',
+    ),
   }).optional().describe('Block model.'),
   rasterOverlays: z.array(z.object({
     id: z.string().optional().describe('Overlay id.'),
@@ -232,7 +246,7 @@ export const SerializableBaselodeGeophysicsRasterSchema = z.object({
     'Colour stretch: relative (percentiles low/high, default 2/98), absolute (min/max values) or equalize.',
   ),
   clipRange: z.tuple([z.number(), z.number()]).optional()
-    .describe('Ignore values outside [min, max] when colouring.'),
+    .describe('Older form of an absolute stretch, used when stretch is not given: values outside [min, max] take the end colours.'),
   hillshade: z.object({
     enabled: z.boolean().optional().describe('Turn shading on.'),
     azimuth: z.number().min(0).max(360).optional().describe('Light direction in degrees from north.'),
@@ -294,7 +308,7 @@ export const SerializableBaselodeHistogramPlotSchema = BaseAnalyticsSchema.exten
   markerColor: z.string().optional().describe(MARKER_COLOR_DESCRIPTION),
   bins: z.number().int().positive().optional().describe('Number of bins.'),
   opacity: z.number().min(0).max(1).optional().describe('Bar opacity from 0 to 1.'),
-  log: z.boolean().optional().describe(LOG_DESCRIPTION),
+  log: z.boolean().optional().describe('Log-scale the count axis.'),
 }).describe('Histogram of one numeric column, optionally overlaid by group.');
 
 export function safeParseSerializableBaselodeHistogramPlot(value) {

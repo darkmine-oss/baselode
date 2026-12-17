@@ -372,8 +372,13 @@ export function isBaselodeToolUiResultEmpty<K extends BaselodeToolUiKind>(
   value: BaselodeToolUiResultMap[K],
 ): boolean;
 
-/** A JSON Schema object (draft 2020-12 keywords, without `$schema`). */
-export type BaselodeJsonSchema = Record<string, unknown>;
+/** The JSON Schema of a Tool UI payload: always an object schema. */
+export interface BaselodeJsonSchema {
+  type: 'object';
+  properties: Record<string, unknown>;
+  required: string[];
+  [keyword: string]: unknown;
+}
 
 export interface BaselodeToolDefinition<K extends BaselodeToolUiKind = BaselodeToolUiKind> {
   kind: K;

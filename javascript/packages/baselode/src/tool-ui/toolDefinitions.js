@@ -37,7 +37,9 @@ export const BASELODE_TOOL_UI_DESCRIPTIONS = Object.freeze({
 
 const jsonSchemaCache = new Map();
 
-// Keywords that add nothing for these schemas and that some model APIs reject.
+// Keep to JSON Schema that draft-07 validators read the same way as 2020-12
+// ones (the MCP SDKs validate with draft-07 Ajv), and drop keywords that add
+// nothing here and that some model APIs reject.
 function tidy(node) {
   if (Array.isArray(node)) return node.map(tidy);
   if (!node || typeof node !== 'object') return node;
@@ -47,12 +49,27 @@ function tidy(node) {
     if (key === 'propertyNames' && value?.type === 'string' && Object.keys(value).length === 1) continue;
     out[key] = tidy(value);
   }
+  // Fixed-length tuples of one type, such as [top, bottom] depths: draft-07
+  // ignores prefixItems, so state them as items plus a length.
+  if (Array.isArray(out.prefixItems)) {
+    const first = JSON.stringify(out.prefixItems[0]);
+    if (out.prefixItems.every((item) => JSON.stringify(item) === first)) {
+      const length = out.prefixItems.length;
+      out.items = out.prefixItems[0];
+      out.minItems = length;
+      out.maxItems = length;
+      delete out.prefixItems;
+    } else {
+      throw new Error('Tool UI schemas may only use tuples whose items share one type.');
+    }
+  }
   return out;
 }
 
 /**
- * JSON Schema (draft 2020-12 keywords, without `$schema`) for one Tool UI
- * result, with the field descriptions. A fresh copy on each call.
+ * JSON Schema for one Tool UI result, with the field descriptions. It uses
+ * keywords that draft-07 and 2020-12 validators read alike, and has no
+ * `$schema`. A fresh copy on each call.
  */
 export function getBaselodeToolUiJsonSchema(kind) {
   const contract = BASELODE_TOOL_UI_SCHEMA_CONTRACTS[kind];
