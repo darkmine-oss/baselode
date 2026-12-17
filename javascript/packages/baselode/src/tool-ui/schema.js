@@ -26,7 +26,11 @@ const PropertyMetaSchema = z.object({
 
 export const SerializableBaselodeStripLogTrackSchema = z.object({
   id: z.string().optional().describe('Optional id for the track, reported in track events.'),
-  property: z.string().min(1).describe('Column in hole.points to plot on this track.'),
+  property: z.string().min(1).describe(
+    'Column in hole.points to plot on this track. Depth, coordinate and id columns (from, to, '
+    + 'depth, md, x, y, z, easting, northing, elevation, rl, hole_id, project and similar) cannot be '
+    + 'plotted: copy them to another name first.',
+  ),
   label: z.string().optional().describe('Track heading; defaults to the property name.'),
   displayType: z.enum(['numeric', 'categorical']).default('numeric')
     .describe('numeric for measured values (assays, logs); categorical for codes such as lithology.'),

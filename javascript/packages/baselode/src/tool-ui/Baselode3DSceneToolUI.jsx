@@ -16,12 +16,30 @@ const NO_RASTER_OVERLAYS = [];
 // names a type or gives categories or a range, otherwise the library's own
 // calculation from the rows.
 export function resolveBlockStats(blocks) {
-  const given = blocks?.stats;
-  if (given && (given.type === 'numeric' || given.type === 'categorical')) return given;
-  // Older payloads may give categories or a range without naming the type.
-  if (Array.isArray(given?.categories)) return { ...given, type: 'categorical' };
-  if (Number.isFinite(given?.min) && Number.isFinite(given?.max)) return { ...given, type: 'numeric' };
-  return calculatePropertyStats(blocks?.data || [], blocks?.selectedProperty);
+  const given = blocks?.stats || {};
+  const hasRange = Number.isFinite(given.min) && Number.isFinite(given.max);
+  // Complete stats are used as given.
+  if (given.type === 'numeric' && hasRange) return given;
+  if (given.type === 'categorical' && Array.isArray(given.categories)) return given;
+  if (given.type !== 'categorical' && hasRange) return { ...given, type: 'numeric' };
+  if (given.type !== 'numeric') {
+    if (Array.isArray(given.categories)) return { ...given, type: 'categorical' };
+    // Python's BlockModel.attribute_stats() gives value_counts instead.
+    if (given.value_counts && typeof given.value_counts === 'object') {
+      return { ...given, type: 'categorical', categories: Object.keys(given.value_counts) };
+    }
+  }
+  return deriveBlockStats(blocks?.data || [], blocks?.selectedProperty, given.type);
+}
+
+// From the rows, treating numeric text ('1.0') as numbers unless the payload
+// asked for a categorical scale.
+function deriveBlockStats(data, property, type) {
+  const stats = calculatePropertyStats(data, property);
+  if (stats.type !== 'categorical' || type === 'categorical' || !stats.values.length) return stats;
+  const numbers = stats.values.map((value) => (typeof value === 'string' ? Number(value.trim()) : value));
+  if (!numbers.every((value) => typeof value === 'number' && Number.isFinite(value))) return stats;
+  return calculatePropertyStats(numbers.map((value) => ({ value })), 'value');
 }
 
 export function Baselode3DSceneToolUI({

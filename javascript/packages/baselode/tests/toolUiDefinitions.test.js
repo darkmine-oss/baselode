@@ -123,6 +123,8 @@ describe('Baselode Tool UI tool definitions', () => {
     expect(() => getBaselodeToolDefinitions({ kinds: 'strip-log' })).toThrow(/array/);
     expect(() => getBaselodeToolDefinitions({ toolNames: { 'strip-log': 'baselode_3d_scene' } })).toThrow(/unique/);
     expect(() => getBaselodeToolUiJsonSchema('map')).toThrow(/map/);
+    expect(() => getBaselodeToolUiJsonSchema(['strip-log'])).toThrow(/Unknown/);
+    expect(() => getBaselodeToolUiJsonSchema('toString')).toThrow(/Unknown/);
   });
 
   it('returns a fresh schema on each call', () => {
@@ -202,6 +204,18 @@ describe('3D scene block colour scale', () => {
 });
 
 describe('3D scene block colour scale with older stats', () => {
+  it('completes partial stats and reads numeric text as numbers', () => {
+    const rows = [{ rock: 'BAS' }, { rock: 'SAP' }];
+    expect(resolveBlockStats({ data: rows, selectedProperty: 'rock', stats: { type: 'categorical', value_counts: { SAP: 1, BAS: 1 } } }))
+      .toMatchObject({ type: 'categorical', categories: ['SAP', 'BAS'] });
+    expect(resolveBlockStats({ data: rows, selectedProperty: 'rock', stats: { type: 'categorical' } }))
+      .toMatchObject({ type: 'categorical', categories: ['BAS', 'SAP'] });
+    expect(resolveBlockStats({ data: [{ g: 1 }, { g: '1.0' }, { g: 2 }], selectedProperty: 'g' }))
+      .toMatchObject({ type: 'numeric', min: 1, max: 2 });
+    expect(resolveBlockStats({ data: [{ g: 1 }, { g: '1.0' }], selectedProperty: 'g', stats: { type: 'categorical' } }))
+      .toMatchObject({ type: 'categorical' });
+  });
+
   it('keeps supplied category order and ranges without a type', () => {
     const rows = [{ rock: 'BAS' }, { rock: 'SAP' }];
     expect(resolveBlockStats({ data: rows, selectedProperty: 'rock', stats: { categories: ['SAP', 'BAS'] } }))

@@ -307,8 +307,22 @@ describe('getColorForValue', () => {
     }
   });
 
+  it('keeps codes that look like no-data tokens when the scale lists them', () => {
+    expect(calculatePropertyStats([{ c: 'K' }, { c: 'Na' }], 'c').categories).toEqual(['K', 'Na']);
+    const stats = { type: 'categorical', categories: ['K', 'Na', 'NA'] };
+    expect(getColorForValue('Na', stats, THREE_STUB)._hsl).toBeDefined();
+    expect(createBlockColourer(stats, THREE_STUB)('NA')._hsl).toBeDefined();
+  });
+
+  it('clamps values outside a fixed numeric range to the end colours', () => {
+    const stats = { type: 'numeric', min: 0, max: 2 };
+    expect(getColorForValue(3, stats, THREE_STUB)._hsl).toEqual(getColorForValue(2, stats, THREE_STUB)._hsl);
+    expect(getColorForValue(-1, stats, THREE_STUB)._hsl).toEqual(getColorForValue(0, stats, THREE_STUB)._hsl);
+  });
+
   it('treats blank text as missing', () => {
-    const stats = { type: 'categorical', categories: ['', 'a'] };
+    expect(calculatePropertyStats([{ c: '' }, { c: '  ' }, { c: 'a' }], 'c').categories).toEqual(['a']);
+    const stats = { type: 'categorical', categories: ['a'] };
     expect(getColorForValue('', stats, THREE_STUB)._val).toBe('#888888');
     expect(getColorForValue('  ', stats, THREE_STUB)._val).toBe('#888888');
   });

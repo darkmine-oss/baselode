@@ -244,7 +244,7 @@ export function getColorForValue(value, stats, THREEInstance) {
   if (!stats) return new THREEInstance.Color(NO_DATA_COLOUR);
   if (stats.type === 'numeric') return numericColour(value, stats, THREEInstance);
   const categories = Array.isArray(stats.categories) ? stats.categories : [];
-  const index = isMissingBlockValue(value) ? -1 : categories.indexOf(value);
+  const index = value === null || value === undefined ? -1 : categories.indexOf(value);
   return categoryColour(index, categories.length, THREEInstance);
 }
 
@@ -263,7 +263,9 @@ function numericColour(value, stats, THREEInstance) {
   const number = blockNumber(value);
   if (number === null) return new THREEInstance.Color(NO_DATA_COLOUR);
   const range = stats.max - stats.min;
-  const normalized = range === 0 ? 0.5 : (number - stats.min) / range;
+  // Clamped, so values outside a fixed range take the end colours instead of
+  // wrapping round the hue circle.
+  const normalized = range === 0 ? 0.5 : Math.min(1, Math.max(0, (number - stats.min) / range));
   const hue = (1 - normalized) * 240; // blue=240, red=0
   return new THREEInstance.Color().setHSL(hue / 360, 0.8, 0.5);
 }
@@ -275,8 +277,9 @@ function categoryColour(index, count, THREEInstance) {
 
 const NO_DATA_COLOUR = '#888888';
 
-// Text that block files commonly use for "no value".
-const MISSING_TOKENS = new Set(['', 'na', 'n/a', 'nan', 'null', 'none', '-']);
+// Text that block files commonly use for "no value". Matched exactly, so
+// codes such as Na (sodium) stay real values.
+const MISSING_TOKENS = new Set(['', 'NA', 'N/A', 'n/a', 'NaN', 'nan', 'null', 'NULL', 'None', '-']);
 
 /**
  * Whether a block value counts as missing: null, undefined, a non-finite
@@ -285,7 +288,7 @@ const MISSING_TOKENS = new Set(['', 'na', 'n/a', 'nan', 'null', 'none', '-']);
 export function isMissingBlockValue(value) {
   if (value === null || value === undefined) return true;
   if (typeof value === 'number') return !Number.isFinite(value);
-  if (typeof value === 'string') return MISSING_TOKENS.has(value.trim().toLowerCase());
+  if (typeof value === 'string') return MISSING_TOKENS.has(value.trim());
   return false;
 }
 
@@ -307,7 +310,7 @@ export function createBlockColourer(stats, THREEInstance) {
     if (!positions.has(category)) positions.set(category, index);
   });
   return (value) => {
-    const index = isMissingBlockValue(value) ? -1 : (positions.get(value) ?? -1);
+    const index = value === null || value === undefined ? -1 : (positions.get(value) ?? -1);
     return categoryColour(index, categories.length, THREEInstance);
   };
 }

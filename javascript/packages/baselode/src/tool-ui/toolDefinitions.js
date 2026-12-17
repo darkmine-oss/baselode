@@ -72,8 +72,10 @@ function tidy(node) {
  * `$schema`. A fresh copy on each call.
  */
 export function getBaselodeToolUiJsonSchema(kind) {
+  if (typeof kind !== 'string' || !Object.hasOwn(BASELODE_TOOL_UI_SCHEMA_CONTRACTS, kind)) {
+    throw new TypeError(`Unknown Baselode Tool UI kind: ${String(kind)}`);
+  }
   const contract = BASELODE_TOOL_UI_SCHEMA_CONTRACTS[kind];
-  if (!contract) throw new TypeError(`Unknown Baselode Tool UI kind: ${String(kind)}`);
   if (!jsonSchemaCache.has(kind)) {
     // io 'input': fields with defaults stay optional, as callers send them.
     const schema = tidy(z.toJSONSchema(contract.schema, { io: 'input' }));
