@@ -1,0 +1,283 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Copyright (C) 2026 Darkmine Pty Ltd
+
+"""Recommended Tool UI payload sizes and helpers to stay under them.
+
+A Tool UI result goes into the chat transcript and usually back into the
+model's context, so each widget has a recommended largest size (see
+``size_limits``).  These are guidance, not checks: larger payloads still
+validate and draw, but cost context and drawing time.
+
+``sample_rows`` and ``merge_strip_log_points`` pick exactly the rows the
+JavaScript helpers ``sampleBaselodeToolUiRows`` and
+``mergeBaselodeStripLogPoints`` pick, so either side can thin a payload.
+"""
+
+import copy
+import math
+
+import pandas as pd
+
+import baselode.drill.columns
+import baselode.tool_ui.definitions
+
+
+class ToolUiSizeWarning(UserWarning):
+    """A payload is larger than the widget's recommended size."""
+
+
+def size_limits():
+    """Return the recommended largest size of each widget's data.
+
+    Returns
+    -------
+    dict
+        Kind to limits: ``strip-log`` ``points`` (rows in ``hole.points``);
+        ``3d-scene`` ``holes``, ``tracePoints`` (summed over all holes),
+        ``stripLogs``, ``structures`` and ``blocks``; ``geophysics-raster``
+        ``cells`` (per band); and ``rows`` for the five charts.  A fresh
+        copy each call.
+    """
+    return copy.deepcopy(baselode.tool_ui.definitions._document()["sizeLimits"])
+
+
+def _require_max(value, name):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a whole number of at least 1")
+
+
+def _seeded_random(seed):
+    """mulberry32, matching the JavaScript generator bit for bit."""
+    state = seed & 0xFFFFFFFF
+
+    def next_value():
+        nonlocal state
+        state = (state + 0x6D2B79F5) & 0xFFFFFFFF
+        t = ((state ^ (state >> 15)) * (state | 1)) & 0xFFFFFFFF
+        t = ((t + (((t ^ (t >> 7)) * (t | 61)) & 0xFFFFFFFF)) & 0xFFFFFFFF) ^ t
+        return ((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296
+
+    return next_value
+
+
+def sample_indexes(count, max_rows, seed=0):
+    """Return a seeded random sample of row positions, in ascending order.
+
+    Parameters
+    ----------
+    count : int
+        Number of rows.
+    max_rows : int
+        Most rows to keep.
+    seed : int, optional
+        Same seed, same sample.
+
+    Returns
+    -------
+    list of int
+        All positions when ``count <= max_rows``.
+    """
+    _require_max(max_rows, "max_rows")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        raise ValueError("count must be a whole number")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("seed must be a whole number")
+    if count <= max_rows:
+        return list(range(count))
+    # Selection sampling (Knuth's algorithm S): one pass, exactly max_rows picks.
+    random = _seeded_random(seed)
+    picked = []
+    for index in range(count):
+        if len(picked) == max_rows:
+            break
+        if random() * (count - index) < max_rows - len(picked):
+            picked.append(index)
+    return picked
+
+
+def sample_rows(rows, max_rows, seed=0):
+    """Return a seeded random sample of at most ``max_rows`` rows, in order.
+
+    Use it to thin chart rows; the chart builders take ``max_rows`` and do
+    it for you.
+
+    Parameters
+    ----------
+    rows : pandas.DataFrame or list
+        Rows to sample.
+    max_rows : int
+        Most rows to keep.
+    seed : int, optional
+        Same rows and seed, same sample, in Python and JavaScript.
+
+    Returns
+    -------
+    pandas.DataFrame or list
+        Same type as ``rows``.
+    """
+    if isinstance(rows, pd.DataFrame):
+        return rows.iloc[sample_indexes(len(rows), max_rows, seed)]
+    if not isinstance(rows, (list, tuple)):
+        raise TypeError("rows must be a pandas DataFrame or a list")
+    return [rows[index] for index in sample_indexes(len(rows), max_rows, seed)]
+
+
+def _finite(value):
+    return (
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def _present(value):
+    return value is not None and not (isinstance(value, str) and not value.strip())
+
+
+def strip_log_column_types(points):
+    """Classify columns as the strip-log widget does (JS ``classifyColumns``).
+
+    Parameters
+    ----------
+    points : list of dict
+        Serialised rows.
+
+    Returns
+    -------
+    dict
+        Column to ``numeric``, ``categorical``, ``comment`` or ``hidden``.
+    """
+    columns = dict.fromkeys(column for point in points for column in point)
+    types = {}
+    for column in columns:
+        normalised = column.lower().strip()
+        if normalised in baselode.drill.columns.HIDDEN_COLUMNS:
+            types[column] = baselode.drill.columns.DISPLAY_HIDDEN
+            continue
+        present = [point.get(column) for point in points if _present(point.get(column))]
+        if normalised in baselode.drill.columns.COMMENT_COLUMN_NAMES:
+            types[column] = (
+                baselode.drill.columns.DISPLAY_COMMENT
+                if any(str(value) != "null" for value in present)
+                else baselode.drill.columns.DISPLAY_HIDDEN
+            )
+        elif not present:
+            types[column] = baselode.drill.columns.DISPLAY_HIDDEN
+        elif any(_finite(value) for value in present):
+            types[column] = baselode.drill.columns.DISPLAY_NUMERIC
+        else:
+            types[column] = baselode.drill.columns.DISPLAY_CATEGORICAL
+    return types
+
+
+def _sort_depth(point):
+    if _finite(point.get("from")):
+        return point["from"]
+    if _finite(point.get("depth")):
+        return point["depth"]
+    return math.inf
+
+
+def _length(point):
+    low, high = point.get("from"), point.get("to")
+    if _finite(low) and _finite(high) and high > low:
+        return high - low
+    return None
+
+
+def _weights(rows):
+    lengths = [_length(point) for point in rows]
+    if all(length is not None for length in lengths):
+        return lengths
+    return [1] * len(rows)
+
+
+def _first_given(group, key):
+    return next(point for point in group if key in point)[key]
+
+
+def _category_key(value):
+    # JSON keeps true and 1 apart; Python dict keys would not.
+    return (isinstance(value, bool), value)
+
+
+def _merge_group(group, types):
+    merged = {}
+    keys = dict.fromkeys(key for point in group for key in point)
+    for key in keys:
+        if key in ("from", "to", "depth"):
+            values = [point[key] for point in group if _finite(point.get(key))]
+            if not values:
+                merged[key] = _first_given(group, key)
+            elif key == "from":
+                merged[key] = min(values)
+            elif key == "to":
+                merged[key] = max(values)
+            else:
+                total = 0
+                for value in values:
+                    total += value
+                merged[key] = total / len(values)
+        elif types.get(key) == baselode.drill.columns.DISPLAY_NUMERIC:
+            rows = [point for point in group if _finite(point.get(key))]
+            if not rows:
+                merged[key] = None
+                continue
+            total = 0
+            weight_sum = 0
+            for point, weight in zip(rows, _weights(rows)):
+                total += point[key] * weight
+                weight_sum += weight
+            merged[key] = total / weight_sum
+        elif types.get(key) == baselode.drill.columns.DISPLAY_CATEGORICAL:
+            rows = [point for point in group if _present(point.get(key))]
+            if not rows:
+                merged[key] = None
+                continue
+            totals = {}
+            for point, weight in zip(rows, _weights(rows)):
+                category = _category_key(point[key])
+                totals[category] = totals.get(category, 0) + weight
+            best = max(totals, key=totals.get)
+            merged[key] = best[1]
+        else:
+            first = next((point for point in group if _present(point.get(key))), None)
+            merged[key] = first[key] if first is not None else _first_given(group, key)
+    return merged
+
+
+def merge_strip_log_points(points, max_points):
+    """Merge neighbouring strip-log rows so at most ``max_points`` remain.
+
+    Rows are sorted by depth (``from``, else ``depth``) and joined in runs
+    of equal size.  Each merged row spans its run (smallest ``from``,
+    largest ``to``, mean ``depth``); numbers become the interval-length
+    weighted mean (a plain mean when a row has no length); categories take
+    the value covering the most depth; other columns keep their first
+    value.  Missing values are skipped.  ``strip_log_payload`` takes
+    ``max_points`` and does this for you.
+
+    Parameters
+    ----------
+    points : list of dict
+        Rows of ``hole.points``.
+    max_points : int
+        Most rows to keep.
+
+    Returns
+    -------
+    list of dict
+        A new list; the same rows when there are at most ``max_points``.
+    """
+    if not isinstance(points, (list, tuple)):
+        raise TypeError("points must be a list")
+    _require_max(max_points, "max_points")
+    if len(points) <= max_points:
+        return list(points)
+    if not all(isinstance(point, dict) for point in points):
+        raise TypeError("every strip-log point must be a dict")
+    ordered = sorted(enumerate(points), key=lambda item: (_sort_depth(item[1]), item[0]))
+    rows = [point for _, point in ordered]
+    types = strip_log_column_types(rows)
+    size = math.ceil(len(rows) / max_points)
+    return [_merge_group(rows[start:start + size], types) for start in range(0, len(rows), size)]

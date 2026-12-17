@@ -206,7 +206,7 @@ def test_builder_payloads_pass_python_and_zod(tmp_path):
         json.dumps(payload, allow_nan=False)
         if kind == "strip-log":
             # Python's mirror of the widget's column types agrees with the widget.
-            assert builders._widget_column_types(payload["hole"]["points"]) == result["columnTypes"]
+            assert baselode.tool_ui.limits.strip_log_column_types(payload["hole"]["points"]) == result["columnTypes"]
             for track in payload["tracks"]:
                 assert result["columnTypes"][track["property"]] in ("numeric", "categorical")
                 if "colorBy" in track:

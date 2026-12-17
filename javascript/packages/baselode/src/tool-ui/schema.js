@@ -4,6 +4,9 @@
  */
 import { z } from 'zod';
 import geophysicsScales from '../data/geophysics_color_scales.json';
+import { BASELODE_TOOL_UI_SIZE_LIMITS, formatSizeLimit } from './sizeLimits.js';
+
+const LIMIT = (kind, part) => formatSizeLimit(BASELODE_TOOL_UI_SIZE_LIMITS[kind][part]);
 
 const PrimitiveJsonSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 const JsonObjectSchema = z.record(z.string(), z.unknown());
@@ -92,7 +95,8 @@ export const SerializableBaselodeStripLogSchema = z.object({
     points: z.array(JsonObjectSchema).describe(
       'Downhole rows, one per interval or sample: depth columns (from and to in metres, '
       + 'or a single depth) plus one column per property. Categorical bands need from and to; '
-      + 'for depth-only categorical samples use the point-log chart type.',
+      + 'for depth-only categorical samples use the point-log chart type. '
+      + `Send at most ${LIMIT('strip-log', 'points')} rows; merge neighbouring intervals on longer holes first.`,
     ),
     metadata: z.record(z.string(), PrimitiveJsonSchema).optional()
       .describe('Extra facts about the hole, such as project or collar coordinates.'),
@@ -137,7 +141,8 @@ export const SerializableBaselode3DSceneSchema = z.object({
     holes: z.array(JsonObjectSchema).describe(
       'Holes to draw: each { id, project?, points: [{ x, y, z, md, ...properties }] } '
       + 'in projected map coordinates (metres), z up. md is the measured depth along the hole '
-      + 'in metres; structural discs and strip logs are placed by it.',
+      + 'in metres; structural discs and strip logs are placed by it. '
+      + `Send at most ${LIMIT('3d-scene', 'holes')} holes and ${LIMIT('3d-scene', 'tracePoints')} trace points in all.`,
     ),
     options: JsonObjectSchema.optional().describe(
       'Drawing options. To colour holes by a property give selectedAssayVariable (the property) '
@@ -150,20 +155,23 @@ export const SerializableBaselode3DSceneSchema = z.object({
     .describe(
       'Strip logs drawn beside holes: each { holeId, depths, values, options? } where holeId matches '
       + 'a drillhole id and depths (metres along the hole) and values are parallel numeric arrays '
-      + 'of at least two pairs. options: panelWidth, lateralOffset, color, valueMin, valueMax.',
+      + 'of at least two pairs. options: panelWidth, lateralOffset, color, valueMin, valueMax. '
+      + `Send at most ${LIMIT('3d-scene', 'stripLogs')} strip logs.`,
     ),
   structuralDiscs: z.object({
     structures: z.array(JsonObjectSchema)
       .describe(
         'Structural measurements: each { hole_id, depth, dip, azimuth, structure_type?, ... }, '
-        + 'with depth in metres along the hole.',
+        + 'with depth in metres along the hole. '
+        + `Send at most ${LIMIT('3d-scene', 'structures')}.`,
       ),
     options: JsonObjectSchema.optional().describe('Disc options, e.g. radius, opacity, colorMap.'),
     visible: z.boolean().optional().describe('Show the discs (default true).'),
   }).optional().describe('Structural discs placed on the drillholes. Needs drillholes.'),
   blocks: z.object({
     data: z.array(JsonObjectSchema)
-      .describe('Block rows: each { x, y, z, dx, dy, dz, ...properties }, centres and sizes in metres.'),
+      .describe('Block rows: each { x, y, z, dx, dy, dz, ...properties }, centres and sizes in metres. '
+        + `Send at most ${LIMIT('3d-scene', 'blocks')} blocks.`),
     selectedProperty: z.string().min(1).describe('Block property to colour by.'),
     stats: JsonObjectSchema.optional().describe(
       'Colour scale for the selected property: { type: numeric, min, max } or '
@@ -240,7 +248,9 @@ export const SerializableBaselodeGeophysicsRasterSchema = z.object({
       (bands) => bands.every((band) => band.length === bands[0].length
         && band.every((row) => row.length === bands[0][0].length)),
       { message: 'Raster bands must share one rectangular row/column shape.' },
-    ).describe('Bands, each a grid of rows of cell values (null for no data); all bands the same shape.'),
+    ).describe('Bands, each a grid of rows of cell values (null for no data); all bands the same shape. '
+      + `Send at most ${LIMIT('geophysics-raster', 'cells')} cells per band (for example 200 by 200); `
+      + 'thin larger grids first.'),
     transform: RasterTransformSchema.nullable().optional()
       .describe('Affine geotransform [a, b, c, d, e, f] from pixel to map coordinates.'),
     crs: z.union([z.string(), z.number()]).nullable().optional()
@@ -283,7 +293,10 @@ const CategoricalColourMap = z.union([z.string(), z.record(z.string(), z.string(
 const BaseAnalyticsSchema = z.object({
   id: z.string().min(1).describe(ID_DESCRIPTION),
   title: z.string().optional().describe(TITLE_DESCRIPTION),
-  rows: z.array(JsonObjectSchema).describe('Data rows, one object per sample, keyed by column name.'),
+  rows: z.array(JsonObjectSchema).describe(
+    'Data rows, one object per sample, keyed by column name. '
+    + `Send at most ${LIMIT('scatter-plot', 'rows')} rows; sample larger tables first.`,
+  ),
   template: AnalyticsTemplateEnum.optional().describe(TEMPLATE_DESCRIPTION),
   height: z.number().positive().max(1200).optional().describe('Height in pixels.'),
   showModeBar: z.boolean().optional().describe('Show the Plotly toolbar.'),

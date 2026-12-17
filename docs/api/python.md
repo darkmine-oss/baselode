@@ -211,7 +211,7 @@ reconstructs the model.
 | `band(index=1)` | One band, GDAL one-based numbering |
 | `copy_with(data=None, processing=None, **changes)` | Derived raster; appends `processing` to `metadata["processing"]` |
 | `decimate(max_cells=160_000)` | NaN-aware block mean to at most `max_cells` cells per band |
-| `to_tool_ui_payload(title=None, band=1, units=None, palette="viridis", stretch=None, hillshade=None, show_controls=False, max_cells=160_000, ...)` | Chat-sized `baselode_geophysics_raster` Tool UI result: one band, decimated and rounded |
+| `to_tool_ui_payload(title=None, band=1, units=None, palette="viridis", stretch=None, hillshade=None, show_controls=False, max_cells=40_000, ...)` | Chat-sized `baselode_geophysics_raster` Tool UI result: one band, decimated and rounded |
 
 ### load_raster
 
@@ -1736,6 +1736,21 @@ columns drawn. Common options: `title`, `template` (`baselode`,
 | `violin_plot_payload(frame, column, group_by=None, show_box=None, show_mean_line=None, ...)` | `baselode_violin_plot` |
 | `ternary_plot_payload(frame, a, b, c, color_by=None, ...)` | `baselode_ternary_plot` |
 | `json_value(value)` | One cell as plain JSON (`None` for missing) |
+
+The chart builders also take `max_rows` and `seed`, and `strip_log_payload`
+takes `max_points`, to thin a payload to that size; without them a payload
+larger than the recommended size gives a `ToolUiSizeWarning`.
+
+### baselode.tool_ui.limits
+
+| Function | Description |
+|---|---|
+| `size_limits()` | Recommended largest size of each widget's data, e.g. `{"strip-log": {"points": 1000}, ...}` |
+| `sample_rows(rows, max_rows, seed=0)` | Seeded random sample of a DataFrame or list, in order; the same rows as JS `sampleBaselodeToolUiRows` |
+| `sample_indexes(count, max_rows, seed=0)` | The sampled row positions |
+| `merge_strip_log_points(points, max_points)` | Merge neighbouring strip-log rows: length-weighted numbers, longest category; the same as JS `mergeBaselodeStripLogPoints` |
+| `strip_log_column_types(points)` | How the strip-log widget reads each column |
+| `ToolUiSizeWarning` | Warning class for payloads over the recommended size |
 
 ## baselode.datamodel
 

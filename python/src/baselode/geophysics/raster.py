@@ -329,7 +329,7 @@ class GeophysicsRaster:
 
     def to_tool_ui_payload(self, title=None, subtitle=None, band=1, units=None,
                            palette="viridis", reverse_palette=False, stretch=None,
-                           hillshade=None, show_controls=False, max_cells=160_000,
+                           hillshade=None, show_controls=False, max_cells=40_000,
                            significant_digits=6, result_id=None):
         """Return a ``baselode_geophysics_raster`` Tool UI result for chat display.
 
@@ -363,7 +363,9 @@ class GeophysicsRaster:
             Show the viewer's display controls.  Default ``False`` gives a
             static, chat-sized view.
         max_cells : int, optional
-            Cell budget for the displayed band.
+            Cell budget for the displayed band.  Defaults to the recommended
+            Tool UI size, 40,000 cells (about 200 by 200); see
+            ``baselode.tool_ui.limits.size_limits``.
         significant_digits : int, optional
             Rounding applied to cell values.
         result_id : str, optional

@@ -1034,6 +1034,26 @@ tool_ui_validation.check_tool_ui_payload('scatter-plot', scatter)  # raises Tool
 
 The check also catches values JSON cannot hold, such as NaN or NumPy numbers.
 
+Keep payloads small: they go into the chat transcript and usually back into
+the model's context. `baselode.tool_ui.limits.size_limits()` gives the
+recommended largest sizes: 1,000 strip-log rows, 2,000 chart rows, 40,000
+raster cells per band and, for the 3D scene, 200 holes and 20,000 trace
+points. They are guidance, not checks. Builders warn with a
+`ToolUiSizeWarning` when a payload is larger, and thin it when asked:
+
+```python
+scatter = tool_ui_builders.scatter_plot_payload(assays, 'cu_ppm', 'au_ppm', max_rows=2000, seed=0)
+log = tool_ui_builders.strip_log_payload(intervals, hole_id='GSWA-001', max_points=1000)
+```
+
+`max_rows` keeps a seeded random sample, in order. `max_points` merges
+neighbouring intervals: numbers become the length-weighted mean and
+categories take the value covering the most depth. `sample_rows` and
+`merge_strip_log_points` in `baselode.tool_ui.limits` do the same on their
+own, and pick exactly the rows the JavaScript helpers pick.
+`GeophysicsRaster.to_tool_ui_payload()` block-averages to 40,000 cells by
+default.
+
 ---
 
 ## Geophysics rasters

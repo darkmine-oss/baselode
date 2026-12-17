@@ -16,12 +16,14 @@ The geophysics raster payload comes from
 import datetime
 import math
 import uuid
+import warnings
 
 import numpy as np
 import pandas as pd
 
 import baselode.datamodel
 import baselode.drill.columns
+import baselode.tool_ui.limits
 
 TEMPLATES = ("baselode", "baselode-dark", "plotly-default")
 STRIP_LOG_CHART_TYPES = (
@@ -136,19 +138,35 @@ def _colour_map(value):
     return {str(key): str(colour) for key, colour in dict(value).items()}
 
 
-def _analytics(frame, result_id, title, template, height, show_mode_bar,
-               numeric, categorical):
+def _limit(kind, part, count, given, what, option):
+    """Warn when a payload is over its recommended size and no limit was given."""
+    recommended = baselode.tool_ui.limits.size_limits()[kind][part]
+    if given is None and count > recommended:
+        warnings.warn(
+            f"{count} {what} is more than the {recommended} recommended for a {kind} "
+            f"payload; pass {option}={recommended} to thin it",
+            baselode.tool_ui.limits.ToolUiSizeWarning,
+            stacklevel=3,
+        )
+
+
+def _analytics(frame, kind, result_id, title, template, height, show_mode_bar,
+               numeric, categorical, max_rows, seed):
     _require_frame(frame)
     _require_columns(frame, [*numeric, *categorical])
     payload = _base(result_id, title, template, height, show_mode_bar)
-    payload["rows"] = _records(frame, [*numeric, *categorical], numeric=numeric)
+    rows = _records(frame, [*numeric, *categorical], numeric=numeric)
+    _limit(kind, "rows", len(rows), max_rows, "rows", "max_rows")
+    if max_rows is not None:
+        rows = baselode.tool_ui.limits.sample_rows(rows, max_rows, seed)
+    payload["rows"] = rows
     return payload
 
 
 def scatter_plot_payload(frame, x, y, color_by=None, colour_map=None, marker_color=None,
                          marker_size=None, marker_opacity=None, log_x=False, log_y=False,
                          title=None, template=None, height=None, show_mode_bar=None,
-                         result_id=None):
+                         result_id=None, max_rows=None, seed=0):
     """Return a ``baselode_scatter_plot`` payload: two numeric columns.
 
     Parameters
@@ -172,14 +190,20 @@ def scatter_plot_payload(frame, x, y, color_by=None, colour_map=None, marker_col
         Heading, chart style (``baselode``, ``baselode-dark`` or
         ``plotly-default``), height in pixels, Plotly toolbar, and a stable
         id (a random UUID by default).
+    max_rows : int, optional
+        Keep a seeded random sample of at most this many rows (see
+        ``baselode.tool_ui.limits.sample_rows``).  Without it, more rows
+        than the recommended size (2,000) give a ``ToolUiSizeWarning``.
+    seed : int, optional
+        Seed for that sample (default 0).
 
     Returns
     -------
     dict
     """
     categorical = [color_by] if color_by else []
-    payload = _analytics(frame, result_id, title, template, height, show_mode_bar,
-                         [x, y], categorical)
+    payload = _analytics(frame, "scatter-plot", result_id, title, template, height,
+                         show_mode_bar, [x, y], categorical, max_rows, seed)
     payload.update({"xProp": x, "yProp": y})
     _set(payload, "colorBy", color_by)
     _set(payload, "colourMap", colour_map, _colour_map)
@@ -191,11 +215,11 @@ def scatter_plot_payload(frame, x, y, color_by=None, colour_map=None, marker_col
     return json_value(payload)
 
 
-def _distribution(frame, column, group_by, colour_map, marker_color, log, title, template,
-                  height, show_mode_bar, result_id):
+def _distribution(frame, kind, column, group_by, colour_map, marker_color, log, title,
+                  template, height, show_mode_bar, result_id, max_rows, seed):
     categorical = [group_by] if group_by else []
-    payload = _analytics(frame, result_id, title, template, height, show_mode_bar,
-                         [column], categorical)
+    payload = _analytics(frame, kind, result_id, title, template, height, show_mode_bar,
+                         [column], categorical, max_rows, seed)
     payload["prop"] = column
     _set(payload, "groupBy", group_by)
     _set(payload, "colourMap", colour_map, _colour_map)
@@ -207,7 +231,7 @@ def _distribution(frame, column, group_by, colour_map, marker_color, log, title,
 
 def histogram_payload(frame, column, group_by=None, bins=None, opacity=None, colour_map=None,
                       marker_color=None, log=False, title=None, template=None, height=None,
-                      show_mode_bar=None, result_id=None):
+                      show_mode_bar=None, result_id=None, max_rows=None, seed=0):
     """Return a ``baselode_histogram_plot`` payload for one numeric column.
 
     Parameters
@@ -225,15 +249,16 @@ def histogram_payload(frame, column, group_by=None, bins=None, opacity=None, col
         As for ``scatter_plot_payload``.
     log : bool, optional
         Log-scale the count axis.
-    title, template, height, show_mode_bar, result_id : optional
+    title, template, height, show_mode_bar, result_id, max_rows, seed : optional
         As for ``scatter_plot_payload``.
 
     Returns
     -------
     dict
     """
-    payload = _distribution(frame, column, group_by, colour_map, marker_color, log, title,
-                            template, height, show_mode_bar, result_id)
+    payload = _distribution(frame, "histogram-plot", column, group_by, colour_map, marker_color,
+                            log, title, template, height, show_mode_bar, result_id,
+                            max_rows, seed)
     _set(payload, "bins", bins, int)
     _set(payload, "opacity", opacity, float)
     return json_value(payload)
@@ -241,7 +266,7 @@ def histogram_payload(frame, column, group_by=None, bins=None, opacity=None, col
 
 def box_plot_payload(frame, column, group_by=None, show_outliers=None, colour_map=None,
                      marker_color=None, log=False, title=None, template=None, height=None,
-                     show_mode_bar=None, result_id=None):
+                     show_mode_bar=None, result_id=None, max_rows=None, seed=0):
     """Return a ``baselode_box_plot`` payload for one numeric column.
 
     Parameters
@@ -255,22 +280,24 @@ def box_plot_payload(frame, column, group_by=None, show_outliers=None, colour_ma
         Draw outlier points.
     colour_map, marker_color, log : optional
         As for ``histogram_payload``; ``log`` scales the value axis.
-    title, template, height, show_mode_bar, result_id : optional
+    title, template, height, show_mode_bar, result_id, max_rows, seed : optional
         As for ``scatter_plot_payload``.
 
     Returns
     -------
     dict
     """
-    payload = _distribution(frame, column, group_by, colour_map, marker_color, log, title,
-                            template, height, show_mode_bar, result_id)
+    payload = _distribution(frame, "box-plot", column, group_by, colour_map, marker_color,
+                            log, title, template, height, show_mode_bar, result_id,
+                            max_rows, seed)
     _set(payload, "showOutliers", show_outliers, bool)
     return json_value(payload)
 
 
 def violin_plot_payload(frame, column, group_by=None, show_box=None, show_mean_line=None,
                         colour_map=None, marker_color=None, log=False, title=None,
-                        template=None, height=None, show_mode_bar=None, result_id=None):
+                        template=None, height=None, show_mode_bar=None, result_id=None,
+                        max_rows=None, seed=0):
     """Return a ``baselode_violin_plot`` payload for one numeric column.
 
     Parameters
@@ -284,15 +311,16 @@ def violin_plot_payload(frame, column, group_by=None, show_box=None, show_mean_l
         Draw a box inside each violin, and the mean line.
     colour_map, marker_color, log : optional
         As for ``box_plot_payload``.
-    title, template, height, show_mode_bar, result_id : optional
+    title, template, height, show_mode_bar, result_id, max_rows, seed : optional
         As for ``scatter_plot_payload``.
 
     Returns
     -------
     dict
     """
-    payload = _distribution(frame, column, group_by, colour_map, marker_color, log, title,
-                            template, height, show_mode_bar, result_id)
+    payload = _distribution(frame, "violin-plot", column, group_by, colour_map, marker_color,
+                            log, title, template, height, show_mode_bar, result_id,
+                            max_rows, seed)
     _set(payload, "showBox", show_box, bool)
     _set(payload, "showMeanLine", show_mean_line, bool)
     return json_value(payload)
@@ -300,7 +328,8 @@ def violin_plot_payload(frame, column, group_by=None, show_box=None, show_mean_l
 
 def ternary_plot_payload(frame, a, b, c, color_by=None, colour_map=None, marker_color=None,
                          marker_size=None, marker_opacity=None, title=None, template=None,
-                         height=None, show_mode_bar=None, result_id=None):
+                         height=None, show_mode_bar=None, result_id=None, max_rows=None,
+                         seed=0):
     """Return a ``baselode_ternary_plot`` payload: three columns as proportions.
 
     Parameters
@@ -310,7 +339,7 @@ def ternary_plot_payload(frame, a, b, c, color_by=None, colour_map=None, marker_
         Numeric columns for the three corners.
     color_by, colour_map, marker_color, marker_size, marker_opacity : optional
         As for ``scatter_plot_payload``.
-    title, template, height, show_mode_bar, result_id : optional
+    title, template, height, show_mode_bar, result_id, max_rows, seed : optional
         As for ``scatter_plot_payload``.
 
     Returns
@@ -318,8 +347,8 @@ def ternary_plot_payload(frame, a, b, c, color_by=None, colour_map=None, marker_
     dict
     """
     categorical = [color_by] if color_by else []
-    payload = _analytics(frame, result_id, title, template, height, show_mode_bar,
-                         [a, b, c], categorical)
+    payload = _analytics(frame, "ternary-plot", result_id, title, template, height,
+                         show_mode_bar, [a, b, c], categorical, max_rows, seed)
     payload.update({"aProp": a, "bProp": b, "cProp": c})
     _set(payload, "colorBy", color_by)
     _set(payload, "colourMap", colour_map, _colour_map)
@@ -405,46 +434,6 @@ def _category(value):
     return str(value)
 
 
-def _widget_column_types(points):
-    """Classify columns as the strip-log widget does (JS ``classifyColumns``).
-
-    Parameters
-    ----------
-    points : list of dict
-        Serialised rows.
-
-    Returns
-    -------
-    dict
-        Column to ``numeric``, ``categorical``, ``comment`` or ``hidden``.
-    """
-    columns = dict.fromkeys(column for point in points for column in point)
-    types = {}
-    for column in columns:
-        normalised = column.lower().strip()
-        values = [point.get(column) for point in points]
-        if normalised in baselode.drill.columns.HIDDEN_COLUMNS:
-            types[column] = baselode.drill.columns.DISPLAY_HIDDEN
-            continue
-        present = [
-            value for value in values
-            if value is not None and not (isinstance(value, str) and not value.strip())
-        ]
-        if normalised in baselode.drill.columns.COMMENT_COLUMN_NAMES:
-            types[column] = (
-                baselode.drill.columns.DISPLAY_COMMENT
-                if any(str(value) != "null" for value in present)
-                else baselode.drill.columns.DISPLAY_HIDDEN
-            )
-        elif not present:
-            types[column] = baselode.drill.columns.DISPLAY_HIDDEN
-        elif any(isinstance(value, (int, float)) and not isinstance(value, bool) for value in present):
-            types[column] = baselode.drill.columns.DISPLAY_NUMERIC
-        else:
-            types[column] = baselode.drill.columns.DISPLAY_CATEGORICAL
-    return types
-
-
 def _check_tracks(tracks, types):
     """Raise when a track names a column the widget would not draw.
 
@@ -476,7 +465,7 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
                       property_meta=None, depth_range=None, default_depth_range=None,
                       allow_property_selection=None, allow_chart_type_selection=None,
                       show_legend=None, template=None, height=None, show_mode_bar=None,
-                      metadata=None, result_id=None):
+                      metadata=None, result_id=None, max_points=None):
     """Return a ``baselode_strip_log`` payload for one drillhole.
 
     Parameters
@@ -512,6 +501,11 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
         As for ``scatter_plot_payload``.
     metadata : dict, optional
         Extra facts about the hole, such as project or collar coordinates.
+    max_points : int, optional
+        Merge neighbouring rows so at most this many remain (see
+        ``baselode.tool_ui.limits.merge_strip_log_points``).  Without it,
+        more rows than the recommended size (1,000) give a
+        ``ToolUiSizeWarning``.
 
     Returns
     -------
@@ -642,7 +636,10 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     for point in points:
         for column in colour_columns:
             point[column] = _category(point[column])
-    _check_tracks(built, _widget_column_types(points))
+    _limit("strip-log", "points", len(points), max_points, "rows", "max_points")
+    if max_points is not None:
+        points = baselode.tool_ui.limits.merge_strip_log_points(points, max_points)
+    _check_tracks(built, baselode.tool_ui.limits.strip_log_column_types(points))
 
     payload = _base(result_id, title, template, height, show_mode_bar)
     _set(payload, "subtitle", subtitle, str)

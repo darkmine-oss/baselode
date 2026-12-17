@@ -1,0 +1,196 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+import { classifyColumns, DISPLAY_CATEGORICAL, DISPLAY_NUMERIC } from '../data/columnMeta.js';
+
+// Recommended largest size of each widget's data. A Tool UI result goes into
+// the chat transcript and usually back into the model's context, so these
+// keep it to tens of thousands of tokens and quick to draw. They are guidance,
+// not checks: larger results still validate and draw. Python reads the same
+// numbers from the generated tool_ui_definitions.json.
+//
+// strip-log  points      rows in hole.points
+// 3d-scene   holes       entries in drillholes.holes
+//            tracePoints trace points summed over all holes
+//            stripLogs   entries in stripLogs
+//            structures  entries in structuralDiscs.structures
+//            blocks      rows in blocks.data
+// raster     cells       cells in each band (rows x columns)
+// charts     rows        entries in rows
+export const BASELODE_TOOL_UI_SIZE_LIMITS = Object.freeze({
+  'strip-log': Object.freeze({ points: 1000 }),
+  '3d-scene': Object.freeze({
+    holes: 200,
+    tracePoints: 20000,
+    stripLogs: 50,
+    structures: 2000,
+    blocks: 20000,
+  }),
+  'geophysics-raster': Object.freeze({ cells: 40000 }),
+  'scatter-plot': Object.freeze({ rows: 2000 }),
+  'histogram-plot': Object.freeze({ rows: 2000 }),
+  'box-plot': Object.freeze({ rows: 2000 }),
+  'violin-plot': Object.freeze({ rows: 2000 }),
+  'ternary-plot': Object.freeze({ rows: 2000 }),
+});
+
+/** A whole number with thousands separators, as the descriptions print it. */
+export function formatSizeLimit(value) {
+  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function requireMax(max, name) {
+  if (!Number.isInteger(max) || max < 1) {
+    throw new TypeError(`${name} must be a whole number of at least 1.`);
+  }
+}
+
+// mulberry32: a small seeded generator that Python reproduces exactly
+// (baselode.tool_ui.limits), so both languages pick the same rows.
+function seededRandom(seed) {
+  let state = seed | 0;
+  return () => {
+    state = (state + 0x6D2B79F5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Indexes of a seeded random sample of `maxRows` out of `count`, in
+ * ascending order. Every index is equally likely to be chosen.
+ */
+export function sampleBaselodeToolUiIndexes(count, maxRows, options = {}) {
+  requireMax(maxRows, 'maxRows');
+  if (!Number.isInteger(count) || count < 0) throw new TypeError('count must be a whole number.');
+  const { seed = 0 } = options;
+  if (!Number.isInteger(seed)) throw new TypeError('seed must be a whole number.');
+  if (count <= maxRows) return Array.from({ length: count }, (_, index) => index);
+  // Selection sampling (Knuth's algorithm S): one pass, exactly maxRows picks.
+  const random = seededRandom(seed);
+  const picked = [];
+  for (let index = 0; index < count && picked.length < maxRows; index += 1) {
+    if (random() * (count - index) < maxRows - picked.length) picked.push(index);
+  }
+  return picked;
+}
+
+/**
+ * A seeded random sample of at most `maxRows` rows, kept in their original
+ * order. The same rows and seed always give the same sample. Use it to thin
+ * the `rows` of the chart widgets.
+ */
+export function sampleBaselodeToolUiRows(rows, maxRows, options = {}) {
+  if (!Array.isArray(rows)) throw new TypeError('rows must be an array.');
+  return sampleBaselodeToolUiIndexes(rows.length, maxRows, options).map((index) => rows[index]);
+}
+
+const finite = (value) => typeof value === 'number' && Number.isFinite(value);
+const present = (value) => value != null && !(typeof value === 'string' && value.trim() === '');
+
+function sortDepth(point) {
+  if (finite(point?.from)) return point.from;
+  if (finite(point?.depth)) return point.depth;
+  return Infinity;
+}
+
+function length(point) {
+  return finite(point.from) && finite(point.to) && point.to > point.from ? point.to - point.from : null;
+}
+
+// Weights for a group's rows that hold a value: interval lengths when every
+// such row has one, otherwise one each.
+function weights(rows) {
+  const lengths = rows.map(length);
+  return lengths.every((value) => value != null) ? lengths : rows.map(() => 1);
+}
+
+function mergeGroup(group, types) {
+  const merged = {};
+  const keys = [...new Set(group.flatMap((point) => Object.keys(point)))];
+  for (const key of keys) {
+    if (key === 'from') {
+      const values = group.map((point) => point.from).filter(finite);
+      merged.from = values.length ? values.reduce((low, value) => Math.min(low, value)) : group.find((point) => key in point).from;
+    } else if (key === 'to') {
+      const values = group.map((point) => point.to).filter(finite);
+      merged.to = values.length ? values.reduce((high, value) => Math.max(high, value)) : group.find((point) => key in point).to;
+    } else if (key === 'depth') {
+      const values = group.map((point) => point.depth).filter(finite);
+      merged.depth = values.length
+        ? values.reduce((sum, value) => sum + value, 0) / values.length
+        : group.find((point) => key in point).depth;
+    } else if (types[key] === DISPLAY_NUMERIC) {
+      const rows = group.filter((point) => finite(point[key]));
+      if (!rows.length) {
+        merged[key] = null;
+        continue;
+      }
+      const rowWeights = weights(rows);
+      let total = 0;
+      let weightSum = 0;
+      rows.forEach((point, index) => {
+        total += point[key] * rowWeights[index];
+        weightSum += rowWeights[index];
+      });
+      merged[key] = total / weightSum;
+    } else if (types[key] === DISPLAY_CATEGORICAL) {
+      // The value covering the most depth (or the most rows); first seen wins ties.
+      const rows = group.filter((point) => present(point[key]));
+      if (!rows.length) {
+        merged[key] = null;
+        continue;
+      }
+      const rowWeights = weights(rows);
+      const totals = new Map();
+      rows.forEach((point, index) => {
+        totals.set(point[key], (totals.get(point[key]) ?? 0) + rowWeights[index]);
+      });
+      let best;
+      let bestWeight = -Infinity;
+      for (const [value, weight] of totals) {
+        if (weight > bestWeight) {
+          best = value;
+          bestWeight = weight;
+        }
+      }
+      merged[key] = best;
+    } else {
+      // Ids, comments and other columns: the first value given.
+      const first = group.find((point) => present(point[key]));
+      merged[key] = first ? first[key] : group.find((point) => key in point)[key];
+    }
+  }
+  return merged;
+}
+
+/**
+ * Merge neighbouring strip-log rows so at most `maxPoints` remain. Rows are
+ * sorted by depth (from, else depth) and joined in runs of equal size: each
+ * merged row spans its run (from = smallest from, to = largest to, depth =
+ * mean depth); numbers become the interval-length-weighted mean (plain mean
+ * when a row has no length); categories take the value covering the most
+ * depth; other columns keep their first value. Missing values are skipped.
+ * Use it to fit a long hole's `hole.points` under the recommended size.
+ */
+export function mergeBaselodeStripLogPoints(points, maxPoints) {
+  if (!Array.isArray(points)) throw new TypeError('points must be an array.');
+  requireMax(maxPoints, 'maxPoints');
+  if (points.length <= maxPoints) return points.slice();
+  if (!points.every((point) => point && typeof point === 'object' && !Array.isArray(point))) {
+    throw new TypeError('Every strip-log point must be an object.');
+  }
+  const sorted = points
+    .map((point, index) => ({ point, index, depth: sortDepth(point) }))
+    .sort((a, b) => (a.depth - b.depth) || (a.index - b.index))
+    .map(({ point }) => point);
+  const types = classifyColumns(sorted).byType;
+  const size = Math.ceil(sorted.length / maxPoints);
+  const merged = [];
+  for (let start = 0; start < sorted.length; start += size) {
+    merged.push(mergeGroup(sorted.slice(start, start + size), types));
+  }
+  return merged;
+}

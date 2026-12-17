@@ -10,6 +10,11 @@
 //     Reads [{ kind, payload }] and writes [{ success, issues, columnTypes }],
 //     parsing each payload with the widget's zod schema, the check the widgets
 //     run; columnTypes is the strip-log widget's classifyColumns of hole.points.
+//
+//   node tool_ui_parity.mjs limits <in.json> <out.json>
+//     Reads { samples: [{ count, maxRows, seed }], merges: [{ points, maxPoints }] }
+//     and writes { samples, merges } from sampleBaselodeToolUiIndexes and
+//     mergeBaselodeStripLogPoints.
 import fs from 'node:fs';
 import { withLibraryModules } from './vite_library.mjs';
 
@@ -19,7 +24,10 @@ await withLibraryModules(async (load) => {
   const api = await load('/src/tool-ui/contracts-entry.js');
   const { classifyColumns } = await load('/src/data/columnMeta.js');
   if (mode === 'definitions') {
-    const document = { tools: api.getBaselodeToolDefinitions() };
+    const document = {
+      tools: api.getBaselodeToolDefinitions(),
+      sizeLimits: api.BASELODE_TOOL_UI_SIZE_LIMITS,
+    };
     fs.writeFileSync(paths[0], `${JSON.stringify(document, null, 2)}\n`);
     return;
   }
@@ -42,5 +50,13 @@ await withLibraryModules(async (load) => {
     fs.writeFileSync(paths[1], JSON.stringify(results));
     return;
   }
-  throw new Error(`unknown mode ${mode}; use definitions or check`);
+  if (mode === 'limits') {
+    const { samples = [], merges = [] } = JSON.parse(fs.readFileSync(paths[0], 'utf8'));
+    fs.writeFileSync(paths[1], JSON.stringify({
+      samples: samples.map(({ count, maxRows, seed }) => api.sampleBaselodeToolUiIndexes(count, maxRows, { seed })),
+      merges: merges.map(({ points, maxPoints }) => api.mergeBaselodeStripLogPoints(points, maxPoints)),
+    }));
+    return;
+  }
+  throw new Error(`unknown mode ${mode}; use definitions, check or limits`);
 });

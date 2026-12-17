@@ -34,7 +34,7 @@
                   "type": "object",
                   "additionalProperties": {}
                 },
-                "description": "Downhole rows, one per interval or sample: depth columns (from and to in metres, or a single depth) plus one column per property. Categorical bands need from and to; for depth-only categorical samples use the point-log chart type."
+                "description": "Downhole rows, one per interval or sample: depth columns (from and to in metres, or a single depth) plus one column per property. Categorical bands need from and to; for depth-only categorical samples use the point-log chart type. Send at most 1,000 rows; merge neighbouring intervals on longer holes first."
               },
               "metadata": {
                 "description": "Extra facts about the hole, such as project or collar coordinates.",
@@ -326,7 +326,7 @@
                   "type": "object",
                   "additionalProperties": {}
                 },
-                "description": "Holes to draw: each { id, project?, points: [{ x, y, z, md, ...properties }] } in projected map coordinates (metres), z up. md is the measured depth along the hole in metres; structural discs and strip logs are placed by it."
+                "description": "Holes to draw: each { id, project?, points: [{ x, y, z, md, ...properties }] } in projected map coordinates (metres), z up. md is the measured depth along the hole in metres; structural discs and strip logs are placed by it. Send at most 200 holes and 20,000 trace points in all."
               },
               "options": {
                 "description": "Drawing options. To colour holes by a property give selectedAssayVariable (the property) and assayIntervalsByHole: { holeId: [{ from, to, value }] } with depths in metres; add isCategoricalVariable: true for codes such as lithology. Point properties alone do not colour holes.",
@@ -339,7 +339,7 @@
             ]
           },
           "stripLogs": {
-            "description": "Strip logs drawn beside holes: each { holeId, depths, values, options? } where holeId matches a drillhole id and depths (metres along the hole) and values are parallel numeric arrays of at least two pairs. options: panelWidth, lateralOffset, color, valueMin, valueMax.",
+            "description": "Strip logs drawn beside holes: each { holeId, depths, values, options? } where holeId matches a drillhole id and depths (metres along the hole) and values are parallel numeric arrays of at least two pairs. options: panelWidth, lateralOffset, color, valueMin, valueMax. Send at most 50 strip logs.",
             "type": "array",
             "items": {
               "type": "object",
@@ -356,7 +356,7 @@
                   "type": "object",
                   "additionalProperties": {}
                 },
-                "description": "Structural measurements: each { hole_id, depth, dip, azimuth, structure_type?, ... }, with depth in metres along the hole."
+                "description": "Structural measurements: each { hole_id, depth, dip, azimuth, structure_type?, ... }, with depth in metres along the hole. Send at most 2,000."
               },
               "options": {
                 "description": "Disc options, e.g. radius, opacity, colorMap.",
@@ -382,7 +382,7 @@
                   "type": "object",
                   "additionalProperties": {}
                 },
-                "description": "Block rows: each { x, y, z, dx, dy, dz, ...properties }, centres and sizes in metres."
+                "description": "Block rows: each { x, y, z, dx, dy, dz, ...properties }, centres and sizes in metres. Send at most 20,000 blocks."
               },
               "selectedProperty": {
                 "type": "string",
@@ -496,7 +496,7 @@
     {
       "kind": "geophysics-raster",
       "name": "baselode_geophysics_raster",
-      "description": "Show a gridded geophysics image (magnetics, gravity, radiometrics, elevation) with a colour scale and optional hill shading. Keep grids small: thin large rasters before sending them.",
+      "description": "Show a gridded geophysics image (magnetics, gravity, radiometrics, elevation) with a colour scale and optional hill shading. Keep grids small: at most 40,000 cells per band, so thin large rasters before sending them.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -533,7 +533,7 @@
                     }
                   }
                 },
-                "description": "Bands, each a grid of rows of cell values (null for no data); all bands the same shape."
+                "description": "Bands, each a grid of rows of cell values (null for no data); all bands the same shape. Send at most 40,000 cells per band (for example 200 by 200); thin larger grids first."
               },
               "transform": {
                 "description": "Affine geotransform [a, b, c, d, e, f] from pixel to map coordinates.",
@@ -770,7 +770,7 @@
               "type": "object",
               "additionalProperties": {}
             },
-            "description": "Data rows, one object per sample, keyed by column name."
+            "description": "Data rows, one object per sample, keyed by column name. Send at most 2,000 rows; sample larger tables first."
           },
           "template": {
             "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
@@ -880,7 +880,7 @@
               "type": "object",
               "additionalProperties": {}
             },
-            "description": "Data rows, one object per sample, keyed by column name."
+            "description": "Data rows, one object per sample, keyed by column name. Send at most 2,000 rows; sample larger tables first."
           },
           "template": {
             "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
@@ -975,7 +975,7 @@
               "type": "object",
               "additionalProperties": {}
             },
-            "description": "Data rows, one object per sample, keyed by column name."
+            "description": "Data rows, one object per sample, keyed by column name. Send at most 2,000 rows; sample larger tables first."
           },
           "template": {
             "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
@@ -1062,7 +1062,7 @@
               "type": "object",
               "additionalProperties": {}
             },
-            "description": "Data rows, one object per sample, keyed by column name."
+            "description": "Data rows, one object per sample, keyed by column name. Send at most 2,000 rows; sample larger tables first."
           },
           "template": {
             "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
@@ -1153,7 +1153,7 @@
               "type": "object",
               "additionalProperties": {}
             },
-            "description": "Data rows, one object per sample, keyed by column name."
+            "description": "Data rows, one object per sample, keyed by column name. Send at most 2,000 rows; sample larger tables first."
           },
           "template": {
             "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
@@ -1233,5 +1233,35 @@
         ]
       }
     }
-  ]
+  ],
+  "sizeLimits": {
+    "strip-log": {
+      "points": 1000
+    },
+    "3d-scene": {
+      "holes": 200,
+      "tracePoints": 20000,
+      "stripLogs": 50,
+      "structures": 2000,
+      "blocks": 20000
+    },
+    "geophysics-raster": {
+      "cells": 40000
+    },
+    "scatter-plot": {
+      "rows": 2000
+    },
+    "histogram-plot": {
+      "rows": 2000
+    },
+    "box-plot": {
+      "rows": 2000
+    },
+    "violin-plot": {
+      "rows": 2000
+    },
+    "ternary-plot": {
+      "rows": 2000
+    }
+  }
 }

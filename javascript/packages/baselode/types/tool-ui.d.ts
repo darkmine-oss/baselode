@@ -399,6 +399,51 @@ export function getBaselodeToolDefinitions(
   options?: BaselodeToolDefinitionOptions,
 ): BaselodeToolDefinition[];
 
+/**
+ * Recommended largest size of each widget's data, kept out of the model's
+ * context budget: guidance, not checks.
+ */
+export interface BaselodeToolUiSizeLimits {
+  'strip-log': { readonly points: number };
+  '3d-scene': {
+    readonly holes: number;
+    readonly tracePoints: number;
+    readonly stripLogs: number;
+    readonly structures: number;
+    readonly blocks: number;
+  };
+  'geophysics-raster': { readonly cells: number };
+  'scatter-plot': { readonly rows: number };
+  'histogram-plot': { readonly rows: number };
+  'box-plot': { readonly rows: number };
+  'violin-plot': { readonly rows: number };
+  'ternary-plot': { readonly rows: number };
+}
+
+export interface BaselodeToolUiSampleOptions {
+  /** Whole-number seed; the same rows and seed give the same sample. */
+  seed?: number;
+}
+
+export const BASELODE_TOOL_UI_SIZE_LIMITS: Readonly<BaselodeToolUiSizeLimits>;
+/** Ascending indexes of a seeded random sample of at most maxRows of count. */
+export function sampleBaselodeToolUiIndexes(
+  count: number,
+  maxRows: number,
+  options?: BaselodeToolUiSampleOptions,
+): number[];
+/** A seeded random sample of at most maxRows rows, in their original order. */
+export function sampleBaselodeToolUiRows<T>(
+  rows: readonly T[],
+  maxRows: number,
+  options?: BaselodeToolUiSampleOptions,
+): T[];
+/** Merge neighbouring strip-log rows so at most maxPoints remain. */
+export function mergeBaselodeStripLogPoints(
+  points: readonly BaselodeJsonObject[],
+  maxPoints: number,
+): BaselodeJsonObject[];
+
 export const BaselodeStripLogToolUI: ComponentType<BaselodeStripLogToolUiProps>;
 export const Baselode3DSceneToolUI: ComponentType<Baselode3DSceneResult>;
 export const BaselodeGeophysicsRasterToolUI: ComponentType<BaselodeGeophysicsRasterToolUiProps>;
