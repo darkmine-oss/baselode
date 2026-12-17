@@ -105,6 +105,9 @@ def _require_columns(frame, columns, role="column"):
     missing = [column for column in columns if column not in frame.columns]
     if missing:
         raise ValueError(f"{role} not in the DataFrame: {', '.join(map(str, missing))}")
+    repeated = sorted({str(column) for column in columns if (frame.columns == column).sum() > 1})
+    if repeated:
+        raise ValueError(f"the DataFrame has more than one column named {', '.join(repeated)}")
 
 
 def _base(result_id, title, template, height, show_mode_bar):
@@ -368,6 +371,12 @@ def _track(spec, display_types):
     return track
 
 
+def _category_present(values):
+    """Return which values the widget draws as a category (not blank, nan, null or none)."""
+    text = values.astype(str).str.strip()
+    return values.notna() & (text != "") & ~text.str.lower().isin(["nan", "null", "none"])
+
+
 def _category(value):
     """Return a category code as text, so the widget reads it as a category."""
     if value is None or isinstance(value, str):
@@ -528,7 +537,9 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     else:
         raise ValueError("intervals need from and to columns, or a depth column")
 
-    classified = baselode.drill.columns.classify_columns(frame)["by_type"]
+    # Repeated column names are ambiguous; they are reported if a track uses them.
+    unique = frame.loc[:, ~frame.columns.duplicated(keep=False)]
+    classified = baselode.drill.columns.classify_columns(unique)["by_type"]
     # Dip and alpha are tadpole columns in Python; the chat widget draws them
     # as numeric tracks.
     numeric_types = (baselode.drill.columns.DISPLAY_NUMERIC, baselode.drill.columns.DISPLAY_TADPOLE)
@@ -571,21 +582,23 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     for track in built:
         if track["displayType"] != "categorical" or track.get("chartType", "categorical") != "categorical":
             continue
-        values = frame[track["property"]]
-        present = values.notna() & (values.astype(str).str.strip() != "")
-        if not (present & spans).any():
+        if not (_category_present(frame[track["property"]]) & spans).any():
             track["chartType"] = "point-log"
 
+    # One column is sent one way: as numbers, or as text for categories.
     colour_columns = {track["colorBy"] for track in built if "colorBy" in track}
+    as_numbers, as_categories = set(), set(colour_columns)
     for track in built:
-        if track["displayType"] != "numeric":
-            continue
-        clashes = colour_columns & {track["property"], *track.get("multiProps", [])}
-        if clashes:
-            raise ValueError(
-                f"column {sorted(clashes)[0]!r} is both a numeric track and a colour_by column; "
-                "colouring needs it as text, so copy it to another column name for one of them"
-            )
+        if track["displayType"] == "numeric":
+            as_numbers.update([track["property"], *track.get("multiProps", [])])
+        else:
+            as_categories.add(track["property"])
+    clashes = sorted(as_numbers & as_categories)
+    if clashes:
+        raise ValueError(
+            f"column {clashes[0]!r} is used both as numbers and as categories (a categorical "
+            "track or colour_by); copy it to another column name for one of them"
+        )
     hidden = [column for column in columns if column.lower().strip() in baselode.drill.columns.HIDDEN_COLUMNS]
     if hidden:
         raise ValueError(

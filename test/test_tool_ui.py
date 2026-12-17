@@ -346,8 +346,33 @@ def test_strip_log_builder_reads_true_false_columns_as_categories(flags, tmp_pat
 
 def test_strip_log_builder_rejects_a_numeric_track_also_used_for_colour():
     frame = pd.DataFrame({"from": [0, 1], "to": [1, 2], "cu": [1.0, 2.0], "zone": [1, 2]})
-    with pytest.raises(ValueError, match="both a numeric track and a colour_by"):
+    with pytest.raises(ValueError, match="both as numbers and as categories"):
         builders.strip_log_payload(frame, hole_id="DH1", tracks=["zone", {"property": "cu", "color_by": "zone"}])
+
+
+def test_strip_log_builder_rejects_one_column_as_numbers_and_categories():
+    frame = pd.DataFrame({"from": [0, 1], "to": [1, 2], "code": ["1", "2"]})
+    with pytest.raises(ValueError, match="both as numbers and as categories"):
+        builders.strip_log_payload(frame, hole_id="DH1", tracks=[
+            {"property": "code", "chart_type": "bar"},
+            {"property": "code", "display_type": "categorical"},
+        ])
+
+
+def test_strip_log_builder_ignores_null_words_when_choosing_point_logs():
+    frame = pd.DataFrame({"from": [0.0, None], "to": [2.0, None], "depth": [None, 3.0], "code": ["null", "fr"]})
+    assert builders.strip_log_payload(frame, hole_id="DH1")["tracks"][0]["chartType"] == "point-log"
+
+
+def test_builders_reject_repeated_column_names():
+    frame = pd.DataFrame([[1.0, 2.0, "A", "B"]], columns=["x", "y", "unit", "unit"])
+    with pytest.raises(ValueError, match="more than one column named unit"):
+        builders.scatter_plot_payload(frame, "x", "y", color_by="unit")
+    assert builders.scatter_plot_payload(frame, "x", "y")["rows"] == [{"x": 1.0, "y": 2.0}]
+    log = pd.DataFrame([[0, 1, 5.0, "a", "b"]], columns=["from", "to", "cu", "note", "note"])
+    assert [t["property"] for t in builders.strip_log_payload(log, hole_id="DH1")["tracks"]] == ["cu"]
+    with pytest.raises(ValueError, match="more than one column named note"):
+        builders.strip_log_payload(log, hole_id="DH1", tracks=["cu", "note"])
 
 
 def test_builders_turn_numpy_options_into_plain_values():
