@@ -209,6 +209,103 @@
   --baselode-tool-backdrop: var(--glass-backdrop);
 }
 
+/* ─── Inside the Tool UI cards ────────────────────────────────────── */
+/* The content sits on inset glass panes inside the card. Plotly paints its
+   legend, mode bar and hover labels inline; these rules restyle them on
+   screen only (the figure, and so any downloaded image, keeps its own). */
+.glass .baselode-tool {
+  --glass-pane: color-mix(in srgb, var(--baselode-tool-bg) 38%, transparent);
+  --glass-pane-radius: calc(var(--glass-radius) - 6px);
+  --glass-pane-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 0 0 1px color-mix(in srgb, var(--baselode-tool-ink) 7%, transparent),
+    0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.glass .baselode-tool-plot__chart {
+  margin: 10px;
+  padding: 4px 6px 6px;
+  border-radius: var(--glass-pane-radius);
+  background: var(--glass-pane);
+  box-shadow: var(--glass-pane-shadow);
+}
+
+.glass .baselode-tool-plot__chart:first-child {
+  margin-top: 10px;
+}
+
+.glass .baselode-tool-strip-log__tracks {
+  gap: 10px;
+  padding: 10px;
+}
+
+.glass .baselode-tool-strip-log__track,
+.glass .baselode-tool-strip-log__track:last-child {
+  border: 0;
+  border-radius: var(--glass-pane-radius);
+  background: var(--glass-pane);
+  box-shadow: var(--glass-pane-shadow);
+  overflow: hidden;
+}
+
+.glass .baselode-tool-3d-scene__viewport {
+  margin: 10px;
+  width: auto;
+  border-radius: var(--glass-pane-radius);
+  overflow: hidden;
+  box-shadow: var(--glass-pane-shadow), 0 0 0 1px var(--glass-edge);
+}
+
+/* The raster keeps its dark viewer, as an inset smoked-glass pane. */
+.glass .baselode-tool .baselode-geophysics-raster {
+  margin: 10px;
+  border-radius: var(--glass-pane-radius);
+  overflow: hidden;
+  background: rgba(16, 24, 39, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px var(--glass-edge);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
+}
+
+.glass .baselode-tool .baselode-geophysics-raster__controls {
+  background: rgba(23, 32, 51, 0.55);
+}
+
+/* Plotly legend: a rounded glass chip. */
+.glass .baselode-tool .legend .bg {
+  fill: var(--glass-tint-strong) !important;
+  fill-opacity: 1 !important;
+  stroke: var(--glass-rim) !important;
+  rx: 9px;
+  ry: 9px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.12));
+}
+
+/* Plotly mode bar: one frosted pill. */
+.glass .baselode-tool .modebar {
+  top: 8px;
+  right: 10px;
+  padding: 2px 6px;
+  border-radius: var(--glass-radius-pill);
+  background: var(--glass-sheen), var(--glass-tint-strong);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    0 0 0 1px var(--glass-edge),
+    0 6px 16px -8px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
+}
+
+.glass .baselode-tool .modebar-group {
+  background-color: transparent !important;
+}
+
+/* Plotly hover labels: lightly translucent, lifted. */
+.glass .baselode-tool .hoverlayer .hovertext path {
+  fill-opacity: 0.9 !important;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.2));
+}
+
 /* A card themed against the glass around it (a dark card on light glass, or
    a light card on dark glass) would blend with the opposite backdrop and
    lose label contrast: keep it nearly opaque. */
@@ -255,6 +352,7 @@
   .baselode-tool.glass {
     --baselode-tool-surface: var(--baselode-tool-bg);
     --baselode-tool-control-bg: var(--baselode-tool-bg);
+    --glass-pane: var(--baselode-tool-bg);
   }
 }
 
