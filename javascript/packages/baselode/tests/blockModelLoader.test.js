@@ -244,4 +244,29 @@ describe('getColorForValue', () => {
     const stats = { type: 'numeric', min: 5, max: 5 };
     expect(() => getColorForValue(5, stats, THREE_STUB)).not.toThrow();
   });
+
+  it('gives missing values the no-data grey instead of a scale colour', () => {
+    const numeric = { type: 'numeric', min: 1, max: 3 };
+    for (const value of [null, undefined, 'NA', Number.NaN]) {
+      expect(getColorForValue(value, numeric, THREE_STUB)._val).toBe('#888888');
+    }
+    const categorical = { type: 'categorical', categories: ['a', 'b'] };
+    expect(getColorForValue(null, categorical, THREE_STUB)._val).toBe('#888888');
+    expect(getColorForValue('z', categorical, THREE_STUB)._val).toBe('#888888');
+    expect(getColorForValue('a', {}, THREE_STUB)._val).toBe('#888888');
+  });
+
+  it('keeps category colours in the given order', () => {
+    const stats = { type: 'categorical', categories: ['a', 'b', 'c', 'd'] };
+    expect(getColorForValue('a', stats, THREE_STUB)._hsl[0]).toBe(0);
+    expect(getColorForValue('c', stats, THREE_STUB)._hsl[0]).toBeCloseTo(0.5);
+  });
+
+  it('colours many categories in linear time', () => {
+    const categories = Array.from({ length: 80_000 }, (_, i) => `c${i}`);
+    const stats = { type: 'categorical', categories };
+    const start = performance.now();
+    for (const category of categories) getColorForValue(category, stats, THREE_STUB);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
 });

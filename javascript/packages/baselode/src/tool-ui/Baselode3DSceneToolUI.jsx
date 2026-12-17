@@ -17,6 +17,9 @@ const NO_RASTER_OVERLAYS = [];
 export function resolveBlockStats(blocks) {
   const given = blocks?.stats;
   if (given && (given.type === 'numeric' || given.type === 'categorical')) return given;
+  // Older payloads may give categories or a range without naming the type.
+  if (Array.isArray(given?.categories)) return { ...given, type: 'categorical' };
+  if (Number.isFinite(given?.min) && Number.isFinite(given?.max)) return { ...given, type: 'numeric' };
   const values = [];
   for (const row of blocks?.data || []) {
     const value = row?.[blocks.selectedProperty];

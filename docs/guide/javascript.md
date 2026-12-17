@@ -1003,9 +1003,11 @@ writes the payload:
   such as a hole id. The payload schema is then the tool's result: use it as
   MCP `outputSchema`, or to check results before returning them.
 
-`getBaselodeToolUiJsonSchema(kind)` returns one schema on its own, and
-`BASELODE_TOOL_UI_DESCRIPTIONS` holds the default descriptions. Both return
-fresh copies, so they are safe to change. The JSON Schema leaves out rules it
+`getBaselodeToolUiJsonSchema(kind)` returns one schema on its own.
+`getBaselodeToolDefinitions()` and `getBaselodeToolUiJsonSchema()` return fresh
+objects on each call, so they are safe to change. `BASELODE_TOOL_UI_DESCRIPTIONS`
+holds the default descriptions and is frozen: use the `descriptions` option to
+replace one. The JSON Schema leaves out rules it
 cannot express, such as equal raster band shapes; `parseBaselodeToolUiResult`
 still checks those.
 

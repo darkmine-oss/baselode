@@ -86,7 +86,8 @@ export const SerializableBaselodeStripLogSchema = z.object({
     id: z.string().min(1).describe('Hole id.'),
     points: z.array(JsonObjectSchema).describe(
       'Downhole rows, one per interval or sample: depth columns (from and to in metres, '
-      + 'or a single depth) plus one column per property.',
+      + 'or a single depth) plus one column per property. Categorical bands need from and to; '
+      + 'for depth-only categorical samples use the point-log chart type.',
     ),
     metadata: z.record(z.string(), PrimitiveJsonSchema).optional()
       .describe('Extra facts about the hole, such as project or collar coordinates.'),
@@ -133,8 +134,11 @@ export const SerializableBaselode3DSceneSchema = z.object({
       + 'in projected map coordinates (metres), z up. md is the measured depth along the hole '
       + 'in metres; structural discs and strip logs are placed by it.',
     ),
-    options: JsonObjectSchema.optional()
-      .describe('Drawing options, e.g. the property to colour holes by.'),
+    options: JsonObjectSchema.optional().describe(
+      'Drawing options. To colour holes by a property give selectedAssayVariable (the property) '
+      + 'and assayIntervalsByHole: { holeId: [{ from, to, value }] } with depths in metres; '
+      + 'point properties alone do not colour holes.',
+    ),
   }).optional().describe('Drillhole traces.'),
   stripLogs: z.array(JsonObjectSchema).optional()
     .describe(
@@ -157,7 +161,8 @@ export const SerializableBaselode3DSceneSchema = z.object({
     selectedProperty: z.string().min(1).describe('Block property to colour by.'),
     stats: JsonObjectSchema.optional().describe(
       'Colour scale for the selected property: { type: numeric, min, max } or '
-      + '{ type: categorical, categories }. Computed from data when omitted.',
+      + '{ type: categorical, categories } (categories in colour order). Computed from data '
+      + 'when omitted. Missing values are drawn grey.',
     ),
     options: JsonObjectSchema.optional().describe(
       'Drawing options: opacity, and autoCenter (default true, which moves the model to the '

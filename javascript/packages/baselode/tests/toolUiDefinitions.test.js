@@ -198,3 +198,13 @@ describe('3D scene block colour scale', () => {
     expect(resolveBlockStats({ data, selectedProperty: 'grade' })).toMatchObject({ min: 0, max: 299_999 });
   });
 });
+
+describe('3D scene block colour scale with older stats', () => {
+  it('keeps supplied category order and ranges without a type', () => {
+    const rows = [{ rock: 'BAS' }, { rock: 'SAP' }];
+    expect(resolveBlockStats({ data: rows, selectedProperty: 'rock', stats: { categories: ['SAP', 'BAS'] } }))
+      .toMatchObject({ type: 'categorical', categories: ['SAP', 'BAS'] });
+    expect(resolveBlockStats({ data: [{ au: 5 }], selectedProperty: 'au', stats: { min: 0, max: 10 } }))
+      .toMatchObject({ type: 'numeric', min: 0, max: 10 });
+  });
+});

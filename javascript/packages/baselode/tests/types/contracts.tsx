@@ -57,6 +57,14 @@ const claudeTool: { name: string; description: string; input_schema: SdkObjectSc
   input_schema: definitions[0].inputSchema,
 };
 claudeTool.input_schema.type;
+// MCP's Tool type wants properties as a map of objects.
+type McpObjectSchema = { type: 'object'; properties?: { [key: string]: object }; required?: string[] };
+const mcpTool: { name: string; inputSchema: McpObjectSchema; outputSchema?: McpObjectSchema } = {
+  name: definitions[0].name,
+  inputSchema: definitions[0].inputSchema,
+  outputSchema: getBaselodeToolUiJsonSchema('scatter-plot'),
+};
+mcpTool.inputSchema.type;
 getBaselodeToolUiJsonSchema('strip-log').properties;
 
 const toolkit: Toolkit = createBaselodeAssistantUiToolkit({

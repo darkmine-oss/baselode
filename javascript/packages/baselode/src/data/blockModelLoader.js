@@ -224,6 +224,10 @@ export function calculateBlockVolume(data, criteria = null) {
 /**
  * Generate a color for a property value based on its statistics.
  *
+ * Missing values (null, undefined, non-numbers on a numeric scale, values
+ * outside a categorical scale) get the no-data grey, so they never share a
+ * colour with real data.
+ *
  * @param {*} value - Property value to colourise
  * @param {{type: 'numeric'|'categorical', min?: number, max?: number,
  *   categories?: Array}|null} stats - Property statistics
@@ -231,16 +235,36 @@ export function calculateBlockVolume(data, criteria = null) {
  * @returns {THREE.Color} Color object for the value
  */
 export function getColorForValue(value, stats, THREEInstance) {
-  if (!stats) return new THREEInstance.Color('#888888');
+  if (!stats || value === null || value === undefined) return new THREEInstance.Color(NO_DATA_COLOUR);
 
   if (stats.type === 'numeric') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return new THREEInstance.Color(NO_DATA_COLOUR);
     const range = stats.max - stats.min;
     const normalized = range === 0 ? 0.5 : (value - stats.min) / range;
     const hue = (1 - normalized) * 240; // blue=240, red=0
     return new THREEInstance.Color().setHSL(hue / 360, 0.8, 0.5);
   }
 
-  const index = stats.categories.indexOf(value);
-  const hue = (index / Math.max(stats.categories.length, 1)) * 360;
+  const categories = Array.isArray(stats.categories) ? stats.categories : [];
+  const index = categoryIndex(categories).get(value);
+  if (index === undefined) return new THREEInstance.Color(NO_DATA_COLOUR);
+  const hue = (index / Math.max(categories.length, 1)) * 360;
   return new THREEInstance.Color().setHSL(hue / 360, 0.7, 0.5);
+}
+
+const NO_DATA_COLOUR = '#888888';
+
+// Category -> position, built once per categories array, so colouring a large
+// model is linear rather than an indexOf per block.
+const categoryIndexCache = new WeakMap();
+function categoryIndex(categories) {
+  let lookup = categoryIndexCache.get(categories);
+  if (!lookup) {
+    lookup = new Map();
+    categories.forEach((category, index) => {
+      if (!lookup.has(category)) lookup.set(category, index);
+    });
+    categoryIndexCache.set(categories, lookup);
+  }
+  return lookup;
 }
