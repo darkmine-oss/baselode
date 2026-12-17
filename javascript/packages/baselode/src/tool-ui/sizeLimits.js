@@ -94,14 +94,37 @@ const presentCategory = (value) => present(value)
   && !(typeof value === 'string' && /^(nan|null|none)$/i.test(value.trim()));
 const scalar = (value) => ['string', 'number', 'boolean'].includes(typeof value);
 
+function length(point) {
+  return finite(point.from) && finite(point.to) && point.to > point.from ? point.to - point.from : null;
+}
+
+// Intervals sort by from; other rows by their depth, else their from.
 function sortDepth(point) {
-  if (finite(point?.from)) return point.from;
-  if (finite(point?.depth)) return point.depth;
+  if (length(point) != null) return point.from;
+  if (finite(point.depth)) return point.depth;
+  if (finite(point.from)) return point.from;
   return Infinity;
 }
 
-function length(point) {
-  return finite(point.from) && finite(point.to) && point.to > point.from ? point.to - point.from : null;
+// Metres covered by a set of intervals, counting overlaps once.
+function coveredLength(intervals) {
+  const ordered = [...intervals].sort((a, b) => (a.from - b.from) || (a.to - b.to));
+  let total = 0;
+  let start = null;
+  let end = null;
+  for (const { from, to } of ordered) {
+    if (end === null) {
+      start = from;
+      end = to;
+    } else if (from > end) {
+      total += end - start;
+      start = from;
+      end = to;
+    } else {
+      end = Math.max(end, to);
+    }
+  }
+  return end === null ? 0 : total + (end - start);
 }
 
 // Weights for a group's rows that hold a value: interval lengths when every
@@ -154,17 +177,23 @@ function mergeGroup(group, types, samples = false) {
       });
       merged[key] = total / weightSum;
     } else if (types[key] === DISPLAY_CATEGORICAL) {
-      // The value covering the most depth (or the most rows); first seen wins ties.
+      // The value covering the most depth, counting overlaps once (or the
+      // most rows, for points); first seen wins ties.
       const rows = group.filter((point) => presentCategory(point[key]));
       if (!rows.length) {
         merged[key] = null;
         continue;
       }
-      const rowWeights = weights(rows);
+      const byValue = new Map();
+      for (const point of rows) {
+        if (!byValue.has(point[key])) byValue.set(point[key], []);
+        byValue.get(point[key]).push(point);
+      }
+      const intervals = rows.every((point) => length(point) != null);
       const totals = new Map();
-      rows.forEach((point, index) => {
-        totals.set(point[key], (totals.get(point[key]) ?? 0) + rowWeights[index]);
-      });
+      for (const [value, valueRows] of byValue) {
+        totals.set(value, intervals ? coveredLength(valueRows) : valueRows.length);
+      }
       let best;
       let bestWeight = -Infinity;
       for (const [value, weight] of totals) {

@@ -186,11 +186,32 @@ def strip_log_column_types(points):
 
 
 def _sort_depth(point):
-    if _finite(point.get("from")):
+    """Intervals sort by from; other rows by their depth, else their from."""
+    if _length(point) is not None:
         return point["from"]
     if _finite(point.get("depth")):
         return point["depth"]
+    if _finite(point.get("from")):
+        return point["from"]
     return math.inf
+
+
+def _covered_length(intervals):
+    """Metres covered by a set of intervals, counting overlaps once."""
+    ordered = sorted(intervals, key=lambda point: (point["from"], point["to"]))
+    total = 0
+    start = None
+    end = None
+    for point in ordered:
+        low, high = point["from"], point["to"]
+        if end is None:
+            start, end = low, high
+        elif low > end:
+            total += end - start
+            start, end = low, high
+        else:
+            end = max(end, high)
+    return 0 if end is None else total + (end - start)
 
 
 def _length(point):
@@ -270,10 +291,14 @@ def _merge_group(group, types, samples=False):
             if not rows:
                 merged[key] = None
                 continue
-            totals = {}
-            for point, weight in zip(rows, _weights(rows)):
-                category = _category_key(point[key])
-                totals[category] = totals.get(category, 0) + weight
+            by_value = {}
+            for point in rows:
+                by_value.setdefault(_category_key(point[key]), []).append(point)
+            intervals = all(_length(point) is not None for point in rows)
+            totals = {
+                category: _covered_length(value_rows) if intervals else len(value_rows)
+                for category, value_rows in by_value.items()
+            }
             best = max(totals, key=totals.get)
             merged[key] = best[1]
         else:

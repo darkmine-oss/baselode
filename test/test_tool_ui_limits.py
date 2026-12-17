@@ -60,7 +60,7 @@ def merge_cases():
         + [{"depth": 120.0, "au": 4.0}, {"from": 130.0, "to": 130.0, "au": 6.0},
            {"from": 0.5, "depth": 10.0, "au": 8.0}, {"to": 300.0, "depth": 11.0, "au": 9.0}]
     )
-    codes = [{"from": i, "to": i + 1 + (i % 3), "rock": [1, 2, 2, 3][i % 4],
+    codes = [{"from": i, "to": i + 1 + (i % 3) * 2.5, "rock": [1, 2, 2, 3][i % 4],
               "lith": ["BIF", " NaN ", "null", "None", "SHL"][i % 5],
               "extra": {"a": i} if i % 2 else [i, i + 1]}
              for i in range(20)]
@@ -237,6 +237,21 @@ def test_samples_never_bridge_gaps_or_make_intervals():
     assert baselode.tool_ui.limits.merge_strip_log_points(partial, 1) == [
         {"from": None, "depth": 11.0, "au": 3.0, "to": None},
     ]
+
+
+def test_samples_sort_by_their_depth_and_overlaps_count_once():
+    points = [{"from": 0.0, "depth": 100.0, "au": 1.0}, {"depth": 1.0, "au": 2.0}, {"depth": 2.0, "au": 4.0}]
+    merged = baselode.tool_ui.limits.merge_strip_log_points(points, 2)
+    assert merged == [
+        {"depth": 1.5, "au": 3.0},
+        {"from": 0.0, "depth": 100.0, "au": 1.0},
+    ]
+    overlapping = [
+        {"from": 0, "to": 4, "lith": "A"},
+        {"from": 1, "to": 5, "lith": "A"},
+        {"from": 5, "to": 11, "lith": "B"},
+    ]
+    assert baselode.tool_ui.limits.merge_strip_log_points(overlapping, 1)[0]["lith"] == "B"
 
 
 def test_merging_drops_rows_it_cannot_place():

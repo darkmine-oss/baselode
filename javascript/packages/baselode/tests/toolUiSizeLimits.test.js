@@ -125,6 +125,20 @@ describe('mergeBaselodeStripLogPoints', () => {
     expect(mergeBaselodeStripLogPoints(partial, 1)).toEqual([{ from: null, depth: 11, au: 3, to: null }]);
   });
 
+  it('sorts samples by their depth and counts overlapping category intervals once', () => {
+    const points = [{ from: 0, depth: 100, au: 1 }, { depth: 1, au: 2 }, { depth: 2, au: 4 }];
+    expect(mergeBaselodeStripLogPoints(points, 2)).toEqual([
+      { depth: 1.5, au: 3 },
+      { from: 0, depth: 100, au: 1 },
+    ]);
+    const overlapping = [
+      { from: 0, to: 4, lith: 'A' },
+      { from: 1, to: 5, lith: 'A' },
+      { from: 5, to: 11, lith: 'B' },
+    ];
+    expect(mergeBaselodeStripLogPoints(overlapping, 1)[0].lith).toBe('B');
+  });
+
   it('leaves short holes alone and rejects bad input', () => {
     const points = [{ from: 0, to: 1, cu: 1 }];
     expect(mergeBaselodeStripLogPoints(points, 1)).toEqual(points);
