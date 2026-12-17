@@ -335,7 +335,7 @@ def test_strip_log_builder_chooses_point_logs_per_track():
     assert builders.strip_log_payload(zero, hole_id="DH1")["tracks"][0]["chartType"] == "point-log"
 
 
-@pytest.mark.parametrize("flags", [[True, False], pd.array([True, None], dtype="boolean")])
+@pytest.mark.parametrize("flags", [[True, False], pd.array([True, None], dtype="boolean"), [True, None]])
 def test_strip_log_builder_reads_true_false_columns_as_categories(flags, tmp_path):
     frame = pd.DataFrame({"depth": [1.0, 2.0], "veined": flags})
     payload = builders.strip_log_payload(frame, hole_id="DH1")
@@ -373,6 +373,23 @@ def test_builders_reject_repeated_column_names():
     assert [t["property"] for t in builders.strip_log_payload(log, hole_id="DH1")["tracks"]] == ["cu"]
     with pytest.raises(ValueError, match="more than one column named note"):
         builders.strip_log_payload(log, hole_id="DH1", tracks=["cu", "note"])
+
+
+def test_strip_log_builder_sends_what_older_line_names_mean():
+    frame = pd.DataFrame({"from": [0, 1], "to": [1, 2], "cu": [1.0, 2.0]})
+    tracks = builders.strip_log_payload(frame, hole_id="DH1", tracks=[
+        {"property": "cu", "chart_type": "step-line"}, {"property": "cu", "chart_type": "filled-line"},
+    ])["tracks"]
+    assert [(t["chartType"], t.get("stepped"), t.get("fillArea")) for t in tracks] == [("line", True, None), ("line", None, True)]
+    with pytest.raises(ValueError, match="color_by"):
+        builders.strip_log_payload(frame, hole_id="DH1", tracks=[{"property": "cu", "chart_type": "colored-line"}])
+
+
+def test_strip_log_builder_ignores_rows_with_no_hole_id_for_a_named_hole():
+    frame = pd.DataFrame({"hole_id": ["DH1", None], "from": [0, 1], "to": [1, 2], "cu": [1.0, 2.0]})
+    for name in ("nan", "None"):
+        with pytest.raises(ValueError, match="no rows"):
+            builders.strip_log_payload(frame, hole_id=name)
 
 
 def test_builders_turn_numpy_options_into_plain_values():

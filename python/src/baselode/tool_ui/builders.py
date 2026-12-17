@@ -329,6 +329,8 @@ def ternary_plot_payload(frame, a, b, c, color_by=None, colour_map=None, marker_
     return json_value(payload)
 
 
+_LINE_ALIASES = {"step-line": "stepped", "filled-line": "fillArea", "colored-line": None}
+
 _TRACK_KEYS = {
     "id": "id", "property": "property", "label": "label", "display_type": "displayType",
     "chart_type": "chartType", "colour_map": "colourMap", "color_by": "colorBy",
@@ -366,9 +368,26 @@ def _track(spec, display_types):
         track["propertyOptions"] = list(dict.fromkeys([track["property"], *options]))
     if "colourMap" in track:
         track["colourMap"] = _colour_map(track["colourMap"])
-    if "chartType" in track and track["chartType"] not in STRIP_LOG_CHART_TYPES:
-        raise ValueError(f"unknown chart type {track['chartType']!r}")
+    chart_type = track.get("chartType")
+    if chart_type is not None and chart_type not in STRIP_LOG_CHART_TYPES:
+        raise ValueError(f"unknown chart type {chart_type!r}")
+    # The widget draws these older names as a plain line; send what they mean.
+    if chart_type in _LINE_ALIASES:
+        if _LINE_ALIASES[chart_type] is None:
+            raise ValueError("colored-line is not drawn by the chat strip log; use line with color_by")
+        track["chartType"] = "line"
+        track[_LINE_ALIASES[chart_type]] = True
     return track
+
+
+def _holds_booleans(values):
+    """Return whether a column holds only True/False (and missing) values."""
+    if pd.api.types.is_bool_dtype(values):
+        return True
+    if values.dtype != object:
+        return False
+    present = values.dropna()
+    return len(present) > 0 and all(isinstance(value, (bool, np.bool_)) for value in present)
 
 
 def _category_present(values):
@@ -510,7 +529,7 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     hole_column = baselode.datamodel.HOLE_ID
     if hole_column in frame.columns:
         if hole_id is not None:
-            frame = frame[frame[hole_column].astype(str) == str(hole_id)]
+            frame = frame[frame[hole_column].notna() & (frame[hole_column].astype(str) == str(hole_id))]
             if frame.empty:
                 raise ValueError(f"no rows for hole {hole_id!r}")
         else:
@@ -545,7 +564,7 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     numeric_types = (baselode.drill.columns.DISPLAY_NUMERIC, baselode.drill.columns.DISPLAY_TADPOLE)
     display_types = {}
     for column, kind in classified.items():
-        if kind != baselode.drill.columns.DISPLAY_HIDDEN and pd.api.types.is_bool_dtype(frame[column]):
+        if kind != baselode.drill.columns.DISPLAY_HIDDEN and _holds_booleans(unique[column]):
             # True/False reach the widget as JSON booleans, which it reads as
             # categories.
             display_types[column] = baselode.drill.columns.DISPLAY_CATEGORICAL
