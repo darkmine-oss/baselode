@@ -978,7 +978,8 @@ Categorical tracks accept `point-log` as an alternative to the bands, and
 `name`, a `description` of what the widget shows and when to use it, and
 `inputSchema`, the JSON Schema of the visualisation payload with a description
 on every field. It comes from the SSR-safe `baselode/tool-ui/contracts` entry,
-so backend code can use it.
+so backend code can use it. Python backends get the same definitions, plus payload builders and
+checks, from `baselode.tool_ui` (see the Python guide's Chat Tool UI section).
 
 ```js
 import { getBaselodeToolDefinitions } from 'baselode/tool-ui/contracts';

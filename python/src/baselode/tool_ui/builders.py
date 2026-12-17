@@ -1,0 +1,506 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Copyright (C) 2026 Darkmine Pty Ltd
+
+"""Build chat Tool UI payloads from pandas DataFrames.
+
+Each builder returns a JSON-safe dict for one widget: send it as the result
+of the matching ``baselode_*`` tool (see ``baselode.tool_ui.definitions``).
+Rows carry only the columns the widget draws, missing values become
+``None`` and NumPy and pandas values become plain Python ones.
+
+The geophysics raster payload comes from
+``baselode.geophysics.raster.GeophysicsRaster.to_tool_ui_payload``.
+"""
+
+import datetime
+import math
+import uuid
+
+import numpy as np
+import pandas as pd
+
+import baselode.datamodel
+import baselode.drill.columns
+
+TEMPLATES = ("baselode", "baselode-dark", "plotly-default")
+STRIP_LOG_CHART_TYPES = (
+    "bar", "markers", "line", "markers+line", "categorical",
+    "colored-line", "multi-line", "multi-stacked",
+    "filled-line", "step-line", "heat-strip",
+    "two-curve", "composition", "point-log",
+)
+
+
+def json_value(value):
+    """Return a value as plain JSON: ``None`` for missing, Python numbers.
+
+    Parameters
+    ----------
+    value : object
+        A cell value.
+
+    Returns
+    -------
+    None, bool, int, float, str, list or dict
+        NaN, NaT, ``pd.NA`` and infinite numbers become ``None``; NumPy
+        scalars become Python ones; dates become ISO 8601 text; anything
+        else that is not JSON becomes its ``str``.
+    """
+    if value is None or value is pd.NA or value is pd.NaT:
+        return None
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    if isinstance(value, (float, np.floating)):
+        value = float(value)
+        return value if math.isfinite(value) else None
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (pd.Timestamp, datetime.datetime, datetime.date, np.datetime64)):
+        stamp = pd.Timestamp(value)
+        return None if pd.isna(stamp) else stamp.isoformat()
+    if isinstance(value, dict):
+        return {str(key): json_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, np.ndarray)):
+        return [json_value(item) for item in value]
+    return str(value)
+
+
+def _records(frame, columns, numeric=()):
+    """Return the given columns as JSON-safe row dicts.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+    columns : list of str
+        Columns to keep, in order, without repeats.
+    numeric : iterable of str
+        Columns converted to numbers first; text that is not a number
+        becomes ``None``.
+
+    Returns
+    -------
+    list of dict
+    """
+    columns = list(dict.fromkeys(columns))
+    data = frame.loc[:, columns].copy()
+    for column in numeric:
+        data[column] = pd.to_numeric(data[column], errors="coerce")
+    # astype(object) keeps ints as ints when a column also holds missing values.
+    values = data.astype(object).to_numpy()
+    return [
+        {column: json_value(row[index]) for index, column in enumerate(columns)}
+        for row in values
+    ]
+
+
+def _require_frame(frame):
+    if not isinstance(frame, pd.DataFrame):
+        raise TypeError("expected a pandas DataFrame")
+
+
+def _require_columns(frame, columns, role="column"):
+    missing = [column for column in columns if column not in frame.columns]
+    if missing:
+        raise ValueError(f"{role} not in the DataFrame: {', '.join(map(str, missing))}")
+
+
+def _base(result_id, title, template, height, show_mode_bar):
+    if template is not None and template not in TEMPLATES:
+        raise ValueError(f"unknown template {template!r}; expected one of {list(TEMPLATES)}")
+    payload = {"id": str(result_id) if result_id else str(uuid.uuid4())}
+    if title is not None:
+        payload["title"] = str(title)
+    if template is not None:
+        payload["template"] = template
+    if height is not None:
+        payload["height"] = height
+    if show_mode_bar is not None:
+        payload["showModeBar"] = bool(show_mode_bar)
+    return payload
+
+
+def _set(payload, key, value, convert=None):
+    if value is not None:
+        payload[key] = convert(value) if convert else value
+
+
+def _colour_map(value):
+    if isinstance(value, str):
+        return value
+    return {str(key): str(colour) for key, colour in dict(value).items()}
+
+
+def _analytics(frame, result_id, title, template, height, show_mode_bar,
+               numeric, categorical):
+    _require_frame(frame)
+    _require_columns(frame, [*numeric, *categorical])
+    payload = _base(result_id, title, template, height, show_mode_bar)
+    payload["rows"] = _records(frame, [*numeric, *categorical], numeric=numeric)
+    return payload
+
+
+def scatter_plot_payload(frame, x, y, color_by=None, colour_map=None, marker_color=None,
+                         marker_size=None, marker_opacity=None, log_x=False, log_y=False,
+                         title=None, template=None, height=None, show_mode_bar=None,
+                         result_id=None):
+    """Return a ``baselode_scatter_plot`` payload: two numeric columns.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        One row per sample.
+    x, y : str
+        Numeric columns for the axes.  Text that is not a number is dropped
+        as missing.
+    color_by : str, optional
+        Categorical column to colour points by (up to about 10 values).
+    colour_map : str or dict, optional
+        ``commodity``, ``lithology`` or a dict of category to CSS colour.
+    marker_color : str, optional
+        Single CSS colour when not colouring by a column.
+    marker_size, marker_opacity : float, optional
+        Point size in pixels and opacity from 0 to 1.
+    log_x, log_y : bool, optional
+        Log-scale an axis.
+    title, template, height, show_mode_bar, result_id : optional
+        Heading, chart style (``baselode``, ``baselode-dark`` or
+        ``plotly-default``), height in pixels, Plotly toolbar, and a stable
+        id (a random UUID by default).
+
+    Returns
+    -------
+    dict
+    """
+    categorical = [color_by] if color_by else []
+    payload = _analytics(frame, result_id, title, template, height, show_mode_bar,
+                         [x, y], categorical)
+    payload.update({"xProp": x, "yProp": y})
+    _set(payload, "colorBy", color_by)
+    _set(payload, "colourMap", colour_map, _colour_map)
+    _set(payload, "markerColor", marker_color, str)
+    _set(payload, "markerSize", marker_size, float)
+    _set(payload, "markerOpacity", marker_opacity, float)
+    if log_x or log_y:
+        payload["log"] = {"x": bool(log_x), "y": bool(log_y)}
+    return payload
+
+
+def _distribution(frame, column, group_by, colour_map, marker_color, log, title, template,
+                  height, show_mode_bar, result_id):
+    categorical = [group_by] if group_by else []
+    payload = _analytics(frame, result_id, title, template, height, show_mode_bar,
+                         [column], categorical)
+    payload["prop"] = column
+    _set(payload, "groupBy", group_by)
+    _set(payload, "colourMap", colour_map, _colour_map)
+    _set(payload, "markerColor", marker_color, str)
+    if log:
+        payload["log"] = True
+    return payload
+
+
+def histogram_payload(frame, column, group_by=None, bins=None, opacity=None, colour_map=None,
+                      marker_color=None, log=False, title=None, template=None, height=None,
+                      show_mode_bar=None, result_id=None):
+    """Return a ``baselode_histogram_plot`` payload for one numeric column.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+    column : str
+        Numeric column to bin.
+    group_by : str, optional
+        Categorical column; one overlaid histogram per value.
+    bins : int, optional
+        Number of bins.
+    opacity : float, optional
+        Bar opacity from 0 to 1.
+    colour_map, marker_color : optional
+        As for ``scatter_plot_payload``.
+    log : bool, optional
+        Log-scale the count axis.
+    title, template, height, show_mode_bar, result_id : optional
+        As for ``scatter_plot_payload``.
+
+    Returns
+    -------
+    dict
+    """
+    payload = _distribution(frame, column, group_by, colour_map, marker_color, log, title,
+                            template, height, show_mode_bar, result_id)
+    _set(payload, "bins", bins, int)
+    _set(payload, "opacity", opacity, float)
+    return payload
+
+
+def box_plot_payload(frame, column, group_by=None, show_outliers=None, colour_map=None,
+                     marker_color=None, log=False, title=None, template=None, height=None,
+                     show_mode_bar=None, result_id=None):
+    """Return a ``baselode_box_plot`` payload for one numeric column.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+    column : str
+        Numeric column to plot.
+    group_by : str, optional
+        Categorical column; one box per value.
+    show_outliers : bool, optional
+        Draw outlier points.
+    colour_map, marker_color, log : optional
+        As for ``histogram_payload``; ``log`` scales the value axis.
+    title, template, height, show_mode_bar, result_id : optional
+        As for ``scatter_plot_payload``.
+
+    Returns
+    -------
+    dict
+    """
+    payload = _distribution(frame, column, group_by, colour_map, marker_color, log, title,
+                            template, height, show_mode_bar, result_id)
+    _set(payload, "showOutliers", show_outliers, bool)
+    return payload
+
+
+def violin_plot_payload(frame, column, group_by=None, show_box=None, show_mean_line=None,
+                        colour_map=None, marker_color=None, log=False, title=None,
+                        template=None, height=None, show_mode_bar=None, result_id=None):
+    """Return a ``baselode_violin_plot`` payload for one numeric column.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+    column : str
+        Numeric column to plot.
+    group_by : str, optional
+        Categorical column; one violin per value.
+    show_box, show_mean_line : bool, optional
+        Draw a box inside each violin, and the mean line.
+    colour_map, marker_color, log : optional
+        As for ``box_plot_payload``.
+    title, template, height, show_mode_bar, result_id : optional
+        As for ``scatter_plot_payload``.
+
+    Returns
+    -------
+    dict
+    """
+    payload = _distribution(frame, column, group_by, colour_map, marker_color, log, title,
+                            template, height, show_mode_bar, result_id)
+    _set(payload, "showBox", show_box, bool)
+    _set(payload, "showMeanLine", show_mean_line, bool)
+    return payload
+
+
+def ternary_plot_payload(frame, a, b, c, color_by=None, colour_map=None, marker_color=None,
+                         marker_size=None, marker_opacity=None, title=None, template=None,
+                         height=None, show_mode_bar=None, result_id=None):
+    """Return a ``baselode_ternary_plot`` payload: three columns as proportions.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+    a, b, c : str
+        Numeric columns for the three corners.
+    color_by, colour_map, marker_color, marker_size, marker_opacity : optional
+        As for ``scatter_plot_payload``.
+    title, template, height, show_mode_bar, result_id : optional
+        As for ``scatter_plot_payload``.
+
+    Returns
+    -------
+    dict
+    """
+    categorical = [color_by] if color_by else []
+    payload = _analytics(frame, result_id, title, template, height, show_mode_bar,
+                         [a, b, c], categorical)
+    payload.update({"aProp": a, "bProp": b, "cProp": c})
+    _set(payload, "colorBy", color_by)
+    _set(payload, "colourMap", colour_map, _colour_map)
+    _set(payload, "markerColor", marker_color, str)
+    _set(payload, "markerSize", marker_size, float)
+    _set(payload, "markerOpacity", marker_opacity, float)
+    return payload
+
+
+_TRACK_KEYS = {
+    "id": "id", "property": "property", "label": "label", "display_type": "displayType",
+    "chart_type": "chartType", "colour_map": "colourMap", "color_by": "colorBy",
+    "log_scale": "logScale", "use_patterns": "usePatterns", "stepped": "stepped",
+    "fill_area": "fillArea", "start_from_zero": "startFromZero", "multi_props": "multiProps",
+    "property_options": "propertyOptions",
+    "allow_property_selection": "allowPropertySelection",
+    "allow_chart_type_selection": "allowChartTypeSelection", "show_legend": "showLegend",
+}
+
+
+def _track(spec, display_types):
+    if isinstance(spec, str):
+        spec = {"property": spec}
+    if not isinstance(spec, dict):
+        raise TypeError("each track must be a column name or a dict")
+    track = {}
+    for key, value in spec.items():
+        name = _TRACK_KEYS.get(key, key)
+        if name not in _TRACK_KEYS.values():
+            raise ValueError(f"unknown track option {key!r}")
+        if value is not None:
+            track[name] = value
+    if "property" not in track:
+        raise ValueError("each track needs a property")
+    if "displayType" not in track:
+        track["displayType"] = display_types.get(track["property"], "numeric")
+    if "colourMap" in track:
+        track["colourMap"] = _colour_map(track["colourMap"])
+    if "chartType" in track and track["chartType"] not in STRIP_LOG_CHART_TYPES:
+        raise ValueError(f"unknown chart type {track['chartType']!r}")
+    return track
+
+
+def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle=None,
+                      property_meta=None, depth_range=None, default_depth_range=None,
+                      allow_property_selection=None, allow_chart_type_selection=None,
+                      show_legend=None, template=None, height=None, show_mode_bar=None,
+                      metadata=None, result_id=None):
+    """Return a ``baselode_strip_log`` payload for one drillhole.
+
+    Parameters
+    ----------
+    intervals : pandas.DataFrame
+        Downhole rows with ``from`` and ``to`` (metres) or a single
+        ``depth``, plus one column per property.  Rows for other holes are
+        dropped when ``hole_id`` is given.
+    hole_id : str, optional
+        Hole to draw.  Needed when ``intervals`` holds more than one hole
+        in its ``hole_id`` column.
+    tracks : list, optional
+        Tracks left to right.  Each is a column name or a dict of track
+        options, in snake_case or the payload's camelCase
+        (``{"property": "cu_ppm", "chart_type": "bar", "log_scale": True}``).
+        ``display_type`` defaults to numeric for columns holding numbers and
+        categorical otherwise.  Defaults to one track per numeric or
+        categorical column with data, in column order.
+    title, subtitle : str, optional
+        Heading text.
+    property_meta : dict, optional
+        Column to ``{"label", "unit", "sourceAttribute"}``.
+    depth_range, default_depth_range : tuple of float, optional
+        ``(top, bottom)`` in metres: a window the caller sets, or the first
+        window the user can zoom from.
+    allow_property_selection, allow_chart_type_selection, show_legend : bool, optional
+        Pickers and legends on every track.
+    template, height, show_mode_bar, result_id : optional
+        As for ``scatter_plot_payload``.
+    metadata : dict, optional
+        Extra facts about the hole, such as project or collar coordinates.
+
+    Returns
+    -------
+    dict
+
+    Raises
+    ------
+    ValueError
+        When there are no depth columns, the hole is ambiguous or missing, a
+        track names a missing column, or a track plots a depth, coordinate
+        or id column (the widget cannot; copy it to another name first).
+    """
+    _require_frame(intervals)
+    frame = intervals
+    hole_column = baselode.datamodel.HOLE_ID
+    if hole_column in frame.columns:
+        if hole_id is not None:
+            frame = frame[frame[hole_column].astype(str) == str(hole_id)]
+            if frame.empty:
+                raise ValueError(f"no rows for hole {hole_id!r}")
+        else:
+            holes = frame[hole_column].dropna().astype(str).unique()
+            if len(holes) != 1:
+                raise ValueError(
+                    f"intervals hold {len(holes)} holes; pass hole_id to choose one"
+                )
+            hole_id = holes[0]
+    if hole_id is None:
+        raise ValueError("pass hole_id: intervals have no hole_id column")
+
+    from_column, to_column = baselode.datamodel.FROM, baselode.datamodel.TO
+    depth_column = baselode.datamodel.DEPTH
+    if from_column in frame.columns and to_column in frame.columns:
+        depth_columns = [from_column, to_column]
+    elif depth_column in frame.columns:
+        depth_columns = [depth_column]
+    else:
+        raise ValueError("intervals need from and to columns, or a depth column")
+
+    classified = baselode.drill.columns.classify_columns(frame)["by_type"]
+    display_types = {
+        column: kind for column, kind in classified.items()
+        if kind in (baselode.drill.columns.DISPLAY_NUMERIC, baselode.drill.columns.DISPLAY_CATEGORICAL)
+    }
+    if tracks is None:
+        tracks = list(display_types)
+        if not tracks:
+            raise ValueError("intervals have no numeric or categorical columns with data to plot")
+    built = [_track(spec, display_types) for spec in tracks]
+    if not built:
+        raise ValueError("a strip log needs at least one track")
+
+    point_depths = depth_columns == [depth_column]
+    columns = []
+    for track in built:
+        for key in ("property", "colorBy"):
+            if key in track:
+                columns.append(track[key])
+        columns.extend(track.get("multiProps", []))
+        columns.extend(track.get("propertyOptions", []))
+        if (point_depths and track["displayType"] == "categorical"
+                and track.get("chartType", "categorical") == "categorical"):
+            track["chartType"] = "point-log"
+    columns = list(dict.fromkeys(columns))
+    _require_columns(frame, columns, "track column")
+    hidden = [column for column in columns if column.lower().strip() in baselode.drill.columns.HIDDEN_COLUMNS]
+    if hidden:
+        raise ValueError(
+            f"cannot plot depth, coordinate or id columns ({', '.join(hidden)}); "
+            "copy them to another column name first"
+        )
+
+    # Numbers stored as text plot as numbers; other text in a numeric-only
+    # column becomes None.  Columns any track reads as categories keep text.
+    categorical = set()
+    for track in built:
+        if track["displayType"] == "categorical":
+            categorical.add(track["property"])
+        if "colorBy" in track:
+            categorical.add(track["colorBy"])
+    numeric = [
+        column for column in columns
+        if column not in categorical and display_types.get(column) == baselode.drill.columns.DISPLAY_NUMERIC
+    ]
+
+    payload = _base(result_id, title, template, height, show_mode_bar)
+    _set(payload, "subtitle", subtitle, str)
+    hole = {
+        "id": str(hole_id),
+        "points": _records(frame, [*depth_columns, *columns], numeric=[*depth_columns, *numeric]),
+    }
+    if metadata:
+        hole["metadata"] = {str(key): json_value(value) for key, value in metadata.items()}
+    payload["hole"] = hole
+    payload["tracks"] = built
+    if property_meta:
+        payload["propertyMeta"] = {
+            str(column): {key: value for key, value in dict(meta).items() if value is not None}
+            for column, meta in property_meta.items()
+        }
+    for key, value in (("depthRange", depth_range), ("defaultDepthRange", default_depth_range)):
+        if value is not None:
+            top, bottom = value
+            payload[key] = [float(top), float(bottom)]
+    _set(payload, "allowPropertySelection", allow_property_selection, bool)
+    _set(payload, "allowChartTypeSelection", allow_chart_type_selection, bool)
+    _set(payload, "showLegend", show_legend, bool)
+    return payload

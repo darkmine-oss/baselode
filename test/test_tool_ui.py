@@ -1,0 +1,302 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Copyright (C) 2026 Darkmine Pty Ltd
+
+"""Python Tool UI support agrees with the JavaScript widgets.
+
+The tool definitions file is generated from the JS zod schemas; builder
+output and hand-written payloads are parsed by those zod schemas too, so a
+payload Python accepts is one the widget draws.
+"""
+
+import json
+import runpy
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import baselode.geophysics.raster
+import baselode.tool_ui.builders
+import baselode.tool_ui.definitions
+import baselode.tool_ui.validation
+import js_parity
+
+ROOT = js_parity.ROOT
+definitions = baselode.tool_ui.definitions
+validation = baselode.tool_ui.validation
+builders = baselode.tool_ui.builders
+
+
+def zod_results(cases, tmp_path):
+    """Parse ``[(kind, payload)]`` with the widgets' zod schemas."""
+    source = tmp_path / "cases.json"
+    target = tmp_path / "results.json"
+    source.write_text(json.dumps([{"kind": kind, "payload": payload} for kind, payload in cases]))
+    js_parity.run_script("tool_ui_parity.mjs", "check", source, target)
+    return json.loads(target.read_text())
+
+
+def intervals():
+    return pd.DataFrame({
+        "hole_id": ["DH1", "DH1", "DH1", "DH2"],
+        "from": [0, 2.5, 5, 0],
+        "to": [2.5, 5, 9, 4],
+        "cu_ppm": [120.0, np.nan, 340.5, 10.0],
+        "au_ppm": ["0.12", "NA", "1.5", "0.2"],
+        "lithology": ["BAS", "DOL", None, "BAS"],
+        "easting": [1.0, 1.0, 1.0, 2.0],
+        "count": pd.array([1, None, 3, 4], dtype="Int64"),
+    })
+
+
+def samples():
+    return pd.DataFrame({
+        "cu": [1.0, 2.5, np.nan, 4.0, 3.0],
+        "fe": [10, 20, 30, 40, 50],
+        "si": np.array([5.0, 6.0, 7.0, np.inf, 9.0]),
+        "zone": ["A", "B", "A", None, "B"],
+        "sampled": pd.to_datetime(["2024-01-01", "2024-01-02", None, "2024-01-04", "2024-01-05"]),
+    })
+
+
+def raster_payload():
+    values = np.arange(12, dtype=float).reshape(3, 4)
+    values[0, 0] = np.nan
+    raster = baselode.geophysics.raster.GeophysicsRaster(values, transform=(10, 0, 500, 0, -10, 900), crs="EPSG:28350")
+    return raster.to_tool_ui_payload(title="TMI", units="nT", result_id="r1")
+
+
+def built_payloads():
+    frame = intervals()
+    table = samples()
+    return [
+        ("strip-log", builders.strip_log_payload(frame, hole_id="DH1", title="DH1", result_id="s1")),
+        ("strip-log", builders.strip_log_payload(
+            frame[frame.hole_id == "DH1"],
+            tracks=["cu_ppm", {"property": "au_ppm", "chart_type": "bar", "log_scale": True},
+                    {"property": "lithology", "use_patterns": True}],
+            property_meta={"cu_ppm": {"label": "Cu", "unit": "ppm"}},
+            depth_range=(0, 6), template="baselode-dark", height=500, result_id="s2",
+            metadata={"project": "P1", "rl": np.float64(310.5)},
+        )),
+        ("strip-log", builders.strip_log_payload(
+            pd.DataFrame({"depth": [1.0, 2.0, 3.5], "code": ["fr", "jt", "vn"], "v": [1, 2, 3]}),
+            hole_id="DH9", result_id="s3",
+        )),
+        ("scatter-plot", builders.scatter_plot_payload(
+            table, "cu", "fe", color_by="zone", colour_map={"A": "#ff0000"}, marker_size=6,
+            log_x=True, result_id="p1")),
+        ("histogram-plot", builders.histogram_payload(table, "cu", group_by="zone", bins=10, log=True, result_id="p2")),
+        ("box-plot", builders.box_plot_payload(table, "fe", group_by="zone", show_outliers=True, result_id="p3")),
+        ("violin-plot", builders.violin_plot_payload(table, "si", show_box=True, show_mean_line=False, result_id="p4")),
+        ("ternary-plot", builders.ternary_plot_payload(table, "cu", "fe", "si", color_by="zone", result_id="p5")),
+        ("geophysics-raster", raster_payload()),
+    ]
+
+
+VALID = [
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": "DH1", "points": [{"x": 0, "y": 0, "z": 0, "md": 0}]}]}}),
+    ("strip-log", {"id": "x", "hole": {"id": "DH1", "points": [{"from": 0, "to": 1, "cu": 2}]},
+                   "tracks": [{"property": "cu"}], "depthRange": [0, 10]}),
+    ("geophysics-raster", {"id": "x", "raster": {"data": [[[1, None], [3, 4]]]},
+                           "stretch": {"mode": "absolute", "min": 0, "max": 5}}),
+]
+
+INVALID = [
+    ("strip-log", {"id": "x", "hole": {"id": "DH1", "points": []}, "tracks": []}, "tracks"),
+    ("strip-log", {"id": "x", "hole": {"id": "DH1", "points": []},
+                   "tracks": [{"property": "cu", "chartType": "pie"}]}, "tracks[0].chartType"),
+    ("strip-log", {"id": "x", "hole": {"id": "DH1", "points": []},
+                   "tracks": [{"property": "cu"}], "depthRange": [0, 1, 2]}, "depthRange"),
+    ("scatter-plot", {"id": "x", "rows": [], "xProp": "a"}, ""),
+    ("scatter-plot", {"id": "x", "rows": [], "xProp": "a", "yProp": "b", "markerOpacity": 2}, "markerOpacity"),
+    ("histogram-plot", {"id": "", "rows": [], "prop": "a"}, "id"),
+    ("3d-scene", {"id": "x", "background": "grey"}, "background"),
+    ("geophysics-raster", {"id": "x", "raster": {"data": [[[1, 2], [3]]]}}, "raster.data"),
+    ("geophysics-raster", {"id": "x", "raster": {"data": [[[1]]]},
+                           "stretch": {"mode": "relative", "low": 90, "high": 10}}, "stretch"),
+    ("geophysics-raster", {"id": "x", "raster": {"data": [[[1]]]}, "palette": "rainbowish"}, "palette"),
+]
+
+
+def test_definitions_file_matches_the_js_schemas():
+    script = runpy.run_path(str(ROOT / "scripts" / "sync_tool_ui_definitions.py"))
+    current = script["generate"]()
+    assert definitions.DEFINITIONS_PATH.read_bytes() == current, (
+        "tool_ui_definitions.json is stale; run python scripts/sync_tool_ui_definitions.py"
+    )
+
+
+def test_widget_kinds_and_names():
+    assert definitions.widget_kinds() == [
+        "strip-log", "3d-scene", "geophysics-raster", "scatter-plot",
+        "histogram-plot", "box-plot", "violin-plot", "ternary-plot",
+    ]
+    assert definitions.tool_name("strip-log") == "baselode_strip_log"
+    assert definitions.kind_for_tool_name("baselode_box_plot") == "box-plot"
+    assert definitions.kind_for_tool_name("logs", {"strip-log": "logs"}) == "strip-log"
+    assert definitions.kind_for_tool_name("baselode_strip_log", {"strip-log": "logs"}) is None
+    with pytest.raises(ValueError, match="unknown Tool UI kind"):
+        definitions.tool_name("pie-chart")
+
+
+def test_tool_definitions_defaults_and_options():
+    every = definitions.tool_definitions()
+    assert [d["kind"] for d in every] == definitions.widget_kinds()
+    for definition in every:
+        assert set(definition) == {"kind", "name", "description", "inputSchema"}
+        assert definition["description"]
+        assert definition["inputSchema"]["type"] == "object"
+    chosen = definitions.tool_definitions(
+        tool_names={"strip-log": "show_log"}, kinds=["strip-log", "box-plot", "strip-log"],
+        descriptions={"box-plot": "Boxes."},
+    )
+    assert [(d["kind"], d["name"], d["description"]) for d in chosen][1] == ("box-plot", "baselode_box_plot", "Boxes.")
+    assert chosen[0]["name"] == "show_log" and len(chosen) == 2
+
+
+def test_tool_definitions_are_fresh_copies():
+    first = definitions.tool_definitions(kinds=["strip-log"])[0]
+    first["inputSchema"]["properties"].clear()
+    assert definitions.tool_definitions(kinds=["strip-log"])[0]["inputSchema"]["properties"]
+    schema = definitions.tool_ui_json_schema("box-plot")
+    schema["required"].append("nothing")
+    assert "nothing" not in definitions.tool_ui_json_schema("box-plot")["required"]
+
+
+@pytest.mark.parametrize("options, message", [
+    ({"kinds": ["pie"]}, "unknown Tool UI kind"),
+    ({"kinds": "strip-log"}, "list of widget kinds"),
+    ({"descriptions": {"pie": "x"}}, "unknown Tool UI kind"),
+    ({"descriptions": {"box-plot": " "}}, "non-empty"),
+    ({"tool_names": {"pie": "x"}}, "unknown Tool UI kind"),
+    ({"tool_names": {"strip-log": ""}}, "non-empty"),
+    ({"tool_names": {"strip-log": "baselode_box_plot"}}, "unique"),
+    ({"tool_names": ["strip-log"]}, "dict"),
+])
+def test_tool_definitions_reject_bad_options(options, message):
+    with pytest.raises(ValueError, match=message):
+        definitions.tool_definitions(**options)
+
+
+def test_python_and_zod_agree_on_valid_and_invalid_payloads(tmp_path):
+    cases = [*VALID, *[(kind, payload) for kind, payload, _ in INVALID]]
+    results = zod_results(cases, tmp_path)
+    for (kind, payload), result in zip(VALID, results[:len(VALID)]):
+        assert result["success"], (kind, result["issues"])
+        assert validation.validate_tool_ui_payload(kind, payload) == []
+    for (kind, payload, path), result in zip(INVALID, results[len(VALID):]):
+        assert not result["success"], (kind, payload)
+        issues = validation.validate_tool_ui_payload(kind, payload)
+        assert issues, (kind, payload)
+        assert path in [issue["path"] for issue in issues], (kind, issues)
+
+
+def test_builder_payloads_pass_python_and_zod(tmp_path):
+    cases = built_payloads()
+    results = zod_results(cases, tmp_path)
+    for (kind, payload), result in zip(cases, results):
+        assert result["success"], (kind, result["issues"])
+        assert validation.validate_tool_ui_payload(kind, payload) == [], kind
+        json.dumps(payload, allow_nan=False)
+
+
+def test_check_raises_with_every_issue():
+    with pytest.raises(validation.ToolUiPayloadError) as caught:
+        validation.check_tool_ui_payload("scatter-plot", {"id": "", "rows": [], "xProp": "a", "yProp": "b"})
+    assert caught.value.kind == "scatter-plot"
+    assert caught.value.issues[0]["path"] == "id"
+    assert "id:" in str(caught.value)
+    payload = {"id": "x", "rows": [], "xProp": "a", "yProp": "b"}
+    assert validation.check_tool_ui_payload("scatter-plot", payload) is payload
+
+
+def test_validation_reports_values_json_cannot_hold():
+    payload = {"id": "x", "rows": [{"a": float("nan"), "b": np.int64(3), "c": pd.Timestamp("2024-01-01")}],
+               "xProp": "a", "yProp": "b"}
+    issues = validation.validate_tool_ui_payload("scatter-plot", payload)
+    assert [issue["path"] for issue in issues] == ["rows[0].a", "rows[0].b", "rows[0].c"]
+    assert "None" in issues[0]["message"]
+
+
+def test_validation_reads_tuples_as_json_arrays():
+    payload = {"id": "x", "hole": {"id": "DH1", "points": ()}, "tracks": ({"property": "cu"},), "depthRange": (0, 5)}
+    assert validation.validate_tool_ui_payload("strip-log", payload) == []
+
+
+def test_validation_needs_the_toolui_extra(monkeypatch):
+    monkeypatch.setattr(validation, "_jsonschema", None)
+    with pytest.raises(ImportError, match=r"baselode\[toolui\]"):
+        validation.validate_tool_ui_payload("box-plot", {})
+
+
+def test_strip_log_builder_picks_the_hole_and_columns():
+    payload = builders.strip_log_payload(intervals(), hole_id="DH1", result_id="s1")
+    assert payload["hole"]["id"] == "DH1"
+    assert [track["property"] for track in payload["tracks"]] == ["cu_ppm", "au_ppm", "lithology", "count"]
+    assert {track["property"]: track["displayType"] for track in payload["tracks"]}["lithology"] == "categorical"
+    points = payload["hole"]["points"]
+    assert len(points) == 3
+    assert set(points[0]) == {"from", "to", "cu_ppm", "au_ppm", "lithology", "count"}
+    assert points[1]["cu_ppm"] is None and points[1]["au_ppm"] is None and points[1]["count"] is None
+    assert points[0]["au_ppm"] == 0.12 and points[2]["lithology"] is None
+    assert isinstance(points[0]["count"], int)
+
+
+def test_strip_log_builder_errors():
+    frame = intervals()
+    with pytest.raises(ValueError, match="2 holes"):
+        builders.strip_log_payload(frame)
+    with pytest.raises(ValueError, match="no rows"):
+        builders.strip_log_payload(frame, hole_id="DH7")
+    with pytest.raises(ValueError, match="copy them"):
+        builders.strip_log_payload(frame, hole_id="DH1", tracks=["easting"])
+    with pytest.raises(ValueError, match="not in the DataFrame"):
+        builders.strip_log_payload(frame, hole_id="DH1", tracks=["zn_ppm"])
+    with pytest.raises(ValueError, match="depth column"):
+        builders.strip_log_payload(frame.drop(columns=["from"]), hole_id="DH1")
+    with pytest.raises(ValueError, match="hole_id"):
+        builders.strip_log_payload(frame.drop(columns=["hole_id"]))
+    with pytest.raises(ValueError, match="unknown track option"):
+        builders.strip_log_payload(frame, hole_id="DH1", tracks=[{"property": "cu_ppm", "colour": "red"}])
+    with pytest.raises(ValueError, match="chart type"):
+        builders.strip_log_payload(frame, hole_id="DH1", tracks=[{"property": "cu_ppm", "chart_type": "pie"}])
+
+
+def test_strip_log_builder_uses_point_logs_for_depth_only_categories():
+    frame = pd.DataFrame({"depth": [1.0, 2.0], "code": ["fr", "jt"]})
+    payload = builders.strip_log_payload(frame, hole_id="DH9", result_id="s3")
+    assert payload["tracks"] == [{"property": "code", "displayType": "categorical", "chartType": "point-log"}]
+
+
+def test_strip_log_builder_keeps_categories_used_to_colour():
+    frame = pd.DataFrame({"from": [0, 1], "to": [1, 2], "cu": [1, 2], "zone": ["1", "2"]})
+    payload = builders.strip_log_payload(frame, hole_id="DH1", tracks=[{"property": "cu", "color_by": "zone"}])
+    assert [point["zone"] for point in payload["hole"]["points"]] == ["1", "2"]
+
+
+def test_chart_builders_keep_only_drawn_columns():
+    payload = builders.scatter_plot_payload(samples(), "cu", "si", result_id="p1")
+    assert set(payload["rows"][0]) == {"cu", "si"}
+    assert payload["rows"][3]["si"] is None
+    assert payload["id"] == "p1" and "colorBy" not in payload
+    assert builders.histogram_payload(samples(), "cu")["id"]
+    with pytest.raises(ValueError, match="not in the DataFrame"):
+        builders.box_plot_payload(samples(), "zn")
+    with pytest.raises(ValueError, match="unknown template"):
+        builders.box_plot_payload(samples(), "cu", template="dark")
+    with pytest.raises(TypeError):
+        builders.box_plot_payload(samples().to_dict("records"), "cu")
+
+
+def test_json_value_converts_numpy_and_pandas():
+    assert builders.json_value(np.float32(1.5)) == 1.5
+    assert builders.json_value(np.int16(4)) == 4
+    assert builders.json_value(np.bool_(True)) is True
+    assert builders.json_value(pd.NA) is None
+    assert builders.json_value(pd.NaT) is None
+    assert builders.json_value(np.datetime64("NaT", "ns")) is None
+    assert builders.json_value(float("-inf")) is None
+    assert builders.json_value(pd.Timestamp("2024-01-02")) == "2024-01-02T00:00:00"
+    assert builders.json_value({1: np.array([1, np.nan])}) == {"1": [1.0, None]}

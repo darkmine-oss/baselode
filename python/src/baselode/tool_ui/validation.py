@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Copyright (C) 2026 Darkmine Pty Ltd
+
+"""Check Tool UI payloads before sending them to a chat UI.
+
+The widgets reject a payload that does not match their schema and show an
+"invalid visualisation contract" message instead.  Checking in Python finds
+those mistakes in the backend, with the field that is wrong.
+
+Needs the ``toolui`` extra (``pip install baselode[toolui]``), which provides
+``jsonschema``.
+"""
+
+import json
+import math
+
+import baselode.tool_ui.definitions
+
+try:
+    import jsonschema as _jsonschema   # provided by the `toolui` extra
+except ImportError:
+    _jsonschema = None
+
+
+class ToolUiPayloadError(ValueError):
+    """A Tool UI payload the widget would reject.
+
+    Attributes
+    ----------
+    kind : str
+        The widget kind checked.
+    issues : list of dict
+        ``{"path": str, "message": str}`` per problem.
+    """
+
+    def __init__(self, kind, issues):
+        self.kind = kind
+        self.issues = issues
+        lines = [f"{issue['path'] or '(payload)'}: {issue['message']}" for issue in issues]
+        super().__init__(f"invalid {kind} Tool UI payload:\n  " + "\n  ".join(lines))
+
+
+def _require_jsonschema():
+    if _jsonschema is None:
+        raise ImportError(
+            "Checking Tool UI payloads needs jsonschema. "
+            "Install it with: pip install 'baselode[toolui]'"
+        )
+
+
+_VALIDATORS = {}
+
+
+def _validator(kind):
+    if kind not in _VALIDATORS:
+        schema = baselode.tool_ui.definitions.tool_ui_json_schema(kind)
+        _VALIDATORS[kind] = _jsonschema.Draft202012Validator(schema)
+    return _VALIDATORS[kind]
+
+
+def _path(parts):
+    text = ""
+    for part in parts:
+        if isinstance(part, int):
+            text += f"[{part}]"
+        else:
+            text += f".{part}" if text else str(part)
+    return text
+
+
+def _json_issues(value, parts, issues):
+    if value is None or isinstance(value, (bool, str)):
+        return
+    if isinstance(value, int):
+        return
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            issues.append({
+                "path": _path(parts),
+                "message": f"{value} is not valid JSON; use None for missing values",
+            })
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                issues.append({"path": _path(parts), "message": f"key {key!r} is not a string"})
+                continue
+            _json_issues(item, [*parts, key], issues)
+        return
+    if isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            _json_issues(item, [*parts, index], issues)
+        return
+    issues.append({
+        "path": _path(parts),
+        "message": f"{type(value).__name__} is not a JSON value; convert it to a plain "
+                   "str, int, float, bool, list, dict or None",
+    })
+
+
+def _message(error):
+    if error.context:
+        error = _jsonschema.exceptions.best_match(error.context)
+    return error, error.message
+
+
+def _raster_issues(payload, issues):
+    raster = payload.get("raster")
+    bands = raster.get("data") if isinstance(raster, dict) else None
+    if isinstance(bands, list) and bands and all(isinstance(band, list) for band in bands):
+        first = bands[0]
+        width = len(first[0]) if first and isinstance(first[0], list) else None
+        same = all(
+            len(band) == len(first)
+            and all(isinstance(row, list) and len(row) == width for row in band)
+            for band in bands
+        )
+        if not same:
+            issues.append({
+                "path": "raster.data",
+                "message": "Raster bands must share one rectangular row/column shape.",
+            })
+    stretch = payload.get("stretch")
+    if isinstance(stretch, dict):
+        mode = stretch.get("mode")
+        low, high = stretch.get("low", 2), stretch.get("high", 98)
+        if mode == "absolute":
+            low, high = stretch.get("min"), stretch.get("max")
+        numbers = all(
+            isinstance(limit, (int, float)) and not isinstance(limit, bool) for limit in (low, high)
+        )
+        if mode in ("relative", "absolute") and numbers and not low < high:
+            issues.append({
+                "path": "stretch",
+                "message": "Stretch limits must increase (low < high, min < max).",
+            })
+
+
+def validate_tool_ui_payload(kind, payload):
+    """Return the problems the widget would reject a payload for.
+
+    First checks that every value can be written as JSON (no NaN, NumPy or
+    pandas values); if so, checks the JSON against the widget's JSON Schema
+    and the two rules the schema cannot express (raster band shapes and
+    increasing stretch limits).
+
+    Parameters
+    ----------
+    kind : str
+        A widget kind from ``baselode.tool_ui.definitions.widget_kinds()``.
+    payload : dict
+        The tool result or tool call arguments.
+
+    Returns
+    -------
+    list of dict
+        ``{"path": str, "message": str}`` per problem, empty when the payload
+        is valid.  ``path`` names the field, e.g. ``tracks[0].property``.
+
+    Raises
+    ------
+    ValueError
+        For an unknown kind.
+    ImportError
+        When the ``toolui`` extra is not installed.
+    """
+    baselode.tool_ui.definitions.tool_name(kind)
+    _require_jsonschema()
+    issues = []
+    _json_issues(payload, [], issues)
+    if issues:
+        return issues
+    # Check what the browser receives: tuples become lists, and so on.
+    payload = json.loads(json.dumps(payload))
+    errors = sorted(_validator(kind).iter_errors(payload), key=lambda error: [str(part) for part in error.absolute_path])
+    for error in errors:
+        detail, message = _message(error)
+        issues.append({"path": _path(detail.absolute_path), "message": message})
+    if kind == "geophysics-raster" and isinstance(payload, dict):
+        _raster_issues(payload, issues)
+    return issues
+
+
+def check_tool_ui_payload(kind, payload):
+    """Raise when the widget would reject a payload; return it otherwise.
+
+    Parameters
+    ----------
+    kind : str
+        A widget kind from ``baselode.tool_ui.definitions.widget_kinds()``.
+    payload : dict
+        The tool result or tool call arguments.
+
+    Returns
+    -------
+    dict
+        ``payload``, unchanged.
+
+    Raises
+    ------
+    ToolUiPayloadError
+        Listing every problem by field.
+    ImportError
+        When the ``toolui`` extra is not installed.
+    """
+    issues = validate_tool_ui_payload(kind, payload)
+    if issues:
+        raise ToolUiPayloadError(kind, issues)
+    return payload

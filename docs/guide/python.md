@@ -974,6 +974,66 @@ tubes     = view3d.intervals_as_tubes(assays, color_by="au_ppm")
 
 These payloads can be serialised to JSON and consumed by the JavaScript `Baselode3DScene` component.
 
+### Chat Tool UI
+
+The JavaScript package draws eight widgets in chat apps: a strip log, a 3D
+scene, a geophysics raster and five charts (see the JavaScript guide's Tool UI
+section). A Python backend can give a model the widgets as tools, build their
+payloads from DataFrames and check a payload before sending it.
+
+Tool definitions carry a name, a description written for the model and the
+payload's JSON Schema. Map them onto your model API:
+
+```python
+import baselode.tool_ui.definitions as tool_ui_definitions
+
+tools = [
+    {'name': d['name'], 'description': d['description'], 'input_schema': d['inputSchema']}
+    for d in tool_ui_definitions.tool_definitions(kinds=['strip-log', 'scatter-plot'])
+]
+```
+
+For the OpenAI Responses API use `{'type': 'function', 'name': ..., 'description': ...,
+'parameters': d['inputSchema'], 'strict': False}`; for MCP, `inputSchema` as is.
+`tool_definitions(tool_names={'strip-log': 'show_log'})` renames a tool; register
+the widget under the same name in the chat UI.
+`kind_for_tool_name(name)` maps a model's tool call back to its widget.
+
+Builders turn DataFrames into payloads. Rows keep only the columns drawn,
+missing values become `None` and NumPy values plain Python ones:
+
+```python
+import baselode.tool_ui.builders as tool_ui_builders
+
+log = tool_ui_builders.strip_log_payload(
+    assays, hole_id='DH001',
+    tracks=['cu_ppm', {'property': 'au_ppm', 'chart_type': 'bar', 'log_scale': True}, 'lithology'],
+    property_meta={'cu_ppm': {'label': 'Cu', 'unit': 'ppm'}},
+)
+scatter = tool_ui_builders.scatter_plot_payload(samples, 'cu_ppm', 'au_ppm', color_by='zone', log_x=True)
+```
+
+`strip_log_payload` needs `from` and `to`, or `depth`, and refuses to plot
+depth, coordinate and id columns, which the widget cannot draw. Without
+`tracks` it adds one track per numeric or categorical column with data.
+`histogram_payload`, `box_plot_payload`, `violin_plot_payload` and
+`ternary_plot_payload` cover the other charts, and
+`GeophysicsRaster.to_tool_ui_payload()` the raster. The 3D scene has no
+builder yet.
+
+Check a payload, from a builder or a model, with the `toolui` extra
+(`pip install 'baselode[toolui]'`):
+
+```python
+import baselode.tool_ui.validation as tool_ui_validation
+
+issues = tool_ui_validation.validate_tool_ui_payload('strip-log', log)
+# [] when valid, else [{'path': 'tracks[0].chartType', 'message': ...}, ...]
+tool_ui_validation.check_tool_ui_payload('scatter-plot', scatter)  # raises ToolUiPayloadError
+```
+
+The check also catches values JSON cannot hold, such as NaN or NumPy numbers.
+
 ---
 
 ## Geophysics rasters
