@@ -288,6 +288,25 @@ def test_strip_log_builder_writes_colour_codes_as_text():
     assert [point["zone"] for point in payload["hole"]["points"]] == ["1", "2", None]
 
 
+def test_strip_log_builder_keeps_the_track_property_among_its_options():
+    frame = pd.DataFrame({"from": [0, 1], "to": [1, 2], "cu": [1.0, 2.0], "au": [0.1, 0.2]})
+    payload = builders.strip_log_payload(frame, hole_id="DH1", tracks=[{"property": "cu", "property_options": ["au"]}])
+    assert payload["tracks"][0]["propertyOptions"] == ["cu", "au"]
+
+
+def test_strip_log_builder_keeps_codes_for_categorical_chart_types():
+    frame = pd.DataFrame({"from": [0, 1, 2], "to": [1, 2, 3], "code": ["01", "BAS", "02"]})
+    payload = builders.strip_log_payload(frame, hole_id="DH1", tracks=[{"property": "code", "chart_type": "categorical"}])
+    assert payload["tracks"][0]["displayType"] == "categorical"
+    assert [point["code"] for point in payload["hole"]["points"]] == ["01", "BAS", "02"]
+
+
+def test_strip_log_builder_keeps_depth_beside_from_and_to():
+    frame = pd.DataFrame({"from": [0, None], "to": [1, None], "depth": [0.5, 4.0], "cu": [1.0, 2.0]})
+    payload = builders.strip_log_payload(frame, hole_id="DH1")
+    assert payload["hole"]["points"][1] == {"from": None, "to": None, "depth": 4.0, "cu": 2.0}
+
+
 def test_strip_log_builder_leaves_out_rows_without_a_hole():
     frame = pd.DataFrame({"hole_id": ["DH1", None, "DH1"], "from": [0, 1, 2], "to": [1, 2, 3], "cu": [1, 99, 3]})
     payload = builders.strip_log_payload(frame)

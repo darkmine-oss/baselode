@@ -352,7 +352,15 @@ def _track(spec, display_types):
     if "property" not in track:
         raise ValueError("each track needs a property")
     if "displayType" not in track:
-        track["displayType"] = display_types.get(track["property"], "numeric")
+        if track.get("chartType") in ("categorical", "point-log"):
+            track["displayType"] = "categorical"
+        else:
+            track["displayType"] = display_types.get(track["property"], "numeric")
+    if "propertyOptions" in track:
+        # The widget starts a track on its first option when the property is
+        # not among them, which would draw a different measurement.
+        options = [str(option) for option in track["propertyOptions"]]
+        track["propertyOptions"] = list(dict.fromkeys([track["property"], *options]))
     if "colourMap" in track:
         track["colourMap"] = _colour_map(track["colourMap"])
     if "chartType" in track and track["chartType"] not in STRIP_LOG_CHART_TYPES:
@@ -447,7 +455,8 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     ----------
     intervals : pandas.DataFrame
         Downhole rows with ``from`` and ``to`` (metres) or a single
-        ``depth``, plus one column per property.  Rows for other holes are
+        ``depth`` (kept too, for rows missing a bound), plus one column per
+        property.  Rows for other holes are
         dropped when ``hole_id`` is given.
     hole_id : str, optional
         Hole to draw.  Needed when ``intervals`` holds more than one hole
@@ -456,8 +465,10 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
         Tracks left to right.  Each is a column name or a dict of track
         options, in snake_case or the payload's camelCase
         (``{"property": "cu_ppm", "chart_type": "bar", "log_scale": True}``).
-        ``display_type`` defaults to numeric for columns holding numbers and
-        categorical otherwise.  Defaults to one track per numeric or
+        ``display_type`` defaults to categorical for the ``categorical`` and
+        ``point-log`` chart types, else numeric for columns holding numbers
+        and categorical otherwise.  ``property_options`` always starts with
+        the track's own property.  Defaults to one track per numeric or
         categorical column with data, in column order.
     title, subtitle : str, optional
         Heading text.
@@ -508,6 +519,9 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     depth_column = baselode.datamodel.DEPTH
     if from_column in frame.columns and to_column in frame.columns:
         depth_columns = [from_column, to_column]
+        # The widget places rows with a missing bound at their depth.
+        if depth_column in frame.columns:
+            depth_columns.append(depth_column)
     elif depth_column in frame.columns:
         depth_columns = [depth_column]
     else:
