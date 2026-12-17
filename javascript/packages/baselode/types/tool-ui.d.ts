@@ -421,7 +421,7 @@ export interface BaselodeToolUiSizeLimits {
 }
 
 export interface BaselodeToolUiSampleOptions {
-  /** Whole-number seed; the same rows and seed give the same sample. */
+  /** Whole-number seed within ±(2^53 - 1); the same rows and seed give the same sample. */
   seed?: number;
 }
 

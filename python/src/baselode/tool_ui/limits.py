@@ -83,8 +83,9 @@ def sample_indexes(count, max_rows, seed=0):
     _require_max(max_rows, "max_rows")
     if isinstance(count, bool) or not isinstance(count, int) or count < 0:
         raise ValueError("count must be a whole number")
-    if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ValueError("seed must be a whole number")
+    # Safe JavaScript integers only, so both languages use the same seed.
+    if isinstance(seed, bool) or not isinstance(seed, int) or abs(seed) > 2 ** 53 - 1:
+        raise ValueError("seed must be a whole number within +/-(2**53 - 1)")
     if count <= max_rows:
         return list(range(count))
     # Selection sampling (Knuth's algorithm S): one pass, exactly max_rows picks.
@@ -368,13 +369,17 @@ def _merge_group(group, types, samples):
     return merged
 
 
+# Gaps smaller than this (1 micrometre) are floating-point noise, such as 3 * 0.1.
+_GAP_TOLERANCE = 1e-6
+
+
 def _sampled_runs(intervals):
     """Split intervals, sorted by top, where one starts below every interval above it."""
     runs = []
     run = []
     bottom = -math.inf
     for row in intervals:
-        if run and row["top"] > bottom:
+        if run and row["top"] - bottom > _GAP_TOLERANCE:
             runs.append(run)
             run = []
             bottom = -math.inf

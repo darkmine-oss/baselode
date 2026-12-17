@@ -55,6 +55,7 @@ describe('sampleBaselodeToolUiRows', () => {
     expect(() => sampleBaselodeToolUiIndexes(10, 0)).toThrow(TypeError);
     expect(() => sampleBaselodeToolUiIndexes(10, 1.5)).toThrow(TypeError);
     expect(() => sampleBaselodeToolUiIndexes(10, 2, { seed: 0.5 })).toThrow(TypeError);
+    expect(() => sampleBaselodeToolUiIndexes(10, 2, { seed: 2 ** 53 })).toThrow(TypeError);
     expect(() => sampleBaselodeToolUiRows('rows', 2)).toThrow(TypeError);
   });
 });
@@ -145,6 +146,11 @@ describe('mergeBaselodeStripLogPoints', () => {
     expect(mergeBaselodeStripLogPoints(named, 1)).toEqual([{ from: 0, to: 3, au: 3 }]);
     const reversed = [{ from: 5, to: 3, au: 100 }, { depth: 1, au: 2 }, { depth: 2, au: 4 }];
     expect(mergeBaselodeStripLogPoints(reversed, 1)).toEqual([{ depth: 1.5, au: 3 }]);
+  });
+
+  it('treats floating-point noise between intervals as contiguous', () => {
+    const points = Array.from({ length: 10 }, (_, i) => ({ from: i * 0.1, to: i * 0.1 + 0.1, au: 1 }));
+    expect(mergeBaselodeStripLogPoints(points, 1)).toHaveLength(1);
   });
 
   it('leaves short holes alone and rejects bad input', () => {

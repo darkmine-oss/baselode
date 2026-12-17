@@ -90,6 +90,7 @@ def merge_cases():
         {"points": gapped, "maxPoints": 4},
         {"points": renderer, "maxPoints": 3},
         {"points": renderer, "maxPoints": 2, "categorical": ["code"]},
+        {"points": [{"from": i * 0.1, "to": i * 0.1 + 0.1, "au": float(i)} for i in range(10)], "maxPoints": 1},
     ]
 
 
@@ -123,6 +124,7 @@ def test_sampling_matches_javascript(tmp_path):
         {"count": 3, "maxRows": 5, "seed": 1},
         {"count": 0, "maxRows": 1, "seed": 0},
         {"count": 100, "maxRows": 99, "seed": 2 ** 40},
+        {"count": 10, "maxRows": 3, "seed": 2 ** 53 - 1},
     ]
     expected = js_limits({"samples": cases}, tmp_path)["samples"]
     for case, picked in zip(cases, expected):
@@ -160,6 +162,7 @@ def test_sample_rows_keeps_the_type_and_order():
         lambda: baselode.tool_ui.limits.sample_indexes(10, True),
         lambda: baselode.tool_ui.limits.sample_indexes(-1, 2),
         lambda: baselode.tool_ui.limits.sample_indexes(10, 2, seed=1.5),
+        lambda: baselode.tool_ui.limits.sample_indexes(10, 2, seed=2 ** 53),
         lambda: baselode.tool_ui.limits.merge_strip_log_points([{"from": 0, "to": 1}], 0),
     ],
 )
@@ -291,6 +294,12 @@ def test_js_number_rules():
     assert [text(v) for v in (1e21, 1e-7, 0.000001, 100.0, 0.1, 123.456, -2.5e-9)] == [
         "1e+21", "1e-7", "0.000001", "100", "0.1", "123.456", "-2.5e-9",
     ]
+
+
+def test_rounding_noise_is_not_a_gap():
+    points = [{"from": i * 0.1, "to": i * 0.1 + 0.1, "au": 1.0} for i in range(10)]
+    merged = baselode.tool_ui.limits.merge_strip_log_points(points, 1)
+    assert len(merged) == 1 and merged[0]["au"] == pytest.approx(1.0)
 
 
 def test_merging_drops_rows_it_cannot_place():

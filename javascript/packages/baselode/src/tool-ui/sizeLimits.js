@@ -66,7 +66,8 @@ export function sampleBaselodeToolUiIndexes(count, maxRows, options = {}) {
   requireMax(maxRows, 'maxRows');
   if (!Number.isInteger(count) || count < 0) throw new TypeError('count must be a whole number.');
   const { seed = 0 } = options;
-  if (!Number.isInteger(seed)) throw new TypeError('seed must be a whole number.');
+  // Safe integers only, so Python, which keeps every digit, uses the same seed.
+  if (!Number.isSafeInteger(seed)) throw new TypeError('seed must be a whole number within ±(2^53 - 1).');
   if (count <= maxRows) return Array.from({ length: count }, (_, index) => index);
   // Selection sampling (Knuth's algorithm S): one pass, exactly maxRows picks.
   const random = seededRandom(seed);
@@ -213,6 +214,9 @@ function mergeGroup(group, types, samples) {
   return merged;
 }
 
+// Gaps smaller than this (1 µm) are floating-point noise, such as 3 * 0.1.
+const GAP_TOLERANCE = 1e-6;
+
 // Split intervals, sorted by top, where one starts below every interval
 // above it, so a merged interval never spans depths that were not sampled.
 function sampledRuns(intervals) {
@@ -220,7 +224,7 @@ function sampledRuns(intervals) {
   let run = [];
   let bottom = -Infinity;
   for (const row of intervals) {
-    if (run.length && row.top > bottom) {
+    if (run.length && row.top - bottom > GAP_TOLERANCE) {
       runs.push(run);
       run = [];
       bottom = -Infinity;
