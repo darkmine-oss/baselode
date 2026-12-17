@@ -1063,9 +1063,9 @@ import {
 
 #### Theming Tool UI chrome
 
-Every Tool UI renders as a `.baselode-tool` card: a header with the title, then the chart, scene or raster. The charts draw on a transparent paper, so the card's background shows through.
+Every Tool UI renders as a `.baselode-tool` card: a header with the title, then the chart, scene or raster. On screen the charts' paper is transparent, so the card's background shows through; images downloaded from the Plotly mode bar keep the template's background.
 
-Without an explicit theme, a Tool UI follows the app showing it: a `dark` or `light` class on an ancestor (the convention of `baselode-style`, Tailwind and shadcn), else a `dark` or `light` class on `<body>` or `<html>`, else the page's `color-scheme`, else light. It follows changes to `<html>` and `<body>` and to the operating-system scheme live. `template` on the strip-log and analytics Tool UIs (`baselode`, `baselode-dark`, `plotly-default`) and `background` on `Baselode3DSceneToolUI` (`white`, `black`) override it.
+Without an explicit theme, a Tool UI follows the app showing it: a `dark` or `light` class on an ancestor (the convention of `baselode-style`, Tailwind and shadcn), else a `dark` or `light` class on `<body>` or `<html>`, else the page's `color-scheme`, else light. It follows class changes on its ancestors, `<html>` and `<body>`, and the operating-system scheme, live. `template` on the strip-log and analytics Tool UIs (`baselode`, `baselode-dark`, `plotly-default`) and `background` on `Baselode3DSceneToolUI` (`white`, `black`) override it.
 
 The card colours are `--baselode-tool-*` CSS variables taken from the Baselode light and dark palettes, chosen by the card's `data-baselode-theme` attribute. The stylesheet sets them with no specificity, so any rule of your own wins:
 

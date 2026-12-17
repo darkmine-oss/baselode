@@ -2,14 +2,13 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useMemo } from 'react';
 import { PlotlyChart } from './PlotlyChart.jsx';
-import { getToolUiThemeName, withFramePaper } from './theme.js';
+import { getToolUiThemeName, toolUiChartClassName } from './theme.js';
 
 /**
  * The card every analytics plot Tool UI renders in: the theme's palette, an
- * optional title header, and the chart on a transparent paper so the card
- * (or glass) shows through.
+ * optional title header, and the chart shown on a transparent paper so the
+ * card (or glass) shows through.
  *
  * Parameters
  * ----------
@@ -37,7 +36,6 @@ export function ToolUiPlotFrame({
   height,
   showModeBar,
 }) {
-  const chartLayout = useMemo(() => withFramePaper(layout, template), [layout, template]);
   return (
     <article
       ref={rootRef}
@@ -49,8 +47,8 @@ export function ToolUiPlotFrame({
           <h3 className="baselode-tool__title">{title}</h3>
         </header>
       )}
-      <div className="baselode-tool-plot__chart">
-        <PlotlyChart data={data} layout={chartLayout} height={height} showModeBar={showModeBar} />
+      <div className={`baselode-tool-plot__chart ${toolUiChartClassName(template)}`}>
+        <PlotlyChart data={data} layout={layout} height={height} showModeBar={showModeBar} />
       </div>
     </article>
   );

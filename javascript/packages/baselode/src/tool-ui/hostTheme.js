@@ -68,14 +68,30 @@ const useIsomorphicLayoutEffect = typeof document === 'undefined'
   ? () => {}
   : useLayoutEffect;
 
+/**
+ * Call *onChange* when the class of *element* or any of its ancestors below
+ * <html> and <body> (which `subscribe` watches) changes, so a container
+ * switched between `light` and `dark` re-themes the Tool UIs inside it.
+ */
+function observeAncestorClasses(element, onChange) {
+  if (!element || typeof MutationObserver !== 'function') return undefined;
+  const observer = new MutationObserver(onChange);
+  const roots = new Set([document.documentElement, document.body]);
+  for (let node = element; node && !roots.has(node); node = node.parentElement) {
+    observer.observe(node, { attributes: true, attributeFilter: ['class'] });
+  }
+  return () => observer.disconnect();
+}
+
 const subscribeNever = () => () => {};
 const lightOnServer = () => 'light';
 
 /**
  * The host's colour scheme, 'light' or 'dark', for a Tool UI that was given
  * no explicit theme. A `dark`/`light` class on the nearest ancestor of
- * `ref.current` wins; otherwise the page's scheme applies, followed live as
- * <html> or <body> change and as the operating system switches. Server
+ * `ref.current` wins; otherwise the page's scheme applies. Both are followed
+ * live: class changes on the ancestors, <html> and <body>, and the operating
+ * system's scheme. Server
  * rendering and hydration use light, then the client corrects it before paint.
  *
  * Parameters
@@ -98,8 +114,15 @@ export function useHostColorScheme(ref, enabled = true) {
   );
   const [ancestor, setAncestor] = useState(null);
   useIsomorphicLayoutEffect(() => {
-    // The root's parent: the root itself carries its own resolved theme.
-    setAncestor(enabled ? readAncestorColorScheme(ref.current?.parentElement) : null);
+    if (!enabled) {
+      setAncestor(null);
+      return undefined;
+    }
+    // From the root's parent: the root itself carries its own resolved theme.
+    const parent = ref.current?.parentElement;
+    const update = () => setAncestor(readAncestorColorScheme(parent));
+    update();
+    return observeAncestorClasses(parent, update);
   }, [enabled, page, ref]);
   if (!enabled) return 'light';
   return ancestor || page;

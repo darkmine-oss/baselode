@@ -35,8 +35,8 @@ import {
 import {
   getToolUiThemeName,
   resolvePlotTemplate,
+  toolUiChartClassName,
   useToolUiTemplate,
-  withFramePaper,
 } from './theme.js';
 
 function normalizeDepthRange(range) {
@@ -244,7 +244,7 @@ function StripLogTrack({
         });
     return {
       data: nextConfig.data,
-      layout: withFramePaper(applyDepthRange(nextConfig.layout, depthRange), template),
+      layout: applyDepthRange(nextConfig.layout, depthRange),
     };
   }, [chartType, colorBy, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
   const legendItems = useMemo(
@@ -420,7 +420,7 @@ function StripLogTrack({
         </div>
       )}
 
-      <div className="baselode-tool-strip-log__plot" ref={ref} />
+      <div className={`baselode-tool-strip-log__plot ${toolUiChartClassName(template)}`} ref={ref} />
 
       {legendItems.length > 0 && (
         <div className="baselode-tool-strip-log__legend">

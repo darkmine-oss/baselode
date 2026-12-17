@@ -108,6 +108,19 @@
   font-size: 13px;
 }
 
+/* ─── Charts ───────────────────────────────────────────────────────── */
+
+/* Plotly paints its paper and plot area inline. On screen they give way to
+   the card (or glass); the figure keeps them, so mode-bar image downloads
+   stay opaque. The plot area stays for 'plotly-default', which colours it. */
+.baselode-tool__chart .main-svg {
+  background: transparent !important;
+}
+
+.baselode-tool__chart:not(.baselode-tool__chart--own-plot-area) :is(.bglayer .bg, .plotbg path) {
+  fill: transparent !important;
+}
+
 /* ─── Analytics plots ──────────────────────────────────────────────── */
 
 .baselode-tool-plot__chart {

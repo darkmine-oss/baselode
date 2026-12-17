@@ -118,13 +118,14 @@ export function buildTernaryPlotConfig(rows, options = {}) {
       baxis: { title: { text: bProp } },
       caxis: { title: { text: cProp } },
     },
-    // A vertical legend in the empty top-right corner: the template's row
-    // above the plot would sit on the top vertex's axis title.
+    // A vertical legend right of the triangle, outside the plot domain, so
+    // it never covers points (Plotly widens the right margin to fit it). The
+    // template's row above the plot would sit on the top vertex's axis title.
     legend: {
       itemclick: 'toggleothers',
       orientation: 'v',
-      x: 1,
-      xanchor: 'right',
+      x: 1.02,
+      xanchor: 'left',
       y: 1,
       yanchor: 'top',
     },

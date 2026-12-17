@@ -49,20 +49,18 @@ export function resolvePlotTemplate(template) {
   return BASELODE_TEMPLATE;
 }
 
-const TRANSPARENT = 'rgba(0,0,0,0)';
-
 /**
- * *layout* with a transparent paper, so the Tool UI frame behind the chart
- * shows through (the frame paints the palette background, or glass). Baselode
- * templates also get a transparent plot area and ternary background: they
- * paint those in the paper colour anyway. 'plotly-default' keeps its own.
+ * Class names for the element a Plotly chart draws into inside a Tool UI
+ * card. style.css makes the chart's paper transparent on screen, so the card
+ * (or glass) shows through, and the plot area too for Baselode templates,
+ * which paint it in the paper colour; 'plotly-default' keeps its own plot
+ * area. The figure itself keeps its backgrounds, so images downloaded from
+ * the mode bar stay opaque.
  */
-export function withFramePaper(layout, template) {
-  const next = { ...layout, paper_bgcolor: TRANSPARENT };
-  if (template === 'plotly-default') return next;
-  next.plot_bgcolor = TRANSPARENT;
-  next.ternary = { ...(layout?.ternary || {}), bgcolor: TRANSPARENT };
-  return next;
+export function toolUiChartClassName(template) {
+  return template === 'plotly-default'
+    ? 'baselode-tool__chart baselode-tool__chart--own-plot-area'
+    : 'baselode-tool__chart';
 }
 
 /**

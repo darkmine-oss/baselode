@@ -34,7 +34,7 @@ import {
   readDocumentColorScheme,
   schemeFromColorScheme,
 } from '../src/tool-ui/hostTheme.js';
-import { getToolUiThemeStyle, withFramePaper } from '../src/tool-ui/theme.js';
+import { getToolUiThemeStyle, toolUiChartClassName } from '../src/tool-ui/theme.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -126,20 +126,14 @@ describe('host colour scheme', () => {
   });
 });
 
-describe('withFramePaper', () => {
-  it('makes Baselode charts transparent so the card shows through', () => {
-    const layout = withFramePaper({ ternary: { sum: 100 }, title: { text: 'x' } }, 'baselode-dark');
-    expect(layout.paper_bgcolor).toBe('rgba(0,0,0,0)');
-    expect(layout.plot_bgcolor).toBe('rgba(0,0,0,0)');
-    expect(layout.ternary).toEqual({ sum: 100, bgcolor: 'rgba(0,0,0,0)' });
-    expect(layout.title).toEqual({ text: 'x' });
+describe('toolUiChartClassName', () => {
+  it('lets the card show through Baselode charts on screen', () => {
+    expect(toolUiChartClassName('baselode')).toBe('baselode-tool__chart');
+    expect(toolUiChartClassName('baselode-dark')).toBe('baselode-tool__chart');
   });
 
   it('keeps the plotly-default plot area', () => {
-    const layout = withFramePaper({}, 'plotly-default');
-    expect(layout.paper_bgcolor).toBe('rgba(0,0,0,0)');
-    expect(layout.plot_bgcolor).toBeUndefined();
-    expect(layout.ternary).toBeUndefined();
+    expect(toolUiChartClassName('plotly-default')).toBe('baselode-tool__chart baselode-tool__chart--own-plot-area');
   });
 });
 
@@ -155,7 +149,10 @@ describe('analytics plot frame', () => {
     const chart = renderer.root.findByType(PlotlyChart);
     // The title is in the header, not drawn again by Plotly.
     expect(chart.props.layout.title.text).toBe('');
-    expect(chart.props.layout.paper_bgcolor).toBe('rgba(0,0,0,0)');
+    // The figure keeps the template's paper, so downloaded images stay
+    // opaque; only the stylesheet hides it on screen.
+    expect(chart.props.layout.paper_bgcolor).toBeUndefined();
+    expect(renderer.root.findByProps({ className: 'baselode-tool-plot__chart baselode-tool__chart' })).toBeTruthy();
   });
 
   it('has no header without a title', async () => {
@@ -194,5 +191,48 @@ describe('3D scene background', () => {
     stubPage({ html: ['dark'] });
     await render(<Baselode3DSceneToolUI id="scene" background="white" />);
     expect(backgrounds.at(-1)).toBe('white');
+  });
+});
+
+describe('scoped theme containers', () => {
+  /** A fake element chain: classes, parentElement and closest('.dark, .light'). */
+  function fakeElement(classes, parentElement = null) {
+    const element = { classes, parentElement };
+    element.classList = classList(element);
+    element.closest = () => {
+      for (let node = element; node; node = node.parentElement) {
+        if (node.classes.includes('dark') || node.classes.includes('light')) return node;
+      }
+      return null;
+    };
+    return element;
+  }
+
+  it('re-themes when a container switches between light and dark', async () => {
+    const observers = [];
+    vi.stubGlobal('MutationObserver', class {
+      constructor(callback) { this.callback = callback; this.targets = []; observers.push(this); }
+      observe(target) { this.targets.push(target); }
+      disconnect() { this.targets = []; }
+    });
+    stubPage();
+    const container = fakeElement(['light'], document.body);
+    const root = fakeElement([], container);
+    // The layout effect is only wired up when a document exists at import.
+    vi.resetModules();
+    const { BaselodeScatterPlotToolUI: Scatter } = await import('../src/tool-ui/BaselodeScatterPlotToolUI.jsx');
+    let renderer;
+    await act(async () => {
+      renderer = createTestRenderer(<Scatter rows={ROWS} xProp="au" yProp="cu" />, {
+        createNodeMock: (element) => (element.type === 'article' ? root : { getContext: () => null }),
+      });
+    });
+    const theme = () => renderer.root.findByType('article').props['data-baselode-theme'];
+    expect(theme()).toBe('baselode');
+    const watcher = observers.find((observer) => observer.targets.includes(container));
+    expect(watcher).toBeTruthy();
+    container.classes = ['dark'];
+    await act(async () => watcher.callback([]));
+    expect(theme()).toBe('baselode-dark');
   });
 });
