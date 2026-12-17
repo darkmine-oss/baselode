@@ -858,7 +858,8 @@ use the SSR-safe `baselode/tool-ui/contracts` entry.
 
 The adapter uses assistant-ui's current `defineToolkit`/`Tools` contract. It
 creates renderer-only `backend` entries: your chat backend still owns tool
-descriptions, parameters, execution, and the returned result.
+execution and the returned result. For the tool descriptions and parameters,
+see [Tool definitions for the model](#tool-definitions-for-the-model).
 
 ```jsx
 'use client';
@@ -967,6 +968,43 @@ Numeric tracks accept any of the numeric chart types (including `filled-line`,
 plus an optional `logScale: true`; categorical tracks accept `point-log` as an
 alternative to the bands, and `usePatterns: true` to hatch the bands with the
 built-in lithology pattern map.
+
+#### Tool definitions for the model
+
+`getBaselodeToolDefinitions()` gives one definition per widget: `kind`, tool
+`name`, a `description` of what the widget shows and when to use it, and
+`inputSchema`, the JSON Schema of the visualisation payload with a description
+on every field. It comes from the SSR-safe `baselode/tool-ui/contracts` entry,
+so backend code can use it.
+
+```js
+import { getBaselodeToolDefinitions } from 'baselode/tool-ui/contracts';
+
+const definitions = getBaselodeToolDefinitions({
+  toolNames: { 'scatter-plot': 'plot_assays' }, // same option as the toolkit
+  kinds: ['strip-log', 'scatter-plot'],         // optional subset, in this order
+  descriptions: { 'strip-log': 'Show a strip log for one of our holes.' },
+});
+```
+
+The schema describes the payload itself, so how you use it depends on who
+writes the payload:
+
+- **The model writes the payload.** Use `inputSchema` as the tool's
+  parameters, and set `payloadSource: 'args'` on the assistant-ui toolkit.
+  - Claude Messages API: `{ name, description, input_schema: inputSchema }`.
+  - OpenAI Responses API: `{ type: 'function', name, description, parameters: inputSchema }`.
+    Leave `strict` off: strict mode needs every field required.
+  - MCP: `{ name, description, inputSchema }`.
+- **Your backend builds the payload.** Your tool keeps its own parameters,
+  such as a hole id. The payload schema is then the tool's result: use it as
+  MCP `outputSchema`, or to check results before returning them.
+
+`getBaselodeToolUiJsonSchema(kind)` returns one schema on its own, and
+`BASELODE_TOOL_UI_DESCRIPTIONS` holds the default descriptions. Both return
+fresh copies, so they are safe to change. The JSON Schema leaves out rules it
+cannot express, such as equal raster band shapes; `parseBaselodeToolUiResult`
+still checks those.
 
 #### Per-property unit metadata
 

@@ -8,6 +8,9 @@ import {
 } from 'baselode/tool-ui';
 import {
   BASELODE_TOOL_UI_SCHEMA_CONTRACTS,
+  type BaselodeToolDefinition,
+  getBaselodeToolDefinitions,
+  getBaselodeToolUiJsonSchema,
   getBaselodeToolUiSchemaContractByToolName,
   parseBaselodeToolUiResult,
   resolveBaselodeToolUiToolNames,
@@ -40,6 +43,14 @@ if (parsed.success) {
 BASELODE_TOOL_UI_SCHEMA_CONTRACTS['scatter-plot'].schema.parse(result);
 getBaselodeToolUiSchemaContractByToolName('baselode_scatter_plot');
 resolveBaselodeToolUiToolNames({ 'scatter-plot': 'plot_assays' });
+
+const definitions: BaselodeToolDefinition[] = getBaselodeToolDefinitions({
+  toolNames: { 'scatter-plot': 'plot_assays' },
+  kinds: ['scatter-plot'],
+  descriptions: { 'scatter-plot': 'Plot assays.' },
+});
+definitions[0].inputSchema.type;
+getBaselodeToolUiJsonSchema('strip-log').properties;
 
 const toolkit: Toolkit = createBaselodeAssistantUiToolkit({
   toolNames: { 'scatter-plot': 'plot_assays' },

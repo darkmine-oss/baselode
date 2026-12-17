@@ -12,3 +12,4 @@ export {
   getBaselodeToolUiSchemaContract,
   getBaselodeToolUiSchemaContractByToolName,
 } from './contractCore.js';
+export * from './toolDefinitions.js';

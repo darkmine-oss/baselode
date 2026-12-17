@@ -5,3 +5,4 @@
 
 export * from './schema.js';
 export * from './contractCore.js';
+export * from './toolDefinitions.js';
