@@ -15,9 +15,12 @@
  */
 
 /* ─── Tokens · light glass ────────────────────────────────────────── */
-/* A Tool UI card takes the glass of its own theme, which can differ from
-   the page's when a theme is given explicitly. */
+/* A glass scope takes the theme of its own dark/light class, else the
+   page's (<html>); a dark or light container inside it switches the glass
+   there. A Tool UI card takes the glass of its own theme, which can differ
+   from the page's when a theme is given explicitly. */
 .glass,
+.glass .light,
 .glass .baselode-tool[data-baselode-theme='baselode'] {
   --glass-tint: rgba(255, 255, 255, 0.5);
   --glass-tint-strong: rgba(255, 255, 255, 0.7);
@@ -47,7 +50,8 @@
 
 /* ─── Tokens · dark glass ─────────────────────────────────────────── */
 .dark.glass,
-.dark .glass,
+:root.dark .glass:not(.light),
+.glass .dark,
 .glass .baselode-tool[data-baselode-theme='baselode-dark'] {
   --glass-tint: rgba(40, 40, 38, 0.48);
   --glass-tint-strong: rgba(32, 32, 30, 0.7);
@@ -76,7 +80,11 @@
 }
 
 /* ─── Tokens · shared ─────────────────────────────────────────────── */
-.glass {
+/* Also at nested theme containers, so the hooks below resolve against
+   that container's colour tokens and glass. */
+.glass,
+.glass .dark,
+.glass .light {
   --glass-blur: 22px;
   --glass-saturation: 180%;
   --glass-backdrop: blur(var(--glass-blur)) saturate(var(--glass-saturation));
@@ -87,8 +95,14 @@
   /* The look's corner radius, for everything sized on --radius. */
   --radius: 14px;
 
-  /* baselode panel hooks (PlotPanel, PropertySelect, LogToggle, popovers). */
+  /* baselode panel hooks (PlotPanel, PropertySelect, LogToggle, popovers).
+     The foregrounds are bound again here with the backgrounds, so a glass
+     scope themed apart from <html> gets matching text. */
   --baselode-panel-bg: var(--glass-tint-strong);
+  --baselode-panel-fg: var(--color-on-surface);
+  --baselode-panel-muted: var(--color-on-surface-variant);
+  --baselode-popover-fg: var(--color-on-surface);
+  --baselode-popover-accent: var(--color-on-surface-variant);
   --baselode-panel-border: 1px solid var(--glass-rim);
   --baselode-panel-radius: var(--glass-radius);
   --baselode-panel-controls-radius: var(--glass-radius-sm);
@@ -198,8 +212,8 @@
 /* A card themed against the glass around it (a dark card on light glass, or
    a light card on dark glass) would blend with the opposite backdrop and
    lose label contrast: keep it nearly opaque. */
-.glass .baselode-tool[data-baselode-theme='baselode-dark']:not(:is(.dark.glass, .dark .glass) *),
-:is(.dark.glass, .dark .glass) .baselode-tool[data-baselode-theme='baselode'] {
+.glass .baselode-tool[data-baselode-theme='baselode-dark']:not(:is(.dark.glass, :root.dark .glass:not(.light), .glass .dark) *),
+:is(.dark.glass, :root.dark .glass:not(.light), .glass .dark) .baselode-tool[data-baselode-theme='baselode'] {
   --baselode-tool-surface: var(--glass-sheen), color-mix(in srgb, var(--baselode-tool-bg) 94%, transparent);
   --baselode-tool-control-bg: var(--baselode-tool-bg);
 }
@@ -214,9 +228,9 @@
 
 /* ─── Fallbacks ───────────────────────────────────────────────────── */
 /* Without a backdrop blur, translucent surfaces read as washed out. */
-/* :is() matches the specificity of the dark token rules above. */
+/* :is() matches the specificity of the token rules above. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :is(.glass, .dark.glass, .dark .glass) {
+  :is(.glass, .glass .light, .dark.glass, :root.dark .glass:not(.light), .glass .dark) {
     --glass-tint: var(--glass-tint-solid);
     --glass-tint-strong: var(--glass-tint-solid);
     --glass-tint-hover: var(--glass-tint-solid);
@@ -230,7 +244,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  :is(.glass, .dark.glass, .dark .glass) {
+  :is(.glass, .glass .light, .dark.glass, :root.dark .glass:not(.light), .glass .dark) {
     --glass-tint: var(--glass-tint-solid);
     --glass-tint-strong: var(--glass-tint-solid);
     --glass-tint-hover: var(--glass-tint-solid);
