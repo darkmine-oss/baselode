@@ -219,6 +219,7 @@
   :is(.glass, .dark.glass, .dark .glass) {
     --glass-tint: var(--glass-tint-solid);
     --glass-tint-strong: var(--glass-tint-solid);
+    --glass-tint-hover: var(--glass-tint-solid);
   }
 
   .glass .baselode-tool,

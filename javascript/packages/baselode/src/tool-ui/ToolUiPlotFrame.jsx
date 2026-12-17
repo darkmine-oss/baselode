@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Plotly from 'plotly.js-dist-min';
 import { PlotlyChart } from './PlotlyChart.jsx';
 import { getToolUiThemeName, toolUiChartClassName } from './theme.js';
@@ -26,23 +26,26 @@ export function withExportTitle(layout, title) {
  * `titleRef` holds: Plotly's own button would export it without one. The
  * title is read at click time because Plotly 2 keeps a mode-bar button whose
  * name is unchanged, with its first click handler, across `Plotly.react`.
+ * *onResult* gets the error of a failed download, or null after a good one.
  */
-function titledDownloadConfig(titleRef) {
+function titledDownloadConfig(titleRef, onResult) {
   return {
     modeBarButtonsToRemove: ['toImage'],
     modeBarButtonsToAdd: [{
       name: 'downloadWithTitle',
       title: 'Download plot as a PNG',
       icon: Plotly.Icons?.camera,
-      click: (graph) => Plotly.downloadImage(
-        { data: graph.data, layout: withExportTitle(graph.layout, titleRef.current) },
-        {
-          format: 'png',
-          filename: 'newplot',
-          width: graph._fullLayout?.width,
-          height: graph._fullLayout?.height,
-        },
-      ),
+      click: (graph) => Promise.resolve()
+        .then(() => Plotly.downloadImage(
+          { data: graph.data, layout: withExportTitle(graph.layout, titleRef.current) },
+          {
+            format: 'png',
+            filename: 'newplot',
+            width: graph._fullLayout?.width,
+            height: graph._fullLayout?.height,
+          },
+        ))
+        .then(() => onResult(null), (error) => onResult(error)),
     }],
   };
 }
@@ -81,8 +84,10 @@ export function ToolUiPlotFrame({
   const titleRef = useRef(title);
   titleRef.current = title;
   const titled = Boolean(title);
+  // Plotly's own camera button tells the user when a snapshot fails; so does this one.
+  const [downloadError, setDownloadError] = useState(null);
   const config = useMemo(
-    () => (titled && showModeBar ? titledDownloadConfig(titleRef) : undefined),
+    () => (titled && showModeBar ? titledDownloadConfig(titleRef, setDownloadError) : undefined),
     [titled, showModeBar],
   );
   return (
@@ -95,6 +100,12 @@ export function ToolUiPlotFrame({
         <header className="baselode-tool__header">
           <h3 className="baselode-tool__title">{title}</h3>
         </header>
+      )}
+      {downloadError && (
+        <p className="baselode-tool__notice" role="alert">
+          The image could not be downloaded
+          {downloadError.message ? `: ${downloadError.message}` : '.'}
+        </p>
       )}
       <div className={`baselode-tool-plot__chart ${toolUiChartClassName(template)}`}>
         <PlotlyChart data={data} layout={layout} height={height} showModeBar={showModeBar} config={config} />

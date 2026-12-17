@@ -173,7 +173,7 @@ describe('analytics plot frame', () => {
     expect(config.modeBarButtonsToRemove).toEqual(['toImage']);
     const [button] = config.modeBarButtonsToAdd;
     const graph = { data: [{ x: [1] }], layout: { margin: { t: 20 } }, _fullLayout: { width: 640, height: 480 } };
-    button.click(graph);
+    await act(async () => { await button.click(graph); });
     expect(Plotly.downloadImage).toHaveBeenCalledWith(
       { data: graph.data, layout: { title: { text: 'Au vs Cu' }, margin: { t: 50 } } },
       { format: 'png', filename: 'newplot', width: 640, height: 480 },
@@ -190,8 +190,23 @@ describe('analytics plot frame', () => {
       renderer.update(<BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" title="Second" showModeBar />);
     });
     Plotly.downloadImage.mockClear();
-    firstButton.click({ data: [], layout: {}, _fullLayout: {} });
+    await act(async () => { await firstButton.click({ data: [], layout: {}, _fullLayout: {} }); });
     expect(Plotly.downloadImage.mock.calls[0][0].layout.title.text).toBe('Second');
+  });
+
+  it('tells the user when a download fails, and clears it after one works', async () => {
+    const renderer = await render(
+      <BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" title="Au vs Cu" showModeBar />,
+    );
+    const [button] = renderer.root.findByType(PlotlyChart).props.config.modeBarButtonsToAdd;
+    const graph = { data: [], layout: {}, _fullLayout: {} };
+    Plotly.downloadImage.mockRejectedValueOnce(new Error('canvas tainted'));
+    await act(async () => { await button.click(graph); });
+    const notice = renderer.root.findByProps({ role: 'alert' });
+    expect(notice.children.join('')).toBe('The image could not be downloaded: canvas tainted');
+    Plotly.downloadImage.mockResolvedValueOnce('ok');
+    await act(async () => { await button.click(graph); });
+    expect(renderer.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
   });
 
   it("keeps Plotly's own download without a title or mode bar", async () => {
