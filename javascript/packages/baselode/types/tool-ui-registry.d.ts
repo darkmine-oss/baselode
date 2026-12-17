@@ -5,6 +5,9 @@
 
 export type {
   BaselodeToolUiContract,
+  BaselodeJsonSchema,
+  BaselodeToolDefinition,
+  BaselodeToolDefinitionOptions,
   BaselodeToolUiKind,
   BaselodeToolUiParseResult,
   BaselodeToolUiResultMap,
@@ -13,11 +16,14 @@ export type {
 
 export {
   BASELODE_TOOL_UI_CONTRACTS,
+  BASELODE_TOOL_UI_DESCRIPTIONS,
   BASELODE_TOOL_UI_KINDS,
   BASELODE_TOOL_UI_SCHEMA_CONTRACTS,
   BASELODE_TOOL_UI_TOOL_NAMES,
   getBaselodeToolUiContract,
   getBaselodeToolUiContractByToolName,
+  getBaselodeToolDefinitions,
+  getBaselodeToolUiJsonSchema,
   getBaselodeToolUiSchemaContract,
   getBaselodeToolUiSchemaContractByToolName,
   isBaselodeToolUiResultEmpty,

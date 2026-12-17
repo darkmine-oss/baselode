@@ -16,6 +16,9 @@ export type {
   BaselodeStripLogResult,
   BaselodeStripLogTrack,
   BaselodeTernaryPlotResult,
+  BaselodeJsonSchema,
+  BaselodeToolDefinition,
+  BaselodeToolDefinitionOptions,
   BaselodeToolUiKind,
   BaselodeToolUiParseResult,
   BaselodeToolUiResultMap,
@@ -26,6 +29,7 @@ export type {
 } from './tool-ui.js';
 
 export {
+  BASELODE_TOOL_UI_DESCRIPTIONS,
   BASELODE_TOOL_UI_KINDS,
   BASELODE_TOOL_UI_SCHEMA_CONTRACTS,
   BASELODE_TOOL_UI_TOOL_NAMES,
@@ -38,6 +42,8 @@ export {
   SerializableBaselodeStripLogTrackSchema,
   SerializableBaselodeTernaryPlotSchema,
   SerializableBaselodeViolinPlotSchema,
+  getBaselodeToolDefinitions,
+  getBaselodeToolUiJsonSchema,
   getBaselodeToolUiSchemaContract,
   getBaselodeToolUiSchemaContractByToolName,
   isBaselodeToolUiResultEmpty,

@@ -131,13 +131,19 @@ export function loadBlockModelMetadata(source) {
 export function calculatePropertyStats(data, property) {
   const values = data
     .map((row) => row[property])
-    .filter((v) => v !== null && v !== undefined);
+    .filter((v) => !isMissingBlockValue(v));
 
   const isNumeric = values.length > 0 && values.every((v) => typeof v === 'number');
 
   if (isNumeric) {
-    const min = Math.min(...values);
-    const max = Math.max(...values);
+    // A loop rather than Math.min(...values), which overflows the call stack
+    // on large models.
+    let min = Infinity;
+    let max = -Infinity;
+    for (const value of values) {
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
     return { type: 'numeric', min, max, values };
   }
 
@@ -224,6 +230,10 @@ export function calculateBlockVolume(data, criteria = null) {
 /**
  * Generate a color for a property value based on its statistics.
  *
+ * Missing values (see `isMissingBlockValue`), non-numbers on a numeric
+ * scale and values outside a categorical scale get the no-data grey, so they
+ * never share a colour with real data.
+ *
  * @param {*} value - Property value to colourise
  * @param {{type: 'numeric'|'categorical', min?: number, max?: number,
  *   categories?: Array}|null} stats - Property statistics
@@ -231,16 +241,76 @@ export function calculateBlockVolume(data, criteria = null) {
  * @returns {THREE.Color} Color object for the value
  */
 export function getColorForValue(value, stats, THREEInstance) {
-  if (!stats) return new THREEInstance.Color('#888888');
+  if (!stats) return new THREEInstance.Color(NO_DATA_COLOUR);
+  if (stats.type === 'numeric') return numericColour(value, stats, THREEInstance);
+  const categories = Array.isArray(stats.categories) ? stats.categories : [];
+  const index = value === null || value === undefined ? -1 : categories.indexOf(value);
+  return categoryColour(index, categories.length, THREEInstance);
+}
 
-  if (stats.type === 'numeric') {
-    const range = stats.max - stats.min;
-    const normalized = range === 0 ? 0.5 : (value - stats.min) / range;
-    const hue = (1 - normalized) * 240; // blue=240, red=0
-    return new THREEInstance.Color().setHSL(hue / 360, 0.8, 0.5);
+// A finite number, or text that reads as one ('1.25'); otherwise null.
+function blockNumber(value) {
+  if (isMissingBlockValue(value)) return null;
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
   }
+  return null;
+}
 
-  const index = stats.categories.indexOf(value);
-  const hue = (index / Math.max(stats.categories.length, 1)) * 360;
-  return new THREEInstance.Color().setHSL(hue / 360, 0.7, 0.5);
+function numericColour(value, stats, THREEInstance) {
+  const number = blockNumber(value);
+  if (number === null) return new THREEInstance.Color(NO_DATA_COLOUR);
+  const range = stats.max - stats.min;
+  // Clamped, so values outside a fixed range take the end colours instead of
+  // wrapping round the hue circle.
+  const normalized = range === 0 ? 0.5 : Math.min(1, Math.max(0, (number - stats.min) / range));
+  const hue = (1 - normalized) * 240; // blue=240, red=0
+  return new THREEInstance.Color().setHSL(hue / 360, 0.8, 0.5);
+}
+
+function categoryColour(index, count, THREEInstance) {
+  if (index < 0) return new THREEInstance.Color(NO_DATA_COLOUR);
+  return new THREEInstance.Color().setHSL(index / Math.max(count, 1), 0.7, 0.5);
+}
+
+const NO_DATA_COLOUR = '#888888';
+
+// Text that block files commonly use for "no value". Matched exactly, so
+// codes such as Na (sodium) stay real values.
+const MISSING_TOKENS = new Set(['', 'NA', 'N/A', 'n/a', 'NaN', 'nan', 'null', 'NULL', 'None', '-']);
+
+/**
+ * Whether a block value counts as missing: null, undefined, a non-finite
+ * number, or blank or no-data text such as NA, N/A, NaN, null or -.
+ */
+export function isMissingBlockValue(value) {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'number') return !Number.isFinite(value);
+  if (typeof value === 'string') return MISSING_TOKENS.has(value.trim());
+  return false;
+}
+
+/**
+ * Return a function that colours values on one scale, like
+ * `getColorForValue`. It reads the categories once, so colouring a large
+ * model is linear; build a new one when the scale changes.
+ *
+ * @param {Object|null} stats - Property statistics
+ * @param {Object} THREEInstance - THREE.js instance for creating Color objects
+ * @returns {function(*): THREE.Color}
+ */
+export function createBlockColourer(stats, THREEInstance) {
+  if (!stats) return () => new THREEInstance.Color(NO_DATA_COLOUR);
+  if (stats.type === 'numeric') return (value) => numericColour(value, stats, THREEInstance);
+  const categories = Array.isArray(stats.categories) ? stats.categories : [];
+  const positions = new Map();
+  categories.forEach((category, index) => {
+    if (!positions.has(category)) positions.set(category, index);
+  });
+  return (value) => {
+    const index = value === null || value === undefined ? -1 : (positions.get(value) ?? -1);
+    return categoryColour(index, categories.length, THREEInstance);
+  };
 }

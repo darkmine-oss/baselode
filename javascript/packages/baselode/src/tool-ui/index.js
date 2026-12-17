@@ -74,3 +74,9 @@ export {
   getBaselodeToolUiSchemaContract,
   getBaselodeToolUiSchemaContractByToolName,
 } from './contractCore.js';
+
+export {
+  BASELODE_TOOL_UI_DESCRIPTIONS,
+  getBaselodeToolDefinitions,
+  getBaselodeToolUiJsonSchema,
+} from './toolDefinitions.js';

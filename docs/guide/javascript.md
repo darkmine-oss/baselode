@@ -858,7 +858,8 @@ use the SSR-safe `baselode/tool-ui/contracts` entry.
 
 The adapter uses assistant-ui's current `defineToolkit`/`Tools` contract. It
 creates renderer-only `backend` entries: your chat backend still owns tool
-descriptions, parameters, execution, and the returned result.
+execution and the returned result. For the tool descriptions and parameters,
+see [Tool definitions for the model](#tool-definitions-for-the-model).
 
 ```jsx
 'use client';
@@ -962,11 +963,54 @@ In that registry the 3D scene and geophysics raster components load on first ren
 
 Import the registry from `baselode/tool-ui/registry` when an app renders results only through it. That entry leaves out the direct component exports, so three.js is fetched only when a 3D result is rendered, provided the app keeps dynamic imports as separate chunks: native ES modules, or a bundler with code splitting (Vite and Rollup by default; esbuild with `splitting: true`). A single-file bundle inlines three.js. `baselode/tool-ui` re-exports `Baselode3DSceneToolUI`, which some bundlers and unbundled loaders fetch eagerly.
 
-Numeric tracks accept any of the numeric chart types (including `filled-line`,
-`step-line`, `heat-strip` and the multi-property `two-curve` / `composition`)
-plus an optional `logScale: true`; categorical tracks accept `point-log` as an
-alternative to the bands, and `usePatterns: true` to hatch the bands with the
-built-in lithology pattern map.
+Numeric tracks accept `bar`, `markers`, `line`, `markers+line`, `heat-strip`
+and the multi-property `multi-line`, `multi-stacked`, `two-curve` and
+`composition`. `logScale: true` applies to `bar`, `markers`, `line`,
+`markers+line` and `two-curve` tracks. For steps or shading use
+`line` with `stepped: true` or `fillArea: true`; the older `filled-line`,
+`step-line` and `colored-line` values still validate but draw a plain line.
+Categorical tracks accept `point-log` as an alternative to the bands, and
+`usePatterns: true` to hatch the bands with the built-in lithology pattern map.
+
+#### Tool definitions for the model
+
+`getBaselodeToolDefinitions()` gives one definition per widget: `kind`, tool
+`name`, a `description` of what the widget shows and when to use it, and
+`inputSchema`, the JSON Schema of the visualisation payload with a description
+on every field. It comes from the SSR-safe `baselode/tool-ui/contracts` entry,
+so backend code can use it.
+
+```js
+import { getBaselodeToolDefinitions } from 'baselode/tool-ui/contracts';
+
+const definitions = getBaselodeToolDefinitions({
+  toolNames: { 'scatter-plot': 'plot_assays' }, // same option as the toolkit
+  kinds: ['strip-log', 'scatter-plot'],         // optional subset, in this order
+  descriptions: { 'strip-log': 'Show a strip log for one of our holes.' },
+});
+```
+
+The schema describes the payload itself, so how you use it depends on who
+writes the payload:
+
+- **The model writes the payload.** Use `inputSchema` as the tool's
+  parameters, and set `payloadSource: 'args'` on the assistant-ui toolkit.
+  - Claude Messages API: `{ name, description, input_schema: inputSchema }`.
+  - OpenAI Responses API: `{ type: 'function', name, description, parameters: inputSchema, strict: false }`.
+    Set `strict: false` explicitly: strict mode needs every field required
+    and closed objects, and the Responses API may otherwise apply it.
+  - MCP: `{ name, description, inputSchema }`.
+- **Your backend builds the payload.** Your tool keeps its own parameters,
+  such as a hole id. The payload schema is then the tool's result: use it as
+  MCP `outputSchema`, or to check results before returning them.
+
+`getBaselodeToolUiJsonSchema(kind)` returns one schema on its own.
+`getBaselodeToolDefinitions()` and `getBaselodeToolUiJsonSchema()` return fresh
+objects on each call, so they are safe to change. `BASELODE_TOOL_UI_DESCRIPTIONS`
+holds the default descriptions and is frozen: use the `descriptions` option to
+replace one. The JSON Schema leaves out rules it
+cannot express, such as equal raster band shapes; `parseBaselodeToolUiResult`
+still checks those.
 
 #### Per-property unit metadata
 

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { ignoreSceneEnvironment } from './ignoreSceneEnvironment.js';
 import { useChunkedRaycast } from './chunkedRaycast.js';
-import { getColorForValue } from '../data/blockModelLoader.js';
+import { createBlockColourer } from '../data/blockModelLoader.js';
 import { fitCameraToBounds } from './baselode3dCameraControls.js';
 import { syncSelectables } from './sceneSelectables.js';
 
@@ -96,6 +96,7 @@ export function setBlocks(sceneCtx, data, selectedProperty, stats, options = {})
   const quadToBlock = [];
   let vi = 0;
 
+  const colourFor = createBlockColourer(stats, THREE);
   data.forEach((row) => {
     const bx = Number(row.x ?? row.center_x ?? 0);
     const by = Number(row.y ?? row.center_y ?? 0);
@@ -105,7 +106,7 @@ export function setBlocks(sceneCtx, data, selectedProperty, stats, options = {})
     const dz = Number(row.dz ?? row.size_z ?? 1);
     const cx = bx + offX - ox, cy = by + offY - oy, cz = bz + offZ - oz;
 
-    const color = getColorForValue(row[selectedProperty], stats, THREE);
+    const color = colourFor(row[selectedProperty]);
     const { r, g, b } = color;
 
     FACE_DEFS.forEach((face) => {

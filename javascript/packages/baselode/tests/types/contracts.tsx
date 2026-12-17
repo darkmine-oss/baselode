@@ -8,6 +8,9 @@ import {
 } from 'baselode/tool-ui';
 import {
   BASELODE_TOOL_UI_SCHEMA_CONTRACTS,
+  type BaselodeToolDefinition,
+  getBaselodeToolDefinitions,
+  getBaselodeToolUiJsonSchema,
   getBaselodeToolUiSchemaContractByToolName,
   parseBaselodeToolUiResult,
   resolveBaselodeToolUiToolNames,
@@ -40,6 +43,29 @@ if (parsed.success) {
 BASELODE_TOOL_UI_SCHEMA_CONTRACTS['scatter-plot'].schema.parse(result);
 getBaselodeToolUiSchemaContractByToolName('baselode_scatter_plot');
 resolveBaselodeToolUiToolNames({ 'scatter-plot': 'plot_assays' });
+
+const definitions: BaselodeToolDefinition[] = getBaselodeToolDefinitions({
+  toolNames: { 'scatter-plot': 'plot_assays' },
+  kinds: ['scatter-plot'],
+  descriptions: { 'scatter-plot': 'Plot assays.' },
+});
+// The SDKs' tool schema types require an object schema with a literal type.
+type SdkObjectSchema = { type: 'object'; properties?: unknown; required?: string[]; [k: string]: unknown };
+const claudeTool: { name: string; description: string; input_schema: SdkObjectSchema } = {
+  name: definitions[0].name,
+  description: definitions[0].description,
+  input_schema: definitions[0].inputSchema,
+};
+claudeTool.input_schema.type;
+// MCP's Tool type wants properties as a map of objects.
+type McpObjectSchema = { type: 'object'; properties?: { [key: string]: object }; required?: string[] };
+const mcpTool: { name: string; inputSchema: McpObjectSchema; outputSchema?: McpObjectSchema } = {
+  name: definitions[0].name,
+  inputSchema: definitions[0].inputSchema,
+  outputSchema: getBaselodeToolUiJsonSchema('scatter-plot'),
+};
+mcpTool.inputSchema.type;
+getBaselodeToolUiJsonSchema('strip-log').properties;
 
 const toolkit: Toolkit = createBaselodeAssistantUiToolkit({
   toolNames: { 'scatter-plot': 'plot_assays' },

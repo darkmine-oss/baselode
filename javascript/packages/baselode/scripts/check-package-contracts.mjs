@@ -106,6 +106,9 @@ for (const entry of ['baselode.js', 'extent.js', 'geophysics.js']) {
 
 const contracts = await import(pathToFileURL(resolve(root, 'dist/tool-ui-contracts.js')));
 assert.equal(Object.keys(contracts.BASELODE_TOOL_UI_SCHEMA_CONTRACTS).length, 8);
+const toolDefinitions = contracts.getBaselodeToolDefinitions();
+assert.equal(toolDefinitions.length, 8);
+assert(toolDefinitions.every((d) => d.description && d.inputSchema.type === 'object'));
 
 const extentModule = await import(pathToFileURL(resolve(root, 'dist/extent.js')));
 const extent = extentModule.Extent.fromBbox([118, -32, 120, -30]);

@@ -372,6 +372,33 @@ export function isBaselodeToolUiResultEmpty<K extends BaselodeToolUiKind>(
   value: BaselodeToolUiResultMap[K],
 ): boolean;
 
+/** The JSON Schema of a Tool UI payload: always an object schema. */
+export interface BaselodeJsonSchema {
+  type: 'object';
+  properties: Record<string, Record<string, unknown>>;
+  required: string[];
+  [keyword: string]: unknown;
+}
+
+export interface BaselodeToolDefinition<K extends BaselodeToolUiKind = BaselodeToolUiKind> {
+  kind: K;
+  name: string;
+  description: string;
+  inputSchema: BaselodeJsonSchema;
+}
+
+export interface BaselodeToolDefinitionOptions {
+  toolNames?: Partial<Record<BaselodeToolUiKind, string>>;
+  kinds?: readonly BaselodeToolUiKind[];
+  descriptions?: Partial<Record<BaselodeToolUiKind, string>>;
+}
+
+export const BASELODE_TOOL_UI_DESCRIPTIONS: Readonly<Record<BaselodeToolUiKind, string>>;
+export function getBaselodeToolUiJsonSchema(kind: BaselodeToolUiKind): BaselodeJsonSchema;
+export function getBaselodeToolDefinitions(
+  options?: BaselodeToolDefinitionOptions,
+): BaselodeToolDefinition[];
+
 export const BaselodeStripLogToolUI: ComponentType<BaselodeStripLogToolUiProps>;
 export const Baselode3DSceneToolUI: ComponentType<Baselode3DSceneResult>;
 export const BaselodeGeophysicsRasterToolUI: ComponentType<BaselodeGeophysicsRasterToolUiProps>;

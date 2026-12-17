@@ -5,11 +5,42 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Baselode3DScene from '../viz/baselode3dScene.js';
 import { createRasterOverlay } from '../viz/rasterOverlayScene.js';
+import { calculatePropertyStats } from '../data/blockModelLoader.js';
 import { getToolUiThemeName, getToolUiThemeStyle } from './theme.js';
 
 // Shared defaults: a new [] on every render would re-apply the content.
 const NO_STRIP_LOGS = [];
 const NO_RASTER_OVERLAYS = [];
+
+// The colour scale for the selected block property: the payload's when it
+// names a type or gives categories or a range, otherwise the library's own
+// calculation from the rows.
+export function resolveBlockStats(blocks) {
+  const given = blocks?.stats || {};
+  const hasRange = Number.isFinite(given.min) && Number.isFinite(given.max);
+  // Complete stats are used as given.
+  if (given.type === 'numeric' && hasRange) return given;
+  if (given.type === 'categorical' && Array.isArray(given.categories)) return given;
+  if (given.type !== 'categorical' && hasRange) return { ...given, type: 'numeric' };
+  if (given.type !== 'numeric') {
+    if (Array.isArray(given.categories)) return { ...given, type: 'categorical' };
+    // Python's BlockModel.attribute_stats() gives value_counts instead.
+    if (given.value_counts && typeof given.value_counts === 'object') {
+      return { ...given, type: 'categorical', categories: Object.keys(given.value_counts) };
+    }
+  }
+  return deriveBlockStats(blocks?.data || [], blocks?.selectedProperty, given.type);
+}
+
+// From the rows, treating numeric text ('1.0') as numbers unless the payload
+// asked for a categorical scale.
+function deriveBlockStats(data, property, type) {
+  const stats = calculatePropertyStats(data, property);
+  if (stats.type !== 'categorical' || type === 'categorical' || !stats.values.length) return stats;
+  const numbers = stats.values.map((value) => (typeof value === 'string' ? Number(value.trim()) : value));
+  if (!numbers.every((value) => typeof value === 'number' && Number.isFinite(value))) return stats;
+  return calculatePropertyStats(numbers.map((value) => ({ value })), 'value');
+}
 
 export function Baselode3DSceneToolUI({
   id,
@@ -97,7 +128,12 @@ export function Baselode3DSceneToolUI({
       }),
       attempt(() => {
         if (blocks?.data?.length) {
-          scene.setBlocks(blocks.data, blocks.selectedProperty, blocks.stats || {}, blocks.options || {});
+          scene.setBlocks(
+            blocks.data,
+            blocks.selectedProperty,
+            resolveBlockStats(blocks),
+            blocks.options || {},
+          );
         } else {
           scene.setBlocks(null);
         }
