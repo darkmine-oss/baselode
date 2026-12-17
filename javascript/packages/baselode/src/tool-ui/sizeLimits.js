@@ -89,6 +89,10 @@ export function sampleBaselodeToolUiRows(rows, maxRows, options = {}) {
 
 const finite = (value) => typeof value === 'number' && Number.isFinite(value);
 const present = (value) => value != null && !(typeof value === 'string' && value.trim() === '');
+// The strip-log renderer skips these category strings as missing.
+const presentCategory = (value) => present(value)
+  && !(typeof value === 'string' && /^(nan|null|none)$/i.test(value.trim()));
+const scalar = (value) => ['string', 'number', 'boolean'].includes(typeof value);
 
 function sortDepth(point) {
   if (finite(point?.from)) return point.from;
@@ -138,7 +142,7 @@ function mergeGroup(group, types) {
       merged[key] = total / weightSum;
     } else if (types[key] === DISPLAY_CATEGORICAL) {
       // The value covering the most depth (or the most rows); first seen wins ties.
-      const rows = group.filter((point) => present(point[key]));
+      const rows = group.filter((point) => presentCategory(point[key]));
       if (!rows.length) {
         merged[key] = null;
         continue;
@@ -172,10 +176,14 @@ function mergeGroup(group, types) {
  * merged row spans its run (from = smallest from, to = largest to, depth =
  * mean depth); numbers become the interval-length-weighted mean (plain mean
  * when a row has no length); categories take the value covering the most
- * depth; other columns keep their first value. Missing values are skipped.
- * Use it to fit a long hole's `hole.points` under the recommended size.
+ * depth; other columns, and columns holding objects or arrays, keep their
+ * first value. Missing values, and the category strings nan, null and none,
+ * are skipped. `options.categorical` lists columns to merge as categories
+ * even when they hold numbers, such as the property of a categorical track
+ * with numeric codes. Use it to fit a long hole's `hole.points` under the
+ * recommended size.
  */
-export function mergeBaselodeStripLogPoints(points, maxPoints) {
+export function mergeBaselodeStripLogPoints(points, maxPoints, options = {}) {
   if (!Array.isArray(points)) throw new TypeError('points must be an array.');
   requireMax(maxPoints, 'maxPoints');
   if (points.length <= maxPoints) return points.slice();
@@ -186,7 +194,15 @@ export function mergeBaselodeStripLogPoints(points, maxPoints) {
     .map((point, index) => ({ point, index, depth: sortDepth(point) }))
     .sort((a, b) => (a.depth - b.depth) || (a.index - b.index))
     .map(({ point }) => point);
-  const types = classifyColumns(sorted).byType;
+  const { categorical = [] } = options;
+  if (!Array.isArray(categorical)) throw new TypeError('options.categorical must be an array of column names.');
+  const types = { ...classifyColumns(sorted).byType };
+  for (const column of categorical) {
+    if (column in types) types[column] = DISPLAY_CATEGORICAL;
+  }
+  for (const column of Object.keys(types)) {
+    if (sorted.some((point) => present(point[column]) && !scalar(point[column]))) types[column] = null;
+  }
   const size = Math.ceil(sorted.length / maxPoints);
   const merged = [];
   for (let start = 0; start < sorted.length; start += size) {

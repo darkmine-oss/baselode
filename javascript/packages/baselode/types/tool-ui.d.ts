@@ -442,6 +442,7 @@ export function sampleBaselodeToolUiRows<T>(
 export function mergeBaselodeStripLogPoints(
   points: readonly BaselodeJsonObject[],
   maxPoints: number,
+  options?: { categorical?: readonly string[] },
 ): BaselodeJsonObject[];
 
 export const BaselodeStripLogToolUI: ComponentType<BaselodeStripLogToolUiProps>;

@@ -82,6 +82,19 @@ describe('mergeBaselodeStripLogPoints', () => {
     ]);
   });
 
+  it('keeps categorical codes whole, skips missing categories and keeps nested values', () => {
+    const points = [
+      { from: 0, to: 1, rock: 1, lith: 'BIF', tags: ['a'] },
+      { from: 1, to: 3, rock: 2, lith: 'nan', tags: { b: 1 } },
+      { from: 3, to: 3.5, rock: 1, lith: ' NULL ' },
+    ];
+    expect(mergeBaselodeStripLogPoints(points, 1, { categorical: ['rock'] })).toEqual([
+      { from: 0, to: 3.5, rock: 2, lith: 'BIF', tags: ['a'] },
+    ]);
+    expect(mergeBaselodeStripLogPoints(points, 1)[0].rock).toBeCloseTo(5.5 / 3.5);
+    expect(() => mergeBaselodeStripLogPoints(points, 1, { categorical: 'rock' })).toThrow(TypeError);
+  });
+
   it('leaves short holes alone and rejects bad input', () => {
     const points = [{ from: 0, to: 1, cu: 1 }];
     expect(mergeBaselodeStripLogPoints(points, 1)).toEqual(points);

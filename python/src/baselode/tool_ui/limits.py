@@ -16,6 +16,7 @@ JavaScript helpers ``sampleBaselodeToolUiRows`` and
 
 import copy
 import math
+import re
 
 import pandas as pd
 
@@ -134,6 +135,20 @@ def _present(value):
     return value is not None and not (isinstance(value, str) and not value.strip())
 
 
+_MISSING_CATEGORY = re.compile(r"(nan|null|none)", re.IGNORECASE)
+
+
+def _present_category(value):
+    """The strip-log renderer skips the strings nan, null and none as missing."""
+    return _present(value) and not (
+        isinstance(value, str) and _MISSING_CATEGORY.fullmatch(value.strip())
+    )
+
+
+def _scalar(value):
+    return isinstance(value, (str, int, float, bool))
+
+
 def strip_log_column_types(points):
     """Classify columns as the strip-log widget does (JS ``classifyColumns``).
 
@@ -230,7 +245,7 @@ def _merge_group(group, types):
                 weight_sum += weight
             merged[key] = total / weight_sum
         elif types.get(key) == baselode.drill.columns.DISPLAY_CATEGORICAL:
-            rows = [point for point in group if _present(point.get(key))]
+            rows = [point for point in group if _present_category(point.get(key))]
             if not rows:
                 merged[key] = None
                 continue
@@ -246,7 +261,7 @@ def _merge_group(group, types):
     return merged
 
 
-def merge_strip_log_points(points, max_points):
+def merge_strip_log_points(points, max_points, categorical=None):
     """Merge neighbouring strip-log rows so at most ``max_points`` remain.
 
     Rows are sorted by depth (``from``, else ``depth``) and joined in runs
@@ -254,8 +269,9 @@ def merge_strip_log_points(points, max_points):
     largest ``to``, mean ``depth``); numbers become the interval-length
     weighted mean (a plain mean when a row has no length); categories take
     the value covering the most depth; other columns keep their first
-    value.  Missing values are skipped.  ``strip_log_payload`` takes
-    ``max_points`` and does this for you.
+    value, as do columns holding lists or dicts.  Missing values, and the
+    category strings ``nan``, ``null`` and ``none``, are skipped.
+    ``strip_log_payload`` takes ``max_points`` and does this for you.
 
     Parameters
     ----------
@@ -263,6 +279,9 @@ def merge_strip_log_points(points, max_points):
         Rows of ``hole.points``.
     max_points : int
         Most rows to keep.
+    categorical : list of str, optional
+        Columns to merge as categories even when they hold numbers, such
+        as the property of a categorical track with numeric codes.
 
     Returns
     -------
@@ -278,6 +297,16 @@ def merge_strip_log_points(points, max_points):
         raise TypeError("every strip-log point must be a dict")
     ordered = sorted(enumerate(points), key=lambda item: (_sort_depth(item[1]), item[0]))
     rows = [point for _, point in ordered]
+    if categorical is None:
+        categorical = []
+    if not isinstance(categorical, (list, tuple)):
+        raise TypeError("categorical must be a list of column names")
     types = strip_log_column_types(rows)
+    for column in categorical:
+        if column in types:
+            types[column] = baselode.drill.columns.DISPLAY_CATEGORICAL
+    for column in types:
+        if any(_present(point.get(column)) and not _scalar(point.get(column)) for point in rows):
+            types[column] = None
     size = math.ceil(len(rows) / max_points)
     return [_merge_group(rows[start:start + size], types) for start in range(0, len(rows), size)]

@@ -12,7 +12,7 @@
 //     run; columnTypes is the strip-log widget's classifyColumns of hole.points.
 //
 //   node tool_ui_parity.mjs limits <in.json> <out.json>
-//     Reads { samples: [{ count, maxRows, seed }], merges: [{ points, maxPoints }] }
+//     Reads { samples: [{ count, maxRows, seed }], merges: [{ points, maxPoints, categorical? }] }
 //     and writes { samples, merges } from sampleBaselodeToolUiIndexes and
 //     mergeBaselodeStripLogPoints.
 import fs from 'node:fs';
@@ -54,7 +54,9 @@ await withLibraryModules(async (load) => {
     const { samples = [], merges = [] } = JSON.parse(fs.readFileSync(paths[0], 'utf8'));
     fs.writeFileSync(paths[1], JSON.stringify({
       samples: samples.map(({ count, maxRows, seed }) => api.sampleBaselodeToolUiIndexes(count, maxRows, { seed })),
-      merges: merges.map(({ points, maxPoints }) => api.mergeBaselodeStripLogPoints(points, maxPoints)),
+      merges: merges.map(({ points, maxPoints, categorical }) => api.mergeBaselodeStripLogPoints(
+        points, maxPoints, { categorical },
+      )),
     }));
     return;
   }

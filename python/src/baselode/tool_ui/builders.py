@@ -155,11 +155,11 @@ def _analytics(frame, kind, result_id, title, template, height, show_mode_bar,
     _require_frame(frame)
     _require_columns(frame, [*numeric, *categorical])
     payload = _base(result_id, title, template, height, show_mode_bar)
-    rows = _records(frame, [*numeric, *categorical], numeric=numeric)
-    _limit(kind, "rows", len(rows), max_rows, "rows", "max_rows")
+    _limit(kind, "rows", len(frame), max_rows, "rows", "max_rows")
     if max_rows is not None:
-        rows = baselode.tool_ui.limits.sample_rows(rows, max_rows, seed)
-    payload["rows"] = rows
+        # Sample first, so a large table is never turned into JSON whole.
+        frame = baselode.tool_ui.limits.sample_rows(frame, max_rows, seed)
+    payload["rows"] = _records(frame, [*numeric, *categorical], numeric=numeric)
     return payload
 
 
@@ -638,7 +638,9 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
             point[column] = _category(point[column])
     _limit("strip-log", "points", len(points), max_points, "rows", "max_points")
     if max_points is not None:
-        points = baselode.tool_ui.limits.merge_strip_log_points(points, max_points)
+        points = baselode.tool_ui.limits.merge_strip_log_points(
+            points, max_points, categorical=sorted(categorical),
+        )
     _check_tracks(built, baselode.tool_ui.limits.strip_log_column_types(points))
 
     payload = _base(result_id, title, template, height, show_mode_bar)

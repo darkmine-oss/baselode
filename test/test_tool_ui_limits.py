@@ -56,6 +56,10 @@ def merge_cases():
               for i in range(50)]
     mixed = [{"from": 0, "to": 1, "au": 1}, {"depth": 0.5, "au": 3}, {"au": 9},
              {"from": 2, "to": 2, "au": 5}, {"from": 3, "to": 5, "au": 2}]
+    codes = [{"from": i, "to": i + 1 + (i % 3), "rock": [1, 2, 2, 3][i % 4],
+              "lith": ["BIF", " NaN ", "null", "None", "SHL"][i % 5],
+              "extra": {"a": i} if i % 2 else [i, i + 1]}
+             for i in range(20)]
     return [
         {"points": intervals, "maxPoints": 10},
         {"points": shuffled, "maxPoints": 7},
@@ -63,6 +67,8 @@ def merge_cases():
         {"points": intervals, "maxPoints": 200},
         {"points": depths, "maxPoints": 6},
         {"points": mixed, "maxPoints": 2},
+        {"points": codes, "maxPoints": 4, "categorical": ["rock", "missing"]},
+        {"points": codes, "maxPoints": 3},
     ]
 
 
@@ -152,7 +158,10 @@ def test_merging_matches_javascript(tmp_path):
     cases = merge_cases()
     expected = js_limits({"merges": cases}, tmp_path)["merges"]
     for case, merged in zip(cases, expected):
-        assert limits.merge_strip_log_points(case["points"], case["maxPoints"]) == merged
+        ours = limits.merge_strip_log_points(
+            case["points"], case["maxPoints"], categorical=case.get("categorical"),
+        )
+        assert ours == merged
 
 
 def test_merging_weights_numbers_by_length_and_categories_by_coverage():
@@ -176,6 +185,24 @@ def test_merging_weights_numbers_by_length_and_categories_by_coverage():
 def test_merging_sorts_by_depth_and_keeps_true_apart_from_one():
     points = [{"depth": 3.0, "flag": True}, {"depth": 1.0, "flag": 1}, {"depth": 2.0, "flag": 1}]
     assert limits.merge_strip_log_points(points, 1) == [{"depth": 2.0, "flag": 1}]
+
+
+def test_merging_keeps_numeric_codes_whole_and_skips_missing_categories():
+    points = [
+        {"from": 0, "to": 1, "rock": 1, "lith": "BIF"},
+        {"from": 1, "to": 3, "rock": 2, "lith": "nan"},
+        {"from": 3, "to": 3.5, "rock": 1, "lith": " NULL "},
+    ]
+    merged = limits.merge_strip_log_points(points, 1, categorical=["rock"])
+    assert merged == [{"from": 0, "to": 3.5, "rock": 2, "lith": "BIF"}]
+    assert limits.merge_strip_log_points(points, 1)[0]["rock"] == pytest.approx(5.5 / 3.5)
+    with pytest.raises(TypeError):
+        limits.merge_strip_log_points(points, 1, categorical="rock")
+
+
+def test_merging_keeps_the_first_nested_value():
+    points = [{"from": 0, "to": 1, "tags": ["a"]}, {"from": 1, "to": 2, "tags": {"b": 1}}]
+    assert limits.merge_strip_log_points(points, 1) == [{"from": 0, "to": 2, "tags": ["a"]}]
 
 
 def frame(rows=2500):
@@ -230,6 +257,18 @@ def test_strip_log_builder_merges_and_warns():
     assert points[0]["from"] == 0 and points[-1]["to"] == rows * 0.5
     assert points[0]["lith"] == "BIF" and points[-1]["lith"] == "SHL"
     assert [track["property"] for track in payload["tracks"]] == ["cu", "lith"]
+
+
+def test_strip_log_builder_merges_categorical_codes_as_categories():
+    data = pd.DataFrame({
+        "hole_id": "H1",
+        "from": np.arange(1200, dtype=float),
+        "to": np.arange(1200, dtype=float) + 1,
+        "rock": np.where(np.arange(1200) % 2 == 0, 1, 2),
+    })
+    tracks = [{"property": "rock", "display_type": "categorical"}]
+    points = builders.strip_log_payload(data, tracks=tracks, max_points=100)["hole"]["points"]
+    assert {point["rock"] for point in points} <= {1, 2}
 
 
 def test_raster_payload_defaults_to_the_recommended_cells():
