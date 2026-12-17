@@ -315,6 +315,14 @@
   font: 13px/1.45 var(--baselode-tool-font, Inter, system-ui, sans-serif);
 }
 
+.baselode-assistant-tool-state[data-baselode-theme='baselode'] {
+  color-scheme: light;
+}
+
+.baselode-assistant-tool-state[data-baselode-theme='baselode-dark'] {
+  color-scheme: dark;
+}
+
 .baselode-assistant-tool-state p {
   margin: 0;
 }

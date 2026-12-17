@@ -39,6 +39,7 @@ import { withExportTitle } from '../src/tool-ui/ToolUiPlotFrame.jsx';
 import { BaselodeScatterPlotToolUI } from '../src/tool-ui/BaselodeScatterPlotToolUI.jsx';
 import { BaselodeTernaryPlotToolUI } from '../src/tool-ui/BaselodeTernaryPlotToolUI.jsx';
 import { Baselode3DSceneToolUI } from '../src/tool-ui/Baselode3DSceneToolUI.jsx';
+import { BaselodeAssistantToolState } from '../src/assistant-ui/index.jsx';
 import {
   readDocumentColorScheme,
   schemeFromColorScheme,
@@ -237,6 +238,17 @@ describe('analytics plot frame', () => {
       <BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" template="baselode" />,
     );
     expect(renderer.root.findByType('article').props['data-baselode-theme']).toBe('baselode');
+  });
+});
+
+describe('assistant state cards', () => {
+  it('take the host theme, like the Tool UI cards', async () => {
+    stubPage({ html: ['dark'] });
+    const dark = await render(<BaselodeAssistantToolState state="running" />);
+    expect(dark.root.findByType('section').props['data-baselode-theme']).toBe('baselode-dark');
+    stubPage();
+    const light = await render(<BaselodeAssistantToolState state="error" />);
+    expect(light.root.findByType('section').props['data-baselode-theme']).toBe('baselode');
   });
 });
 

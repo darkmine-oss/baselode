@@ -4,7 +4,8 @@
  */
 
 import { defineToolkit } from '@assistant-ui/react';
-import { Component, useMemo } from 'react';
+import { Component, useMemo, useRef } from 'react';
+import { useHostColorScheme } from '../tool-ui/hostTheme.js';
 import {
   BASELODE_TOOL_UI_CONTRACTS,
   BASELODE_TOOL_UI_KINDS,
@@ -42,9 +43,15 @@ function issueSummary(issues) {
 export function BaselodeAssistantToolState({ state, message, issues = [] }) {
   const isError = state === 'invalid' || state === 'incomplete' || state === 'error';
   const summaries = issueSummary(issues);
+  // The same light or dark as the Tool UI cards: the nearest dark/light
+  // class, else the page's scheme.
+  const rootRef = useRef(null);
+  const scheme = useHostColorScheme(rootRef);
   return (
     <section
+      ref={rootRef}
       className={`baselode-assistant-tool-state baselode-assistant-tool-state--${state}`}
+      data-baselode-theme={scheme === 'dark' ? 'baselode-dark' : 'baselode'}
       data-baselode-tool-state={state}
       role={isError ? 'alert' : 'status'}
       aria-live={isError ? 'assertive' : 'polite'}
