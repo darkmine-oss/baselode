@@ -45,11 +45,11 @@ export const SerializableBaselodeStripLogTrackSchema = z.object({
     + 'or fillArea for steps or shading). Categorical: categorical (coloured bands) or point-log.',
   ),
   colourMap: z.union([z.string(), z.record(z.string(), z.string())]).optional()
-    .describe(COLOUR_MAP_DESCRIPTION),
+    .describe(`${COLOUR_MAP_DESCRIPTION} Used by categorical bands and colorBy; not by point-log.`),
   // Colour a single numeric track by a separate categorical column (joined per
   // interval at its mid-depth). Ignored for multi-assay / categorical tracks.
   colorBy: z.string().min(1).optional()
-    .describe('Categorical column used to colour a single numeric track.'),
+    .describe('Categorical column used to colour a single numeric track (bar, markers, markers+line, or line without stepped or fillArea).'),
   // Log-scale the numeric value axis (bar / markers / markers+line / line /
   // filled-line / step-line chart types; ignored otherwise).
   logScale: z.boolean().optional()
@@ -71,7 +71,7 @@ export const SerializableBaselodeStripLogTrackSchema = z.object({
   multiProps: z.array(z.string().min(1)).optional()
     .describe('Columns drawn together by multi-line, multi-stacked, two-curve and composition tracks.'),
   propertyOptions: z.array(z.string().min(1)).optional()
-    .describe('Columns the user may switch this track to. Include the track\'s own property: if it is missing, the track starts on the first option.'),
+    .describe('Columns the user may switch this track to. Include the track\'s own property: if it is missing, the track starts on the first option. Only columns with data count; leave out tracks for empty columns.'),
   allowPropertySelection: z.boolean().optional()
     .describe('Show a property picker on this track.'),
   allowChartTypeSelection: z.boolean().optional()
@@ -100,7 +100,7 @@ export const SerializableBaselodeStripLogSchema = z.object({
     .describe(TEMPLATE_DESCRIPTION),
   showModeBar: z.boolean().optional().describe('Show the Plotly toolbar.'),
   propertyOptions: z.array(z.string().min(1)).optional()
-    .describe('Columns the user may pick from on any track; defaults to every data column. Include every track\'s property: a track whose property is missing starts on the first option.'),
+    .describe('Columns the user may pick from on any track; defaults to every column with data. Include every track\'s property: a track whose property is missing or has no data starts on the first option. Leave out tracks for empty columns.'),
   propertyMeta: z.record(z.string(), PropertyMetaSchema).optional()
     .describe('Labels and units per property, keyed by column name.'),
   deriveMetaFromRows: z.boolean().optional()
@@ -292,7 +292,8 @@ const LOG_DESCRIPTION = 'Log-scale the value axis.';
 export const SerializableBaselodeScatterPlotSchema = BaseAnalyticsSchema.extend({
   xProp: z.string().min(1).describe('Column for the x axis.'),
   yProp: z.string().min(1).describe('Column for the y axis.'),
-  colorBy: z.string().min(1).optional().describe('Column to colour points by.'),
+  colorBy: z.string().min(1).optional()
+    .describe('Categorical column to colour points by, one colour per value (up to about 10 values); not for continuous grades.'),
   colourMap: CategoricalColourMap.optional().describe(COLOUR_MAP_DESCRIPTION),
   markerColor: z.string().optional().describe(MARKER_COLOR_DESCRIPTION),
   markerSize: z.number().positive().optional().describe('Point size in pixels.'),
@@ -301,7 +302,7 @@ export const SerializableBaselodeScatterPlotSchema = BaseAnalyticsSchema.extend(
     x: z.boolean().optional().describe('Log-scale the x axis.'),
     y: z.boolean().optional().describe('Log-scale the y axis.'),
   }).optional().describe('Log axes.'),
-}).describe('Scatter plot of two numeric columns, optionally coloured by a third.');
+}).describe('Scatter plot of two numeric columns, optionally coloured by a categorical column.');
 
 export function safeParseSerializableBaselodeScatterPlot(value) {
   const parsed = SerializableBaselodeScatterPlotSchema.safeParse(value);
@@ -356,7 +357,8 @@ export const SerializableBaselodeTernaryPlotSchema = BaseAnalyticsSchema.extend(
   aProp: z.string().min(1).describe('Column for the first corner.'),
   bProp: z.string().min(1).describe('Column for the second corner.'),
   cProp: z.string().min(1).describe('Column for the third corner.'),
-  colorBy: z.string().min(1).optional().describe('Column to colour points by.'),
+  colorBy: z.string().min(1).optional()
+    .describe('Categorical column to colour points by, one colour per value (up to about 10 values); not for continuous grades.'),
   colourMap: CategoricalColourMap.optional().describe(COLOUR_MAP_DESCRIPTION),
   markerColor: z.string().optional().describe(MARKER_COLOR_DESCRIPTION),
   markerSize: z.number().positive().optional().describe('Point size in pixels.'),

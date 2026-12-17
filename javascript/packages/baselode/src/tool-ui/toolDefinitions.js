@@ -24,15 +24,15 @@ export const BASELODE_TOOL_UI_DESCRIPTIONS = Object.freeze({
     + 'elevation) with a colour scale and optional hill shading. Keep grids small: thin '
     + 'large rasters before sending them.',
   [K.SCATTER_PLOT]: 'Show a scatter plot of two numeric columns, optionally coloured by a '
-    + 'third. Use it to compare two variables, such as Au against Cu.',
+    + 'categorical column such as lithology. Use it to compare two variables, such as Au against Cu.',
   [K.HISTOGRAM_PLOT]: 'Show a histogram of one numeric column, optionally overlaid by group. '
     + 'Use it for the distribution of a single variable.',
   [K.BOX_PLOT]: 'Show a box-and-whisker plot of one numeric column, optionally one box per '
     + 'group. Use it to compare a variable across groups such as lithologies.',
   [K.VIOLIN_PLOT]: 'Show a violin plot of one numeric column, optionally one violin per group. '
     + 'Use it to compare distribution shapes across groups.',
-  [K.TERNARY_PLOT]: 'Show a ternary plot of three columns as proportions of their sum. Use it '
-    + 'for three-part compositions.',
+  [K.TERNARY_PLOT]: 'Show a ternary plot of three columns as proportions of their sum, '
+    + 'optionally coloured by a categorical column. Use it for three-part compositions.',
 });
 
 const jsonSchemaCache = new Map();

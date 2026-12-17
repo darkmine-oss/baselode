@@ -230,8 +230,8 @@ export function calculateBlockVolume(data, criteria = null) {
 /**
  * Generate a color for a property value based on its statistics.
  *
- * Missing values (null, undefined, empty strings, non-numbers on a numeric
- * scale, values outside a categorical scale) get the no-data grey, so they
+ * Missing values (see `isMissingBlockValue`), non-numbers on a numeric
+ * scale and values outside a categorical scale get the no-data grey, so they
  * never share a colour with real data.
  *
  * @param {*} value - Property value to colourise
@@ -250,8 +250,9 @@ export function getColorForValue(value, stats, THREEInstance) {
 
 // A finite number, or text that reads as one ('1.25'); otherwise null.
 function blockNumber(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value === 'string' && value.trim() !== '') {
+  if (isMissingBlockValue(value)) return null;
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') {
     const number = Number(value);
     return Number.isFinite(number) ? number : null;
   }
@@ -274,9 +275,18 @@ function categoryColour(index, count, THREEInstance) {
 
 const NO_DATA_COLOUR = '#888888';
 
-/** Whether a block value counts as missing (null, undefined or blank text). */
+// Text that block files commonly use for "no value".
+const MISSING_TOKENS = new Set(['', 'na', 'n/a', 'nan', 'null', 'none', '-']);
+
+/**
+ * Whether a block value counts as missing: null, undefined, a non-finite
+ * number, or blank or no-data text such as NA, N/A, NaN, null or -.
+ */
 export function isMissingBlockValue(value) {
-  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'number') return !Number.isFinite(value);
+  if (typeof value === 'string') return MISSING_TOKENS.has(value.trim().toLowerCase());
+  return false;
 }
 
 /**

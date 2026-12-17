@@ -226,6 +226,9 @@ describe('calculateBlockVolume', () => {
 describe('calculatePropertyStats missing values', () => {
   it('ignores blank grades and handles large models', () => {
     expect(calculatePropertyStats([{ g: 1 }, { g: ' ' }, { g: 3 }], 'g')).toMatchObject({ type: 'numeric', min: 1, max: 3 });
+    expect(calculatePropertyStats([{ g: 1 }, { g: 'NA' }, { g: 3 }], 'g')).toMatchObject({ type: 'numeric', min: 1, max: 3 });
+    expect(calculatePropertyStats([{ g: 0 }, { g: Infinity }, { g: 2 }], 'g')).toMatchObject({ type: 'numeric', min: 0, max: 2 });
+    expect(calculatePropertyStats([{ g: 'BAS' }, { g: Number.NaN }], 'g').categories).toEqual(['BAS']);
     const big = Array.from({ length: 300_000 }, (_, i) => ({ g: i }));
     expect(calculatePropertyStats(big, 'g')).toMatchObject({ min: 0, max: 299_999 });
   });
@@ -299,7 +302,7 @@ describe('getColorForValue', () => {
   it('gives single lookups and colourers the same colours', () => {
     const stats = { type: 'categorical', categories: ['a', 'b', 'c'] };
     const colourFor = createBlockColourer(stats, THREE_STUB);
-    for (const value of ['a', 'c', 'z', null, '']) {
+    for (const value of ['a', 'c', 'z', null, '', Number.NaN, 'NA']) {
       expect(colourFor(value)).toEqual(getColorForValue(value, stats, THREE_STUB));
     }
   });
