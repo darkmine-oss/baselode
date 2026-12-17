@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import { buildHistogramPlotConfig } from '../viz/histogramViz.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
-import { resolvePlotTemplate, useToolUiTemplate } from './theme.js';
+import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeHistogramPlotToolUI({
   rows = [],
@@ -28,7 +28,7 @@ export function BaselodeHistogramPlotToolUI({
       prop,
       groupBy,
       colourMap,
-      markerColor,
+      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate),
       bins,
       opacity,
       log,

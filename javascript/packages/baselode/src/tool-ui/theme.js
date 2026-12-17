@@ -50,6 +50,15 @@ export function resolvePlotTemplate(template) {
 }
 
 /**
+ * The default colour of ungrouped analytics traces for *template*: the dark
+ * palette's soft ink on 'baselode-dark', where the builders' slate default
+ * barely shows; undefined (the builder's default) otherwise.
+ */
+export function defaultMarkerColour(template) {
+  return template === 'baselode-dark' ? BASELODE_DARK.ink_soft : undefined;
+}
+
+/**
  * Class names for the element a Plotly chart draws into inside a Tool UI
  * card. style.css makes the chart's paper transparent on screen, so the card
  * (or glass) shows through, and the plot area too for Baselode templates,

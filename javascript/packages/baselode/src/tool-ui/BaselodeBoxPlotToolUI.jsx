@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import { buildBoxPlotConfig } from '../viz/boxPlotViz.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
-import { resolvePlotTemplate, useToolUiTemplate } from './theme.js';
+import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeBoxPlotToolUI({
   rows = [],
@@ -27,7 +27,7 @@ export function BaselodeBoxPlotToolUI({
       prop,
       groupBy,
       colourMap,
-      markerColor,
+      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate),
       showOutliers,
       log,
       template: resolvePlotTemplate(resolvedTemplate),

@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import { buildScatterPlotConfig } from '../viz/scatterViz.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
-import { resolvePlotTemplate, useToolUiTemplate } from './theme.js';
+import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 /**
  * React wrapper around :func:`buildScatterPlotConfig`.  Accepts the same
@@ -35,7 +35,7 @@ export function BaselodeScatterPlotToolUI({
       yProp,
       colorBy,
       colourMap,
-      markerColor,
+      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate),
       markerSize,
       markerOpacity,
       log,

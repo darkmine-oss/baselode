@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import { buildViolinPlotConfig } from '../viz/violinPlotViz.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
-import { resolvePlotTemplate, useToolUiTemplate } from './theme.js';
+import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeViolinPlotToolUI({
   rows = [],
@@ -28,7 +28,7 @@ export function BaselodeViolinPlotToolUI({
       prop,
       groupBy,
       colourMap,
-      markerColor,
+      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate),
       showBox,
       showMeanLine,
       log,

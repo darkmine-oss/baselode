@@ -179,6 +179,20 @@ describe('analytics plot frame', () => {
     );
   });
 
+  it('downloads the current title after the title changes', async () => {
+    const renderer = await render(
+      <BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" title="First" showModeBar />,
+    );
+    // Plotly 2 keeps the first button (same name) across Plotly.react.
+    const [firstButton] = renderer.root.findByType(PlotlyChart).props.config.modeBarButtonsToAdd;
+    await act(async () => {
+      renderer.update(<BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" title="Second" showModeBar />);
+    });
+    Plotly.downloadImage.mockClear();
+    firstButton.click({ data: [], layout: {}, _fullLayout: {} });
+    expect(Plotly.downloadImage.mock.calls[0][0].layout.title.text).toBe('Second');
+  });
+
   it("keeps Plotly's own download without a title or mode bar", async () => {
     const untitled = await render(<BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" showModeBar />);
     expect(untitled.root.findByType(PlotlyChart).props.config).toBeUndefined();
@@ -203,8 +217,18 @@ describe('analytics plot frame', () => {
       <BaselodeTernaryPlotToolUI rows={ROWS} aProp="au" bProp="cu" cProp="zn" />,
     );
     expect(renderer.root.findByType('article').props['data-baselode-theme']).toBe('baselode-dark');
-    const { layout } = renderer.root.findByType(PlotlyChart).props;
+    const { layout, data } = renderer.root.findByType(PlotlyChart).props;
     expect(layout.template.layout.paper_bgcolor).toBe('#1b1b1f');
+    // Ungrouped points take the dark palette's soft ink, not the light slate.
+    expect(data[0].marker.color).toBe('#c8c8b8');
+  });
+
+  it('keeps a caller marker colour on a dark host', async () => {
+    stubPage({ html: ['dark'] });
+    const renderer = await render(
+      <BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" markerColor="#ff8800" />,
+    );
+    expect(renderer.root.findByType(PlotlyChart).props.data[0].marker.color).toBe('#ff8800');
   });
 
   it('keeps an explicit template whatever the host', async () => {

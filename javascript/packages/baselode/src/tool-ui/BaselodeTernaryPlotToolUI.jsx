@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import { buildTernaryPlotConfig } from '../viz/ternaryPlotViz.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
-import { resolvePlotTemplate, useToolUiTemplate } from './theme.js';
+import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeTernaryPlotToolUI({
   rows = [],
@@ -31,7 +31,7 @@ export function BaselodeTernaryPlotToolUI({
       cProp,
       colorBy,
       colourMap,
-      markerColor,
+      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate),
       markerSize,
       markerOpacity,
       template: resolvePlotTemplate(resolvedTemplate),

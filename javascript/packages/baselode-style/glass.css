@@ -106,8 +106,8 @@
 }
 
 /* ─── Surfaces ────────────────────────────────────────────────────── */
-.glass .glass-surface,
-.glass.glass-surface {
+.glass :is(.glass-surface, .glass-surface--strong),
+.glass:is(.glass-surface, .glass-surface--strong) {
   border: 1px solid var(--glass-rim);
   border-radius: var(--glass-radius);
   background: var(--glass-sheen), var(--glass-tint);

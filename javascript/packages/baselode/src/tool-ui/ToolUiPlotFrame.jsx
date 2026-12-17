@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import Plotly from 'plotly.js-dist-min';
 import { PlotlyChart } from './PlotlyChart.jsx';
 import { getToolUiThemeName, toolUiChartClassName } from './theme.js';
@@ -22,10 +22,12 @@ export function withExportTitle(layout, title) {
 }
 
 /**
- * Mode-bar config whose camera button downloads the figure with *title*:
- * Plotly's own button would export it without one.
+ * Mode-bar config whose camera button downloads the figure with the title
+ * `titleRef` holds: Plotly's own button would export it without one. The
+ * title is read at click time because Plotly 2 keeps a mode-bar button whose
+ * name is unchanged, with its first click handler, across `Plotly.react`.
  */
-function titledDownloadConfig(title) {
+function titledDownloadConfig(titleRef) {
   return {
     modeBarButtonsToRemove: ['toImage'],
     modeBarButtonsToAdd: [{
@@ -33,7 +35,7 @@ function titledDownloadConfig(title) {
       title: 'Download plot as a PNG',
       icon: Plotly.Icons?.camera,
       click: (graph) => Plotly.downloadImage(
-        { data: graph.data, layout: withExportTitle(graph.layout, title) },
+        { data: graph.data, layout: withExportTitle(graph.layout, titleRef.current) },
         {
           format: 'png',
           filename: 'newplot',
@@ -76,9 +78,12 @@ export function ToolUiPlotFrame({
   height,
   showModeBar,
 }) {
+  const titleRef = useRef(title);
+  titleRef.current = title;
+  const titled = Boolean(title);
   const config = useMemo(
-    () => (title && showModeBar ? titledDownloadConfig(title) : undefined),
-    [title, showModeBar],
+    () => (titled && showModeBar ? titledDownloadConfig(titleRef) : undefined),
+    [titled, showModeBar],
   );
   return (
     <article
