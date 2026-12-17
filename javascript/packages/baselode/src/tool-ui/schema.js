@@ -52,7 +52,8 @@ export const SerializableBaselodeStripLogTrackSchema = z.object({
     .describe('Categorical column used to colour a single numeric track.'),
   // Log-scale the numeric value axis (bar / markers / markers+line / line /
   // filled-line / step-line chart types; ignored otherwise).
-  logScale: z.boolean().optional().describe('Log-scale the value axis.'),
+  logScale: z.boolean().optional()
+    .describe('Log-scale the value axis (bar, markers, line, markers+line and two-curve tracks only).'),
   // Hatch categorical bands with the built-in lithology pattern map.
   usePatterns: z.boolean().optional()
     .describe('Hatch categorical bands with the built-in lithology patterns.'),
@@ -137,7 +138,8 @@ export const SerializableBaselode3DSceneSchema = z.object({
     options: JsonObjectSchema.optional().describe(
       'Drawing options. To colour holes by a property give selectedAssayVariable (the property) '
       + 'and assayIntervalsByHole: { holeId: [{ from, to, value }] } with depths in metres; '
-      + 'point properties alone do not colour holes.',
+      + 'add isCategoricalVariable: true for codes such as lithology. Point properties alone '
+      + 'do not colour holes.',
     ),
   }).optional().describe('Drillhole traces.'),
   stripLogs: z.array(JsonObjectSchema).optional()

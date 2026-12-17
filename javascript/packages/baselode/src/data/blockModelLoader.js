@@ -224,9 +224,9 @@ export function calculateBlockVolume(data, criteria = null) {
 /**
  * Generate a color for a property value based on its statistics.
  *
- * Missing values (null, undefined, non-numbers on a numeric scale, values
- * outside a categorical scale) get the no-data grey, so they never share a
- * colour with real data.
+ * Missing values (null, undefined, empty strings, non-numbers on a numeric
+ * scale, values outside a categorical scale) get the no-data grey, so they
+ * never share a colour with real data.
  *
  * @param {*} value - Property value to colourise
  * @param {{type: 'numeric'|'categorical', min?: number, max?: number,
@@ -235,36 +235,46 @@ export function calculateBlockVolume(data, criteria = null) {
  * @returns {THREE.Color} Color object for the value
  */
 export function getColorForValue(value, stats, THREEInstance) {
-  if (!stats || value === null || value === undefined) return new THREEInstance.Color(NO_DATA_COLOUR);
-
-  if (stats.type === 'numeric') {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return new THREEInstance.Color(NO_DATA_COLOUR);
-    const range = stats.max - stats.min;
-    const normalized = range === 0 ? 0.5 : (value - stats.min) / range;
-    const hue = (1 - normalized) * 240; // blue=240, red=0
-    return new THREEInstance.Color().setHSL(hue / 360, 0.8, 0.5);
-  }
-
-  const categories = Array.isArray(stats.categories) ? stats.categories : [];
-  const index = categoryIndex(categories).get(value);
-  if (index === undefined) return new THREEInstance.Color(NO_DATA_COLOUR);
-  const hue = (index / Math.max(categories.length, 1)) * 360;
-  return new THREEInstance.Color().setHSL(hue / 360, 0.7, 0.5);
+  return createBlockColourer(stats, THREEInstance)(value);
 }
 
 const NO_DATA_COLOUR = '#888888';
 
-// Category -> position, built once per categories array, so colouring a large
-// model is linear rather than an indexOf per block.
-const categoryIndexCache = new WeakMap();
-function categoryIndex(categories) {
-  let lookup = categoryIndexCache.get(categories);
-  if (!lookup) {
-    lookup = new Map();
-    categories.forEach((category, index) => {
-      if (!lookup.has(category)) lookup.set(category, index);
-    });
-    categoryIndexCache.set(categories, lookup);
+/** Whether a block value counts as missing (null, undefined or blank text). */
+export function isMissingBlockValue(value) {
+  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
+}
+
+/**
+ * Return a function that colours values on one scale, like
+ * `getColorForValue`. It reads the categories once, so colouring a large
+ * model is linear; build a new one when the scale changes.
+ *
+ * @param {Object|null} stats - Property statistics
+ * @param {Object} THREEInstance - THREE.js instance for creating Color objects
+ * @returns {function(*): THREE.Color}
+ */
+export function createBlockColourer(stats, THREEInstance) {
+  const noData = () => new THREEInstance.Color(NO_DATA_COLOUR);
+  if (!stats) return noData;
+  if (stats.type === 'numeric') {
+    const range = stats.max - stats.min;
+    return (value) => {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return noData();
+      const normalized = range === 0 ? 0.5 : (value - stats.min) / range;
+      const hue = (1 - normalized) * 240; // blue=240, red=0
+      return new THREEInstance.Color().setHSL(hue / 360, 0.8, 0.5);
+    };
   }
-  return lookup;
+  const categories = Array.isArray(stats.categories) ? stats.categories : [];
+  const positions = new Map();
+  categories.forEach((category, index) => {
+    if (!positions.has(category)) positions.set(category, index);
+  });
+  const count = Math.max(categories.length, 1);
+  return (value) => {
+    const index = isMissingBlockValue(value) ? undefined : positions.get(value);
+    if (index === undefined) return noData();
+    return new THREEInstance.Color().setHSL(index / count, 0.7, 0.5);
+  };
 }

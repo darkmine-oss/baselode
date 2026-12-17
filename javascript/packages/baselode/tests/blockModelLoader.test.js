@@ -12,6 +12,7 @@ import {
   getBlockStats,
   filterBlocks,
   calculateBlockVolume,
+  createBlockColourer,
   getColorForValue,
 } from '../src/data/blockModelLoader.js';
 
@@ -262,11 +263,27 @@ describe('getColorForValue', () => {
     expect(getColorForValue('c', stats, THREE_STUB)._hsl[0]).toBeCloseTo(0.5);
   });
 
-  it('colours many categories in linear time', () => {
+  it('colours many categories in linear time with one colourer', () => {
     const categories = Array.from({ length: 80_000 }, (_, i) => `c${i}`);
-    const stats = { type: 'categorical', categories };
+    const colourFor = createBlockColourer({ type: 'categorical', categories }, THREE_STUB);
     const start = performance.now();
-    for (const category of categories) getColorForValue(category, stats, THREE_STUB);
+    for (const category of categories) colourFor(category);
     expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it('follows changes to a reused categories array', () => {
+    const categories = ['a', 'b'];
+    const stats = { type: 'categorical', categories };
+    const before = getColorForValue('a', stats, THREE_STUB)._hsl[0];
+    categories.reverse();
+    categories.push('c');
+    expect(getColorForValue('a', stats, THREE_STUB)._hsl[0]).not.toBe(before);
+    expect(getColorForValue('c', stats, THREE_STUB)._hsl).toBeDefined();
+  });
+
+  it('treats blank text as missing', () => {
+    const stats = { type: 'categorical', categories: ['', 'a'] };
+    expect(getColorForValue('', stats, THREE_STUB)._val).toBe('#888888');
+    expect(getColorForValue('  ', stats, THREE_STUB)._val).toBe('#888888');
   });
 });

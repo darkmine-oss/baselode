@@ -965,7 +965,8 @@ Import the registry from `baselode/tool-ui/registry` when an app renders results
 
 Numeric tracks accept `bar`, `markers`, `line`, `markers+line`, `heat-strip`
 and the multi-property `multi-line`, `multi-stacked`, `two-curve` and
-`composition`, plus an optional `logScale: true`. For steps or shading use
+`composition`. `logScale: true` applies to `bar`, `markers`, `line`,
+`markers+line` and `two-curve` tracks. For steps or shading use
 `line` with `stepped: true` or `fillArea: true`; the older `filled-line`,
 `step-line` and `colored-line` values still validate but draw a plain line.
 Categorical tracks accept `point-log` as an alternative to the bands, and

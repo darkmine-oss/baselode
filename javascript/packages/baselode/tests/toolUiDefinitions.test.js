@@ -188,6 +188,8 @@ describe('3D scene block colour scale', () => {
     const data = [{ au: 3 }, { au: -1 }, { au: null }, { au: 7 }];
     expect(resolveBlockStats({ data, selectedProperty: 'au' })).toMatchObject({ type: 'numeric', min: -1, max: 7 });
     expect(resolveBlockStats({ data, selectedProperty: 'au', stats: {} })).toMatchObject({ type: 'numeric' });
+    expect(resolveBlockStats({ data: [{ au: 1 }, { au: '' }, { au: 3 }], selectedProperty: 'au' }))
+      .toMatchObject({ type: 'numeric', min: 1, max: 3 });
     const rocks = [{ rock: 'BAS' }, { rock: 'SAP' }, { rock: 'BAS' }];
     expect(resolveBlockStats({ data: rocks, selectedProperty: 'rock' }))
       .toMatchObject({ type: 'categorical', categories: ['BAS', 'SAP'] });

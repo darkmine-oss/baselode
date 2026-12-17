@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Baselode3DScene from '../viz/baselode3dScene.js';
 import { createRasterOverlay } from '../viz/rasterOverlayScene.js';
+import { isMissingBlockValue } from '../data/blockModelLoader.js';
 import { getToolUiThemeName, getToolUiThemeStyle } from './theme.js';
 
 // Shared defaults: a new [] on every render would re-apply the content.
@@ -23,7 +24,7 @@ export function resolveBlockStats(blocks) {
   const values = [];
   for (const row of blocks?.data || []) {
     const value = row?.[blocks.selectedProperty];
-    if (value !== null && value !== undefined) values.push(value);
+    if (!isMissingBlockValue(value)) values.push(value);
   }
   if (values.length && values.every((value) => typeof value === 'number')) {
     let min = Infinity;
