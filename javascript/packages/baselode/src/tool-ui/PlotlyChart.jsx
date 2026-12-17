@@ -13,9 +13,9 @@ import { usePlotlyChart } from '../viz/usePlotlyChart.js';
  *
  * @param {{ data: Array<Object>, layout: Object, height?: number, showModeBar?: boolean, style?: Object }} props
  */
-export function PlotlyChart({ data, layout, height = 480, showModeBar = false, style }) {
+export function PlotlyChart({ data, layout, height = 480, showModeBar = false, style, config }) {
   const containerRef = useRef(null);
-  usePlotlyChart(containerRef, { data, layout, height, displayModeBar: showModeBar });
+  usePlotlyChart(containerRef, { data, layout, height, displayModeBar: showModeBar, config });
 
   return (
     <div

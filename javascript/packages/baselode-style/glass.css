@@ -195,6 +195,15 @@
   --baselode-tool-backdrop: var(--glass-backdrop);
 }
 
+/* A card themed against the glass around it (a dark card on light glass, or
+   a light card on dark glass) would blend with the opposite backdrop and
+   lose label contrast: keep it nearly opaque. */
+.glass .baselode-tool[data-baselode-theme='baselode-dark']:not(:is(.dark.glass, .dark .glass) *),
+:is(.dark.glass, .dark .glass) .baselode-tool[data-baselode-theme='baselode'] {
+  --baselode-tool-surface: var(--glass-sheen), color-mix(in srgb, var(--baselode-tool-bg) 94%, transparent);
+  --baselode-tool-control-bg: var(--baselode-tool-bg);
+}
+
 .glass .baselode-tool-ui-loading,
 .glass .baselode-assistant-tool-state {
   border-radius: var(--glass-radius);

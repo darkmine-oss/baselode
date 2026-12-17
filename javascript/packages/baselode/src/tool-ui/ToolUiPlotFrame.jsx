@@ -2,8 +2,48 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+import { useMemo } from 'react';
+import Plotly from 'plotly.js-dist-min';
 import { PlotlyChart } from './PlotlyChart.jsx';
 import { getToolUiThemeName, toolUiChartClassName } from './theme.js';
+
+/**
+ * *layout* with *title* drawn by Plotly, and the top margin widened for it,
+ * for an image download: the card shows the title in its HTML header, which
+ * an exported figure does not include.
+ */
+export function withExportTitle(layout, title) {
+  const margin = layout?.margin || {};
+  return {
+    ...layout,
+    title: { ...(layout?.title || {}), text: title },
+    margin: { ...margin, t: (margin.t ?? 20) + 30 },
+  };
+}
+
+/**
+ * Mode-bar config whose camera button downloads the figure with *title*:
+ * Plotly's own button would export it without one.
+ */
+function titledDownloadConfig(title) {
+  return {
+    modeBarButtonsToRemove: ['toImage'],
+    modeBarButtonsToAdd: [{
+      name: 'downloadWithTitle',
+      title: 'Download plot as a PNG',
+      icon: Plotly.Icons?.camera,
+      click: (graph) => Plotly.downloadImage(
+        { data: graph.data, layout: withExportTitle(graph.layout, title) },
+        {
+          format: 'png',
+          filename: 'newplot',
+          width: graph._fullLayout?.width,
+          height: graph._fullLayout?.height,
+        },
+      ),
+    }],
+  };
+}
 
 /**
  * The card every analytics plot Tool UI renders in: the theme's palette, an
@@ -36,6 +76,10 @@ export function ToolUiPlotFrame({
   height,
   showModeBar,
 }) {
+  const config = useMemo(
+    () => (title && showModeBar ? titledDownloadConfig(title) : undefined),
+    [title, showModeBar],
+  );
   return (
     <article
       ref={rootRef}
@@ -48,7 +92,7 @@ export function ToolUiPlotFrame({
         </header>
       )}
       <div className={`baselode-tool-plot__chart ${toolUiChartClassName(template)}`}>
-        <PlotlyChart data={data} layout={layout} height={height} showModeBar={showModeBar} />
+        <PlotlyChart data={data} layout={layout} height={height} showModeBar={showModeBar} config={config} />
       </div>
     </article>
   );

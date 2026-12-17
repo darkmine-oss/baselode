@@ -8,7 +8,14 @@ import { act, create as createTestRenderer } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('plotly.js-dist-min', () => ({
-  default: { react: vi.fn(), newPlot: vi.fn(), purge: vi.fn(), Plots: { resize: vi.fn() } },
+  default: {
+    react: vi.fn(),
+    newPlot: vi.fn(),
+    purge: vi.fn(),
+    downloadImage: vi.fn(),
+    Icons: { camera: { name: 'camera' } },
+    Plots: { resize: vi.fn() },
+  },
 }));
 
 // WebGL is unavailable here: a stand-in scene records its background.
@@ -26,7 +33,9 @@ vi.mock('../src/viz/baselode3dScene.js', () => ({
   },
 }));
 
+import Plotly from 'plotly.js-dist-min';
 import { PlotlyChart } from '../src/tool-ui/PlotlyChart.jsx';
+import { withExportTitle } from '../src/tool-ui/ToolUiPlotFrame.jsx';
 import { BaselodeScatterPlotToolUI } from '../src/tool-ui/BaselodeScatterPlotToolUI.jsx';
 import { BaselodeTernaryPlotToolUI } from '../src/tool-ui/BaselodeTernaryPlotToolUI.jsx';
 import { Baselode3DSceneToolUI } from '../src/tool-ui/Baselode3DSceneToolUI.jsx';
@@ -153,6 +162,34 @@ describe('analytics plot frame', () => {
     // opaque; only the stylesheet hides it on screen.
     expect(chart.props.layout.paper_bgcolor).toBeUndefined();
     expect(renderer.root.findByProps({ className: 'baselode-tool-plot__chart baselode-tool__chart' })).toBeTruthy();
+  });
+
+  it('downloads images with the title the header shows', async () => {
+    const renderer = await render(
+      <BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" title="Au vs Cu" showModeBar />,
+    );
+    const { config } = renderer.root.findByType(PlotlyChart).props;
+    expect(config.modeBarButtonsToRemove).toEqual(['toImage']);
+    const [button] = config.modeBarButtonsToAdd;
+    const graph = { data: [{ x: [1] }], layout: { margin: { t: 20 } }, _fullLayout: { width: 640, height: 480 } };
+    button.click(graph);
+    expect(Plotly.downloadImage).toHaveBeenCalledWith(
+      { data: graph.data, layout: { title: { text: 'Au vs Cu' }, margin: { t: 50 } } },
+      { format: 'png', filename: 'newplot', width: 640, height: 480 },
+    );
+  });
+
+  it("keeps Plotly's own download without a title or mode bar", async () => {
+    const untitled = await render(<BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" showModeBar />);
+    expect(untitled.root.findByType(PlotlyChart).props.config).toBeUndefined();
+    const hidden = await render(<BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" title="T" />);
+    expect(hidden.root.findByType(PlotlyChart).props.config).toBeUndefined();
+  });
+
+  it('widens the top margin for an exported title', () => {
+    expect(withExportTitle({ margin: { l: 60, t: 50 }, title: { x: 0.05 } }, 'T'))
+      .toEqual({ margin: { l: 60, t: 80 }, title: { x: 0.05, text: 'T' } });
+    expect(withExportTitle({}, 'T')).toEqual({ margin: { t: 50 }, title: { text: 'T' } });
   });
 
   it('has no header without a title', async () => {

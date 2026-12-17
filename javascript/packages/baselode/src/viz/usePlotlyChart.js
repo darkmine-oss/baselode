@@ -13,9 +13,10 @@ import { createPlotlyDrawLifecycle, observePlotlyResize } from './plotlyDrawLife
  * has settled when the component unmounts.
  *
  * @param {{ current: HTMLElement|null }} containerRef
- * @param {{ data?: Array<object>, layout?: object, height: number, displayModeBar?: boolean|'hover' }} figure
+ * @param {{ data?: Array<object>, layout?: object, height: number, displayModeBar?: boolean|'hover', config?: object }} figure
+ *   `config`: extra Plotly config (e.g. mode-bar buttons); keep it stable across renders.
  */
-export function usePlotlyChart(containerRef, { data, layout, height, displayModeBar }) {
+export function usePlotlyChart(containerRef, { data, layout, height, displayModeBar, config }) {
   const lifecycleRef = useRef(null);
   if (!lifecycleRef.current) {
     lifecycleRef.current = createPlotlyDrawLifecycle();
@@ -30,7 +31,7 @@ export function usePlotlyChart(containerRef, { data, layout, height, displayMode
         container,
         data || [],
         { autosize: true, ...layout, height },
-        { responsive: false, displayModeBar },
+        { ...config, responsive: false, displayModeBar },
       ));
     } catch (error) {
       console.warn('Plot render error', error);
@@ -38,7 +39,7 @@ export function usePlotlyChart(containerRef, { data, layout, height, displayMode
     return () => {
       lifecycleRef.current.purgeWhenIdle(container, Plotly, plotEpoch);
     };
-  }, [data, layout, height, displayModeBar]);
+  }, [data, layout, height, displayModeBar, config]);
 
   useEffect(() => {
     const container = containerRef.current;

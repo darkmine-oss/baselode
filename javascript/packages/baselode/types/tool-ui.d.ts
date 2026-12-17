@@ -413,4 +413,6 @@ export const PlotlyChart: ComponentType<{
   height?: number;
   showModeBar?: boolean;
   style?: Record<string, string | number>;
+  /** Extra Plotly config, such as mode-bar buttons. Keep it stable across renders. */
+  config?: Record<string, unknown>;
 }>;
