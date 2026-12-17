@@ -1694,6 +1694,49 @@ Plot collar points on a Folium map.  Returns the updated `folium.Map`.
 
 ---
 
+## baselode.tool_ui
+
+Chat Tool UI support. `tool_ui_definitions.json` is generated from the
+JavaScript zod schemas (`python scripts/sync_tool_ui_definitions.py`), so both
+packages describe the same payloads.
+
+### baselode.tool_ui.definitions
+
+| Function | Description |
+|---|---|
+| `widget_kinds()` | The eight widget kinds, in registry order |
+| `tool_name(kind)` | Default tool name, e.g. `baselode_strip_log` |
+| `resolve_tool_names(overrides=None)` | Kind to tool name for every widget, with renames; names must be unique |
+| `kind_for_tool_name(name, overrides=None)` | Widget kind for a tool name, or `None` |
+| `tool_ui_json_schema(kind)` | The payload's JSON Schema (draft 2020-12, readable by draft-07 validators) |
+| `tool_definitions(tool_names=None, kinds=None, descriptions=None)` | `[{kind, name, description, inputSchema}]` for model APIs |
+
+### baselode.tool_ui.validation
+
+Needs the `toolui` extra (`jsonschema`).
+
+| Function | Description |
+|---|---|
+| `validate_tool_ui_payload(kind, payload)` | `[{path, message}]` per problem, empty when valid: values JSON cannot hold, the JSON Schema, raster band shapes and stretch limits |
+| `check_tool_ui_payload(kind, payload)` | Returns the payload, or raises `ToolUiPayloadError` (a `ValueError` with `kind` and `issues`) |
+
+### baselode.tool_ui.builders
+
+Each builder takes a DataFrame and returns a JSON-safe payload with only the
+columns drawn. Common options: `title`, `template` (`baselode`,
+`baselode-dark`, `plotly-default`), `height`, `show_mode_bar` and `result_id`
+(a random UUID by default).
+
+| Function | Widget |
+|---|---|
+| `strip_log_payload(intervals, hole_id=None, tracks=None, property_meta=None, depth_range=None, default_depth_range=None, ...)` | `baselode_strip_log`; tracks are column names or dicts of track options |
+| `scatter_plot_payload(frame, x, y, color_by=None, colour_map=None, log_x=False, log_y=False, ...)` | `baselode_scatter_plot` |
+| `histogram_payload(frame, column, group_by=None, bins=None, log=False, ...)` | `baselode_histogram_plot` |
+| `box_plot_payload(frame, column, group_by=None, show_outliers=None, ...)` | `baselode_box_plot` |
+| `violin_plot_payload(frame, column, group_by=None, show_box=None, show_mean_line=None, ...)` | `baselode_violin_plot` |
+| `ternary_plot_payload(frame, a, b, c, color_by=None, ...)` | `baselode_ternary_plot` |
+| `json_value(value)` | One cell as plain JSON (`None` for missing) |
+
 ## baselode.datamodel
 
 Constants for the Baselode Open Data Model.

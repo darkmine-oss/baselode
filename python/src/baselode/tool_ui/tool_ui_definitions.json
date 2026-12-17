@@ -1,0 +1,1237 @@
+{
+  "tools": [
+    {
+      "kind": "strip-log",
+      "name": "baselode_strip_log",
+      "description": "Show a downhole strip log for one drillhole: tracks of assays, geophysical logs or lithology codes side by side against depth. Use it to show how values change down a hole. Put the hole's rows in hole.points and add one track per property.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "title": {
+            "description": "Heading shown above the visualisation.",
+            "type": "string"
+          },
+          "subtitle": {
+            "description": "Smaller text under the title.",
+            "type": "string"
+          },
+          "hole": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Hole id."
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {}
+                },
+                "description": "Downhole rows, one per interval or sample: depth columns (from and to in metres, or a single depth) plus one column per property. Categorical bands need from and to; for depth-only categorical samples use the point-log chart type."
+              },
+              "metadata": {
+                "description": "Extra facts about the hole, such as project or collar coordinates.",
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "points"
+            ],
+            "description": "The hole and its downhole data."
+          },
+          "tracks": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "description": "Optional id for the track, reported in track events.",
+                  "type": "string"
+                },
+                "property": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Column in hole.points to plot on this track. Depth, coordinate and id columns (from, to, depth, md, x, y, z, easting, northing, elevation, rl, hole_id, project and similar) cannot be plotted: copy them to another name first."
+                },
+                "label": {
+                  "description": "Track heading; defaults to the property name.",
+                  "type": "string"
+                },
+                "displayType": {
+                  "default": "numeric",
+                  "description": "numeric for measured values (assays, logs); categorical for codes such as lithology.",
+                  "type": "string",
+                  "enum": [
+                    "numeric",
+                    "categorical"
+                  ]
+                },
+                "chartType": {
+                  "description": "How to draw the track. Numeric: bar, markers, line, markers+line, heat-strip, or the multi-property multi-line, multi-stacked, two-curve and composition (use line with stepped or fillArea for steps or shading). Categorical: categorical (coloured bands) or point-log.",
+                  "type": "string",
+                  "enum": [
+                    "bar",
+                    "markers",
+                    "line",
+                    "markers+line",
+                    "categorical",
+                    "colored-line",
+                    "multi-line",
+                    "multi-stacked",
+                    "filled-line",
+                    "step-line",
+                    "heat-strip",
+                    "two-curve",
+                    "composition",
+                    "point-log"
+                  ]
+                },
+                "colourMap": {
+                  "description": "Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour. Used by categorical bands and colorBy; not by point-log.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                },
+                "colorBy": {
+                  "description": "Categorical column used to colour a single numeric track (bar, markers, markers+line, or line without stepped or fillArea).",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "logScale": {
+                  "description": "Log-scale the value axis (bar, markers, line, markers+line and two-curve tracks only).",
+                  "type": "boolean"
+                },
+                "usePatterns": {
+                  "description": "Hatch categorical bands with the built-in lithology patterns.",
+                  "type": "boolean"
+                },
+                "stepped": {
+                  "description": "Line tracks: draw steps that follow each interval.",
+                  "type": "boolean"
+                },
+                "fillArea": {
+                  "description": "Line tracks: shade the area back to zero.",
+                  "type": "boolean"
+                },
+                "startFromZero": {
+                  "description": "Start a numeric track's depth axis at 0 m. To line up point-log tracks too, set defaultDepthRange instead.",
+                  "type": "boolean"
+                },
+                "multiProps": {
+                  "description": "Columns drawn together by multi-line, multi-stacked, two-curve and composition tracks.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "propertyOptions": {
+                  "description": "Columns the user may switch this track to. Include the track's own property: if it is missing, the track starts on the first option. Only columns with data count; leave out tracks for empty columns.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "allowPropertySelection": {
+                  "description": "Show a property picker on this track.",
+                  "type": "boolean"
+                },
+                "allowChartTypeSelection": {
+                  "description": "Show a chart-type picker on this track.",
+                  "type": "boolean"
+                },
+                "showLegend": {
+                  "description": "Show the track legend.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "property"
+              ],
+              "description": "One column of the strip log."
+            },
+            "description": "Tracks drawn side by side, left to right."
+          },
+          "height": {
+            "description": "Height in pixels (default 420).",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1200
+          },
+          "template": {
+            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "type": "string",
+            "enum": [
+              "baselode",
+              "baselode-dark",
+              "plotly-default"
+            ]
+          },
+          "showModeBar": {
+            "description": "Show the Plotly toolbar.",
+            "type": "boolean"
+          },
+          "propertyOptions": {
+            "description": "Columns the user may pick from on any track; defaults to every column with data. Include every track's property: a track whose property is missing or has no data starts on the first option. Leave out tracks for empty columns.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "propertyMeta": {
+            "description": "Labels and units per property, keyed by column name.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "description": "Display name for the property.",
+                  "type": "string"
+                },
+                "unit": {
+                  "description": "Unit of the values, e.g. ppm or %.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sourceAttribute": {
+                  "description": "Original attribute the values came from, shown when it differs from the label.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "deriveMetaFromRows": {
+            "description": "Fill missing units from the rows' analysis_uom and analyte_attribute columns.",
+            "type": "boolean"
+          },
+          "allowPropertySelection": {
+            "description": "Show property pickers on every track.",
+            "type": "boolean"
+          },
+          "allowChartTypeSelection": {
+            "description": "Show chart-type pickers on every track.",
+            "type": "boolean"
+          },
+          "showLegend": {
+            "description": "Show track legends.",
+            "type": "boolean"
+          },
+          "depthRange": {
+            "description": "Depth window set by the caller and reapplied whenever the result changes.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "defaultDepthRange": {
+            "description": "Initial depth window; the user can zoom from it.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "id",
+          "hole",
+          "tracks"
+        ]
+      }
+    },
+    {
+      "kind": "3d-scene",
+      "name": "baselode_3d_scene",
+      "description": "Show an interactive 3D scene of drillhole traces, with optional structural discs, a block model and map images laid flat. Use it for the spatial layout of holes and models. Coordinates are projected map metres with z up.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "title": {
+            "description": "Heading shown above the visualisation.",
+            "type": "string"
+          },
+          "subtitle": {
+            "description": "Smaller text under the title.",
+            "type": "string"
+          },
+          "height": {
+            "description": "Height in pixels (default 520).",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1400
+          },
+          "background": {
+            "description": "Scene background colour.",
+            "type": "string",
+            "enum": [
+              "white",
+              "black"
+            ]
+          },
+          "controlMode": {
+            "description": "orbit (default) turns around a pivot; fly moves the camera freely.",
+            "type": "string",
+            "enum": [
+              "orbit",
+              "fly"
+            ]
+          },
+          "drillholes": {
+            "description": "Drillhole traces.",
+            "type": "object",
+            "properties": {
+              "holes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {}
+                },
+                "description": "Holes to draw: each { id, project?, points: [{ x, y, z, md, ...properties }] } in projected map coordinates (metres), z up. md is the measured depth along the hole in metres; structural discs and strip logs are placed by it."
+              },
+              "options": {
+                "description": "Drawing options. To colour holes by a property give selectedAssayVariable (the property) and assayIntervalsByHole: { holeId: [{ from, to, value }] } with depths in metres; add isCategoricalVariable: true for codes such as lithology. Point properties alone do not colour holes.",
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "holes"
+            ]
+          },
+          "stripLogs": {
+            "description": "Strip logs drawn beside holes: each { holeId, depths, values, options? } where holeId matches a drillhole id and depths (metres along the hole) and values are parallel numeric arrays of at least two pairs. options: panelWidth, lateralOffset, color, valueMin, valueMax.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "structuralDiscs": {
+            "description": "Structural discs placed on the drillholes. Needs drillholes.",
+            "type": "object",
+            "properties": {
+              "structures": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {}
+                },
+                "description": "Structural measurements: each { hole_id, depth, dip, azimuth, structure_type?, ... }, with depth in metres along the hole."
+              },
+              "options": {
+                "description": "Disc options, e.g. radius, opacity, colorMap.",
+                "type": "object",
+                "additionalProperties": {}
+              },
+              "visible": {
+                "description": "Show the discs (default true).",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "structures"
+            ]
+          },
+          "blocks": {
+            "description": "Block model.",
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {}
+                },
+                "description": "Block rows: each { x, y, z, dx, dy, dz, ...properties }, centres and sizes in metres."
+              },
+              "selectedProperty": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Block property to colour by."
+              },
+              "stats": {
+                "description": "Colour scale for the selected property: { type: numeric, min, max } or { type: categorical, categories } (categories in colour order). Computed from data when omitted. Missing values are drawn grey.",
+                "type": "object",
+                "additionalProperties": {}
+              },
+              "options": {
+                "description": "Drawing options: opacity, and autoCenter (default true, which moves the model to the origin; set false when blocks share map coordinates with drillholes).",
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "data",
+              "selectedProperty"
+            ]
+          },
+          "rasterOverlays": {
+            "description": "Map images, such as geophysics or geology, laid flat in the scene.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "description": "Overlay id.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Overlay name.",
+                  "type": "string"
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "url",
+                      "description": "Always url."
+                    },
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Image URL the browser can load."
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "url"
+                  ],
+                  "description": "Where the image comes from."
+                },
+                "bounds": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "description": "Map extent: { minX, minY, maxX, maxY } or { x, y, width, height }, in scene coordinates."
+                },
+                "elevation": {
+                  "description": "Height of the image plane (z).",
+                  "type": "number"
+                },
+                "opacity": {
+                  "description": "Opacity from 0 to 1.",
+                  "type": "number"
+                },
+                "visible": {
+                  "description": "Show the overlay (default true).",
+                  "type": "boolean"
+                },
+                "renderOrder": {
+                  "description": "Draw order among overlays.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "source",
+                "bounds"
+              ]
+            }
+          },
+          "camera": {
+            "description": "Initial camera.",
+            "type": "object",
+            "properties": {
+              "viewState": {
+                "description": "A camera view saved from the scene (getViewState) to restore; overrides framing.",
+                "type": "object",
+                "additionalProperties": {}
+              },
+              "fitToBounds": {
+                "description": "Frame the drillholes or blocks (default true).",
+                "type": "boolean"
+              },
+              "focusPadding": {
+                "description": "Framing margin as a multiple of the content size (default 1.2).",
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            }
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "kind": "geophysics-raster",
+      "name": "baselode_geophysics_raster",
+      "description": "Show a gridded geophysics image (magnetics, gravity, radiometrics, elevation) with a colour scale and optional hill shading. Keep grids small: thin large rasters before sending them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "title": {
+            "description": "Heading shown above the visualisation.",
+            "type": "string"
+          },
+          "subtitle": {
+            "description": "Smaller text under the title.",
+            "type": "string"
+          },
+          "raster": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "description": "Bands, each a grid of rows of cell values (null for no data); all bands the same shape."
+              },
+              "transform": {
+                "description": "Affine geotransform [a, b, c, d, e, f] from pixel to map coordinates.",
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 6,
+                    "maxItems": 6
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "crs": {
+                "description": "Coordinate reference system, e.g. EPSG:28350 or 28350.",
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "nodata": {
+                "description": "Cell value meaning no data.",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "bandNames": {
+                "description": "Name of each band.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "metadata": {
+                "description": "Extra facts about the raster.",
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "data"
+            ],
+            "description": "The gridded data."
+          },
+          "band": {
+            "description": "Band to show, counting from 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "units": {
+            "description": "Units of the values, e.g. nT.",
+            "type": "string"
+          },
+          "palette": {
+            "description": "Colour palette.",
+            "type": "string",
+            "enum": [
+              "viridis",
+              "magma",
+              "inferno",
+              "plasma",
+              "cividis",
+              "turbo",
+              "diverging",
+              "rainbow",
+              "magnetic",
+              "terrain",
+              "grayscale"
+            ]
+          },
+          "reversePalette": {
+            "description": "Reverse the palette.",
+            "type": "boolean"
+          },
+          "stretch": {
+            "description": "Colour stretch: relative (percentiles low/high, default 2/98), absolute (min/max values) or equalize.",
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "const": "relative",
+                    "description": "Stretch between two percentiles of the data."
+                  },
+                  "low": {
+                    "description": "Lower percentile (default 2).",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "high": {
+                    "description": "Upper percentile (default 98).",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "const": "absolute",
+                    "description": "Stretch between two data values."
+                  },
+                  "min": {
+                    "type": "number",
+                    "description": "Value at the bottom of the palette."
+                  },
+                  "max": {
+                    "type": "number",
+                    "description": "Value at the top of the palette."
+                  }
+                },
+                "required": [
+                  "mode",
+                  "min",
+                  "max"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "const": "equalize",
+                    "description": "Histogram-equalised colours."
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              }
+            ]
+          },
+          "clipRange": {
+            "description": "Older form of an absolute stretch, used when stretch is not given: values outside [min, max] take the end colours.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "hillshade": {
+            "description": "Sun shading that brings out texture.",
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "description": "Turn shading on.",
+                "type": "boolean"
+              },
+              "azimuth": {
+                "description": "Light direction in degrees from north.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 360
+              },
+              "altitude": {
+                "description": "Light height in degrees above the horizon.",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 90
+              },
+              "strength": {
+                "description": "How strongly shading darkens colours.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "zFactor": {
+                "description": "Vertical exaggeration, or auto.",
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  {
+                    "type": "string",
+                    "const": "auto"
+                  }
+                ]
+              }
+            }
+          },
+          "height": {
+            "description": "Height in pixels (default 360).",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1200
+          },
+          "showControls": {
+            "description": "Show palette, stretch and shading controls.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "raster"
+        ]
+      }
+    },
+    {
+      "kind": "scatter-plot",
+      "name": "baselode_scatter_plot",
+      "description": "Show a scatter plot of two numeric columns, optionally coloured by a categorical column such as lithology. Use it to compare two variables, such as Au against Cu.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "title": {
+            "description": "Heading shown above the visualisation.",
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "description": "Data rows, one object per sample, keyed by column name."
+          },
+          "template": {
+            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "type": "string",
+            "enum": [
+              "baselode",
+              "baselode-dark",
+              "plotly-default"
+            ]
+          },
+          "height": {
+            "description": "Height in pixels.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1200
+          },
+          "showModeBar": {
+            "description": "Show the Plotly toolbar.",
+            "type": "boolean"
+          },
+          "xProp": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Column for the x axis."
+          },
+          "yProp": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Column for the y axis."
+          },
+          "colorBy": {
+            "description": "Categorical column to colour points by, one colour per value (up to about 10 values); not for continuous grades.",
+            "type": "string",
+            "minLength": 1
+          },
+          "colourMap": {
+            "description": "Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "markerColor": {
+            "description": "Single CSS colour used when not colouring by a column.",
+            "type": "string"
+          },
+          "markerSize": {
+            "description": "Point size in pixels.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "markerOpacity": {
+            "description": "Point opacity from 0 to 1.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "log": {
+            "description": "Log axes.",
+            "type": "object",
+            "properties": {
+              "x": {
+                "description": "Log-scale the x axis.",
+                "type": "boolean"
+              },
+              "y": {
+                "description": "Log-scale the y axis.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "rows",
+          "xProp",
+          "yProp"
+        ]
+      }
+    },
+    {
+      "kind": "histogram-plot",
+      "name": "baselode_histogram_plot",
+      "description": "Show a histogram of one numeric column, optionally overlaid by group. Use it for the distribution of a single variable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "title": {
+            "description": "Heading shown above the visualisation.",
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "description": "Data rows, one object per sample, keyed by column name."
+          },
+          "template": {
+            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "type": "string",
+            "enum": [
+              "baselode",
+              "baselode-dark",
+              "plotly-default"
+            ]
+          },
+          "height": {
+            "description": "Height in pixels.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1200
+          },
+          "showModeBar": {
+            "description": "Show the Plotly toolbar.",
+            "type": "boolean"
+          },
+          "prop": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Numeric column to plot."
+          },
+          "groupBy": {
+            "description": "Categorical column to split the data into groups.",
+            "type": "string",
+            "minLength": 1
+          },
+          "colourMap": {
+            "description": "Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "markerColor": {
+            "description": "Single CSS colour used when not colouring by a column.",
+            "type": "string"
+          },
+          "bins": {
+            "description": "Number of bins.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "opacity": {
+            "description": "Bar opacity from 0 to 1.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "log": {
+            "description": "Log-scale the count axis.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "rows",
+          "prop"
+        ]
+      }
+    },
+    {
+      "kind": "box-plot",
+      "name": "baselode_box_plot",
+      "description": "Show a box-and-whisker plot of one numeric column, optionally one box per group. Use it to compare a variable across groups such as lithologies.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "title": {
+            "description": "Heading shown above the visualisation.",
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "description": "Data rows, one object per sample, keyed by column name."
+          },
+          "template": {
+            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "type": "string",
+            "enum": [
+              "baselode",
+              "baselode-dark",
+              "plotly-default"
+            ]
+          },
+          "height": {
+            "description": "Height in pixels.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1200
+          },
+          "showModeBar": {
+            "description": "Show the Plotly toolbar.",
+            "type": "boolean"
+          },
+          "prop": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Numeric column to plot."
+          },
+          "groupBy": {
+            "description": "Categorical column to split the data into groups.",
+            "type": "string",
+            "minLength": 1
+          },
+          "colourMap": {
+            "description": "Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "markerColor": {
+            "description": "Single CSS colour used when not colouring by a column.",
+            "type": "string"
+          },
+          "showOutliers": {
+            "description": "Draw outlier points.",
+            "type": "boolean"
+          },
+          "log": {
+            "description": "Log-scale the value axis.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "rows",
+          "prop"
+        ]
+      }
+    },
+    {
+      "kind": "violin-plot",
+      "name": "baselode_violin_plot",
+      "description": "Show a violin plot of one numeric column, optionally one violin per group. Use it to compare distribution shapes across groups.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "title": {
+            "description": "Heading shown above the visualisation.",
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "description": "Data rows, one object per sample, keyed by column name."
+          },
+          "template": {
+            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "type": "string",
+            "enum": [
+              "baselode",
+              "baselode-dark",
+              "plotly-default"
+            ]
+          },
+          "height": {
+            "description": "Height in pixels.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1200
+          },
+          "showModeBar": {
+            "description": "Show the Plotly toolbar.",
+            "type": "boolean"
+          },
+          "prop": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Numeric column to plot."
+          },
+          "groupBy": {
+            "description": "Categorical column to split the data into groups.",
+            "type": "string",
+            "minLength": 1
+          },
+          "colourMap": {
+            "description": "Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "markerColor": {
+            "description": "Single CSS colour used when not colouring by a column.",
+            "type": "string"
+          },
+          "showBox": {
+            "description": "Draw a box plot inside each violin.",
+            "type": "boolean"
+          },
+          "showMeanLine": {
+            "description": "Draw the mean line.",
+            "type": "boolean"
+          },
+          "log": {
+            "description": "Log-scale the value axis.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "rows",
+          "prop"
+        ]
+      }
+    },
+    {
+      "kind": "ternary-plot",
+      "name": "baselode_ternary_plot",
+      "description": "Show a ternary plot of three columns as proportions of their sum, optionally coloured by a categorical column. Use it for three-part compositions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "title": {
+            "description": "Heading shown above the visualisation.",
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "description": "Data rows, one object per sample, keyed by column name."
+          },
+          "template": {
+            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "type": "string",
+            "enum": [
+              "baselode",
+              "baselode-dark",
+              "plotly-default"
+            ]
+          },
+          "height": {
+            "description": "Height in pixels.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1200
+          },
+          "showModeBar": {
+            "description": "Show the Plotly toolbar.",
+            "type": "boolean"
+          },
+          "aProp": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Column for the first corner."
+          },
+          "bProp": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Column for the second corner."
+          },
+          "cProp": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Column for the third corner."
+          },
+          "colorBy": {
+            "description": "Categorical column to colour points by, one colour per value (up to about 10 values); not for continuous grades.",
+            "type": "string",
+            "minLength": 1
+          },
+          "colourMap": {
+            "description": "Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "markerColor": {
+            "description": "Single CSS colour used when not colouring by a column.",
+            "type": "string"
+          },
+          "markerSize": {
+            "description": "Point size in pixels.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "markerOpacity": {
+            "description": "Point opacity from 0 to 1.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "id",
+          "rows",
+          "aProp",
+          "bProp",
+          "cProp"
+        ]
+      }
+    }
+  ]
+}

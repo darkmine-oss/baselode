@@ -2,6 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+import { readFileSync } from 'node:fs';
 import Ajv from 'ajv';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
@@ -222,5 +223,13 @@ describe('3D scene block colour scale with older stats', () => {
       .toMatchObject({ type: 'categorical', categories: ['SAP', 'BAS'] });
     expect(resolveBlockStats({ data: [{ au: 5 }], selectedProperty: 'au', stats: { min: 0, max: 10 } }))
       .toMatchObject({ type: 'numeric', min: 0, max: 10 });
+  });
+});
+
+describe('Python copy of the tool definitions', () => {
+  it('matches getBaselodeToolDefinitions (run python scripts/sync_tool_ui_definitions.py after a schema change)', () => {
+    const file = new URL('../../../../python/src/baselode/tool_ui/tool_ui_definitions.json', import.meta.url);
+    const python = JSON.parse(readFileSync(file, 'utf8'));
+    expect(python).toEqual({ tools: getBaselodeToolDefinitions() });
   });
 });
