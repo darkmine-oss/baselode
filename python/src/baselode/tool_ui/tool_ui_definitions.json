@@ -185,7 +185,7 @@
             "maximum": 1200
           },
           "template": {
-            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
             "type": "string",
             "enum": [
               "baselode",
@@ -301,7 +301,7 @@
             "maximum": 1400
           },
           "background": {
-            "description": "Scene background colour.",
+            "description": "Scene background colour. Omit it to follow the light or dark theme of the app showing the scene.",
             "type": "string",
             "enum": [
               "white",
@@ -773,7 +773,7 @@
             "description": "Data rows, one object per sample, keyed by column name."
           },
           "template": {
-            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
             "type": "string",
             "enum": [
               "baselode",
@@ -883,7 +883,7 @@
             "description": "Data rows, one object per sample, keyed by column name."
           },
           "template": {
-            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
             "type": "string",
             "enum": [
               "baselode",
@@ -978,7 +978,7 @@
             "description": "Data rows, one object per sample, keyed by column name."
           },
           "template": {
-            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
             "type": "string",
             "enum": [
               "baselode",
@@ -1065,7 +1065,7 @@
             "description": "Data rows, one object per sample, keyed by column name."
           },
           "template": {
-            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
             "type": "string",
             "enum": [
               "baselode",
@@ -1156,7 +1156,7 @@
             "description": "Data rows, one object per sample, keyed by column name."
           },
           "template": {
-            "description": "Chart style: baselode (light, default), baselode-dark, or plotly-default.",
+            "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
             "type": "string",
             "enum": [
               "baselode",

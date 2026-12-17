@@ -32,7 +32,12 @@ import {
   createPlotlyDrawLifecycle,
   observePlotlyResize,
 } from '../viz/plotlyDrawLifecycle.js';
-import { getToolUiThemeName, getToolUiThemeStyle, resolvePlotTemplate } from './theme.js';
+import {
+  getToolUiThemeName,
+  resolvePlotTemplate,
+  toolUiChartClassName,
+  useToolUiTemplate,
+} from './theme.js';
 
 function normalizeDepthRange(range) {
   if (!Array.isArray(range) || range.length !== 2) return null;
@@ -415,7 +420,7 @@ function StripLogTrack({
         </div>
       )}
 
-      <div className="baselode-tool-strip-log__plot" ref={ref} />
+      <div className={`baselode-tool-strip-log__plot ${toolUiChartClassName(template)}`} ref={ref} />
 
       {legendItems.length > 0 && (
         <div className="baselode-tool-strip-log__legend">
@@ -441,7 +446,7 @@ export function BaselodeStripLogToolUI({
   hole,
   tracks,
   height = 420,
-  template = 'baselode',
+  template: templateProp,
   showModeBar = false,
   propertyOptions,
   propertyMeta,
@@ -456,6 +461,7 @@ export function BaselodeStripLogToolUI({
   onIntervalClick,
   onDepthRangeChange,
 }) {
+  const [rootRef, template] = useToolUiTemplate(templateProp);
   const classified = useMemo(
     () => classifyColumns(hole?.points || []),
     [hole]
@@ -566,17 +572,17 @@ export function BaselodeStripLogToolUI({
 
   return (
     <article
-      className="baselode-tool-strip-log"
+      ref={rootRef}
+      className="baselode-tool baselode-tool-strip-log"
       data-tool-ui-id={id}
       data-baselode-theme={getToolUiThemeName(template)}
-      style={getToolUiThemeStyle(template)}
     >
-      <header className="baselode-tool-strip-log__header">
+      <header className="baselode-tool__header baselode-tool-strip-log__header">
         <div>
-          <div className="baselode-tool-strip-log__eyebrow">{hole.id}</div>
-          <h3>{title || 'Strip log'}</h3>
+          <div className="baselode-tool__eyebrow baselode-tool-strip-log__eyebrow">{hole.id}</div>
+          <h3 className="baselode-tool__title">{title || 'Strip log'}</h3>
         </div>
-        {subtitle && <p>{subtitle}</p>}
+        {subtitle && <p className="baselode-tool__subtitle">{subtitle}</p>}
       </header>
       <div className="baselode-tool-strip-log__tracks">
         {trackState.map((track) => (

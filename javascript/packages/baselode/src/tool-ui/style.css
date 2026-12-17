@@ -1,47 +1,144 @@
 /*
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Baselode Tool UI: every widget is a `.baselode-tool` card.
+ *
+ * Palette. `data-baselode-theme` ('baselode' or 'baselode-dark') picks the
+ * `--baselode-tool-*` colours, which match the Plotly template the widget
+ * draws with. The rules have no specificity (`:where`), so any app rule that
+ * sets these variables on the widgets wins.
+ *
+ * Frame hooks. Unset by default; set them on the widgets or any ancestor to
+ * restyle every card (baselode-style's `.glass` scheme does):
+ *   --baselode-tool-font, --baselode-tool-title-font
+ *   --baselode-tool-radius, --baselode-tool-control-radius
+ *   --baselode-tool-control-bg   select background
+ *   --baselode-tool-surface      card background (any `background` value)
+ *   --baselode-tool-header-bg    header background
+ *   --baselode-tool-border-color
+ *   --baselode-tool-shadow
+ *   --baselode-tool-backdrop     a `backdrop-filter` value
  */
-.baselode-tool-strip-log {
-  border: 1px solid var(--baselode-tool-line, #d0d0d0);
-  border-radius: 8px;
-  background: var(--baselode-tool-bg, #ffffff);
-  color: var(--baselode-tool-ink, #1e293b);
-  font-family: Inter, system-ui, sans-serif;
-  overflow: hidden;
+
+/* Keep in sync with baselode_style.json palettes (checked by toolUiTheme.test.js). */
+:where(.baselode-tool) {
+  --baselode-tool-bg: #ffffff;
+  --baselode-tool-panel: #f8fafc;
+  --baselode-tool-ink: #1e293b;
+  --baselode-tool-ink-soft: #64748b;
+  --baselode-tool-grid: #e8e8e8;
+  --baselode-tool-line: #d0d0d0;
+  --baselode-tool-accent: #f59e0b;
+  --baselode-tool-muted-1: #94a3b8;
+  --baselode-tool-muted-2: #cbd5e1;
+  --baselode-tool-muted-3: #e2e8f0;
+  --baselode-tool-primary: #8b1e3f;
+  --baselode-tool-elevation: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 28px -14px rgba(15, 23, 42, 0.22);
+  color-scheme: light;
 }
+
+:where(.baselode-tool[data-baselode-theme='baselode-dark']) {
+  --baselode-tool-bg: #1b1b1f;
+  --baselode-tool-panel: #25252a;
+  --baselode-tool-ink: #f0f0e4;
+  --baselode-tool-ink-soft: #c8c8b8;
+  --baselode-tool-grid: #2a2a26;
+  --baselode-tool-line: #3a3a34;
+  --baselode-tool-accent: #ffffbb;
+  --baselode-tool-muted-1: #8a8a80;
+  --baselode-tool-muted-2: #5e5e56;
+  --baselode-tool-muted-3: #3a3a34;
+  --baselode-tool-primary: #ffffbb;
+  --baselode-tool-elevation: 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 32px -16px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
+}
+
+/* ─── Card ─────────────────────────────────────────────────────────── */
+
+.baselode-tool {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  border-radius: var(--baselode-tool-radius, 12px);
+  background: var(--baselode-tool-surface, var(--baselode-tool-bg));
+  box-shadow: var(--baselode-tool-shadow, var(--baselode-tool-elevation));
+  -webkit-backdrop-filter: var(--baselode-tool-backdrop, none);
+  backdrop-filter: var(--baselode-tool-backdrop, none);
+  color: var(--baselode-tool-ink);
+  font-family: var(--baselode-tool-font, Inter, system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.baselode-tool__header {
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  background: var(--baselode-tool-header-bg, transparent);
+}
+
+.baselode-tool__header h3,
+.baselode-tool__header p {
+  margin: 0;
+}
+
+.baselode-tool__title {
+  color: var(--baselode-tool-ink);
+  font-family: var(--baselode-tool-title-font, inherit);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.baselode-tool__eyebrow {
+  margin-bottom: 2px;
+  color: var(--baselode-tool-muted-1);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.baselode-tool__subtitle {
+  margin-top: 2px;
+  color: var(--baselode-tool-ink-soft);
+  font-size: 13px;
+}
+
+/* ─── Charts ───────────────────────────────────────────────────────── */
+
+/* Plotly paints its paper and plot area inline. On screen they give way to
+   the card (or glass); the figure keeps them, so mode-bar image downloads
+   stay opaque. The plot area stays for 'plotly-default', which colours it. */
+.baselode-tool__chart .main-svg {
+  background: transparent !important;
+}
+
+.baselode-tool__chart:not(.baselode-tool__chart--own-plot-area) :is(.bglayer .bg, .plotbg path) {
+  fill: transparent !important;
+}
+
+/* ─── Analytics plots ──────────────────────────────────────────────── */
+
+.baselode-tool-plot__chart {
+  padding: 6px 8px 8px;
+}
+
+/* ─── Strip log ────────────────────────────────────────────────────── */
 
 .baselode-tool-strip-log__header {
   display: flex;
   gap: 16px;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 14px 16px 10px;
-  border-bottom: 1px solid var(--baselode-tool-muted-3, #e2e8f0);
-  background: var(--baselode-tool-panel, #f8fafc);
 }
 
-.baselode-tool-strip-log__header h3,
-.baselode-tool-strip-log__header p {
-  margin: 0;
-}
-
-.baselode-tool-strip-log__header h3 {
-  font-size: 16px;
-  line-height: 1.3;
-}
-
-.baselode-tool-strip-log__header p {
-  color: var(--baselode-tool-ink-soft, #64748b);
-  font-size: 13px;
-}
-
-.baselode-tool-strip-log__eyebrow {
-  color: var(--baselode-tool-muted-1, #94a3b8);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: uppercase;
+.baselode-tool-strip-log__header .baselode-tool__subtitle {
+  margin-top: 0;
+  text-align: right;
 }
 
 .baselode-tool-strip-log__tracks {
@@ -52,7 +149,7 @@
 
 .baselode-tool-strip-log__track {
   min-width: 0;
-  border-right: 1px solid var(--baselode-tool-muted-3, #e2e8f0);
+  border-right: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
   padding-bottom: 12px;
 }
 
@@ -61,23 +158,23 @@
 }
 
 .baselode-tool-strip-log__track-title {
-  padding: 8px 12px 0;
+  padding: 12px 14px 0;
+  color: var(--baselode-tool-ink);
   font-size: 13px;
-  font-weight: 700;
-  color: var(--baselode-tool-ink, #1e293b);
+  font-weight: 600;
 }
 
 .baselode-tool-strip-log__controls {
   display: grid;
   gap: 10px;
-  padding: 10px 12px 0;
+  padding: 10px 14px 4px;
 }
 
 .baselode-tool-strip-log__control {
   display: grid;
   gap: 4px;
+  color: var(--baselode-tool-ink-soft);
   font-size: 12px;
-  color: var(--baselode-tool-ink-soft, #64748b);
 }
 
 .baselode-tool-strip-log__control span {
@@ -85,45 +182,63 @@
 }
 
 .baselode-tool-strip-log__control select {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  border: 1px solid var(--baselode-tool-line, #d0d0d0);
-  border-radius: 6px;
-  background: var(--baselode-tool-bg, #ffffff);
-  color: var(--baselode-tool-ink, #1e293b);
+  min-height: 34px;
+  padding: 7px 30px 7px 11px;
+  border: 1px solid var(--baselode-tool-line);
+  border-radius: var(--baselode-tool-control-radius, 8px);
+  /* A chevron drawn in the text colour, so it follows the theme. */
+  background-color: var(--baselode-tool-control-bg, var(--baselode-tool-bg));
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  color: var(--baselode-tool-ink);
+  font: inherit;
   font-size: 13px;
-  padding: 8px 10px;
+  cursor: pointer;
+  transition: border-color 120ms ease;
 }
 
-.baselode-tool-strip-log__control select:focus {
-  outline: 2px solid var(--baselode-tool-accent, #f59e0b);
+.baselode-tool-strip-log__control select:hover {
+  border-color: var(--baselode-tool-muted-1);
+}
+
+.baselode-tool-strip-log__control select:focus-visible {
+  outline: 2px solid var(--baselode-tool-accent);
   outline-offset: 1px;
 }
 
 .baselode-tool-strip-log__plot {
   min-height: 240px;
-  color: var(--baselode-tool-ink-soft, #64748b);
+  color: var(--baselode-tool-ink-soft);
   font-size: 13px;
 }
 
 .baselode-tool-strip-log__legend {
   display: grid;
   gap: 8px;
-  padding: 4px 12px 0;
+  padding: 4px 14px 0;
 }
 
 .baselode-tool-strip-log__legend-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--baselode-tool-ink, #1e293b);
+  color: var(--baselode-tool-ink);
   font-size: 12px;
 }
 
 .baselode-tool-strip-log__legend-swatch {
+  flex: 0 0 auto;
   width: 12px;
   height: 12px;
   border-radius: 999px;
-  box-shadow: inset 0 0 0 1px var(--baselode-tool-line, #d0d0d0);
+  box-shadow: inset 0 0 0 1px var(--baselode-tool-line);
 }
 
 @media (max-width: 640px) {
@@ -132,84 +247,82 @@
     display: block;
   }
 
+  .baselode-tool-strip-log__header .baselode-tool__subtitle {
+    margin-top: 2px;
+    text-align: left;
+  }
+
   .baselode-tool-strip-log__track {
     border-right: 0;
-    border-bottom: 1px solid var(--baselode-tool-muted-3, #e2e8f0);
+    border-bottom: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  }
+
+  .baselode-tool-strip-log__track:last-child {
+    border-bottom: 0;
   }
 }
 
-.baselode-tool-3d-scene {
-  border: 1px solid var(--baselode-tool-line, #d0d0d0);
-  border-radius: 8px;
-  background: var(--baselode-tool-bg, #ffffff);
-  color: var(--baselode-tool-ink, #1e293b);
-  font-family: Inter, system-ui, sans-serif;
-  overflow: hidden;
-}
+/* ─── 3D scene and notices ─────────────────────────────────────────── */
 
-.baselode-tool-3d-scene__header {
-  padding: 14px 16px 10px;
-  border-bottom: 1px solid var(--baselode-tool-muted-3, #e2e8f0);
-  background: var(--baselode-tool-panel, #f8fafc);
-}
-
-.baselode-tool-3d-scene__header h3,
-.baselode-tool-3d-scene__header p {
+.baselode-tool__notice,
+.baselode-tool-3d-scene__error {
+  padding: 10px 18px;
+  border-bottom: 1px solid light-dark(#fecaca, rgba(248, 113, 113, 0.35));
+  background: light-dark(#fef2f2, rgba(127, 29, 29, 0.3));
+  color: light-dark(#991b1b, #fca5a5);
+  font-size: 13px;
   margin: 0;
 }
 
-.baselode-tool-3d-scene__header h3 {
-  font-size: 16px;
-  line-height: 1.3;
-}
-
-.baselode-tool-3d-scene__header p {
-  color: var(--baselode-tool-ink-soft, #64748b);
-  font-size: 13px;
-}
-
-.baselode-tool-3d-scene__error {
-  padding: 10px 16px;
-  border-bottom: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #991b1b;
-  font-size: 13px;
-}
-
 .baselode-tool-3d-scene__viewport {
+  position: relative;
   width: 100%;
   min-height: 320px;
-  position: relative;
-  background: var(--baselode-tool-bg, #ffffff);
+  background: var(--baselode-tool-bg);
 }
 
 .baselode-tool-3d-scene__viewport canvas {
   display: block;
 }
 
-.baselode-tool-geophysics-raster {
-  border: 1px solid var(--baselode-tool-line, #d0d0d0);
-  border-radius: 8px;
+/* ─── Loading and assistant states ─────────────────────────────────── */
+
+.baselode-tool-ui-loading {
+  position: relative;
   overflow: hidden;
+  border: 1px solid var(--baselode-tool-border-color, rgba(148, 163, 184, 0.3));
+  border-radius: var(--baselode-tool-radius, 12px);
+  background: rgba(148, 163, 184, 0.08);
 }
 
-.baselode-tool-geophysics-raster__header {
-  padding: 14px 16px 10px;
-  background: var(--baselode-tool-panel, #f8fafc);
-  color: var(--baselode-tool-ink, #1e293b);
+.baselode-tool-ui-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(148, 163, 184, 0.16) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: baselode-tool-shimmer 1.6s ease-in-out infinite;
 }
 
-.baselode-tool-geophysics-raster__header h3,
-.baselode-tool-geophysics-raster__header p { margin: 0; }
-.baselode-tool-geophysics-raster__header p { color: var(--baselode-tool-ink-soft, #64748b); font-size: 13px; }
+@keyframes baselode-tool-shimmer {
+  to { transform: translateX(100%); }
+}
 
 .baselode-assistant-tool-state {
-  border: 1px solid var(--baselode-tool-line, #d0d0d0);
-  border-radius: 8px;
-  padding: 12px 14px;
-  background: var(--baselode-tool-panel, #f8fafc);
-  color: var(--baselode-tool-ink-soft, #64748b);
-  font: 13px/1.45 Inter, system-ui, sans-serif;
+  border: 1px solid var(--baselode-tool-border-color, light-dark(#e2e8f0, #3a3a34));
+  border-radius: var(--baselode-tool-radius, 12px);
+  padding: 12px 16px;
+  background: light-dark(#f8fafc, #25252a);
+  color: light-dark(#64748b, #c8c8b8);
+  font: 13px/1.45 var(--baselode-tool-font, Inter, system-ui, sans-serif);
+}
+
+.baselode-assistant-tool-state[data-baselode-theme='baselode'] {
+  color-scheme: light;
+}
+
+.baselode-assistant-tool-state[data-baselode-theme='baselode-dark'] {
+  color-scheme: dark;
 }
 
 .baselode-assistant-tool-state p {
@@ -220,17 +333,49 @@
   margin-top: 8px;
 }
 
+.baselode-assistant-tool-state summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
 .baselode-assistant-tool-state ul {
   margin: 6px 0 0;
   padding-left: 20px;
 }
 
+.baselode-assistant-tool-state--running p::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: currentColor;
+  vertical-align: 1px;
+  animation: baselode-tool-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes baselode-tool-pulse {
+  50% { opacity: 0.25; }
+}
+
 .baselode-assistant-tool-state--invalid,
 .baselode-assistant-tool-state--incomplete,
 .baselode-assistant-tool-state--error {
-  border-color: #fecaca;
-  background: #fef2f2;
-  color: #991b1b;
+  border-color: light-dark(#fecaca, rgba(248, 113, 113, 0.35));
+  background: light-dark(#fef2f2, rgba(127, 29, 29, 0.3));
+  color: light-dark(#991b1b, #fca5a5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .baselode-tool-ui-loading::after,
+  .baselode-assistant-tool-state--running p::before {
+    animation: none;
+  }
+
+  .baselode-tool-ui-loading::after {
+    display: none;
+  }
 }
 
 /* GeophysicsRasterViewer rules, repeated here because this stylesheet is

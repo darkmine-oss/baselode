@@ -5,6 +5,7 @@
 
 import { useState } from 'react';
 import { GeophysicsRasterViewer } from '../viz/GeophysicsRasterViewer.jsx';
+import { getToolUiThemeName, useToolUiTemplate } from './theme.js';
 
 /**
  * Render a serializable geophysics raster result in assistant and app UIs.
@@ -28,6 +29,8 @@ export function BaselodeGeophysicsRasterToolUI({
   showControls = false,
   onViewChange,
 }) {
+  // No chart template of its own: the frame follows the host page.
+  const [rootRef, frameTemplate] = useToolUiTemplate(undefined);
   const propsView = { palette, reversePalette, stretch, clipRange, hillshade };
   const propsKey = JSON.stringify(propsView);
   // The Tool UI owns the display state so controls work even when
@@ -44,10 +47,14 @@ export function BaselodeGeophysicsRasterToolUI({
     onViewChange?.(next);
   };
   return (
-    <section className="baselode-tool-geophysics-raster">
-      {(title || subtitle) && <header className="baselode-tool-geophysics-raster__header">
-        {title && <h3>{title}</h3>}
-        {subtitle && <p>{subtitle}</p>}
+    <section
+      ref={rootRef}
+      className="baselode-tool baselode-tool-geophysics-raster"
+      data-baselode-theme={getToolUiThemeName(frameTemplate)}
+    >
+      {(title || subtitle) && <header className="baselode-tool__header baselode-tool-geophysics-raster__header">
+        {title && <h3 className="baselode-tool__title">{title}</h3>}
+        {subtitle && <p className="baselode-tool__subtitle">{subtitle}</p>}
       </header>}
       <GeophysicsRasterViewer
         raster={raster}

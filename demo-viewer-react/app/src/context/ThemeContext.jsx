@@ -8,16 +8,29 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 // so the choice survives reloads, and falls back to the OS preference
 // otherwise.  Toggles a `.light` / `.dark` class on `<html>` so any
 // page-level CSS (and the baselode wrapper components' custom
-// properties) can re-theme through a single switch.
+// properties) can re-theme through a single switch.  Liquid glass is a
+// separate on/off choice over either theme (`.glass` on `<html>`).
 
 const STORAGE_KEY = 'baselode-demo-viewer-theme';
+const GLASS_STORAGE_KEY = 'baselode-demo-viewer-glass';
 const VALID = new Set(['dark', 'light']);
 
 const ThemeContext = createContext({
   theme: 'light',
   toggleTheme: () => {},
   setTheme: () => {},
+  glass: false,
+  setGlass: () => {},
 });
+
+function readInitialGlass() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(GLASS_STORAGE_KEY) === 'on';
+  } catch (e) {
+    return false;
+  }
+}
 
 function readInitialTheme() {
   if (typeof window === 'undefined') return 'light';
@@ -35,6 +48,16 @@ function readInitialTheme() {
 
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(readInitialTheme);
+  const [glass, setGlass] = useState(readInitialGlass);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('glass', glass);
+    try {
+      localStorage.setItem(GLASS_STORAGE_KEY, glass ? 'on' : 'off');
+    } catch (e) {
+      /* ignore */
+    }
+  }, [glass]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -56,7 +79,7 @@ export function ThemeProvider({ children }) {
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme, glass, setGlass }}>
       {children}
     </ThemeContext.Provider>
   );

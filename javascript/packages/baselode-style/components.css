@@ -4,7 +4,7 @@
  *
  * Shared widget styles built on the design tokens (ghost/primary buttons,
  * banners, caps labels), and the mapping of the tokens onto the baselode
- * panel components' --baselode-* theming hooks.
+ * panel and Tool UI --baselode-* theming hooks.
  * Both themes share the same selectors; values resolve through the token vars.
  */
 
@@ -119,4 +119,10 @@
   --baselode-popover-fg: var(--color-on-surface);
   --baselode-popover-border: var(--color-outline-variant);
   --baselode-popover-accent: var(--color-on-surface-variant);
+  /* baselode Tool UI cards: the look's fonts and corners. Their colours
+     follow the chart theme each card draws with. */
+  --baselode-tool-font: var(--font-sans);
+  --baselode-tool-title-font: var(--font-display);
+  --baselode-tool-radius: var(--radius);
+  --baselode-tool-control-radius: var(--radius);
 }

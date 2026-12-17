@@ -27,7 +27,7 @@ const MENU = [
 function Sidebar() {
   const location = useLocation();
   const { zoomLevel } = useZoomContext();
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, glass, setGlass } = useTheme();
 
   return (
     <nav className="sidebar">
@@ -78,6 +78,17 @@ function Sidebar() {
           >
             <MoonIcon />
           </button>
+          <span className="theme-toggle-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className={`theme-toggle-btn${glass ? ' active' : ''}`}
+            onClick={() => setGlass(!glass)}
+            aria-pressed={glass}
+            aria-label="Liquid glass"
+            title="Liquid glass"
+          >
+            <GlassIcon />
+          </button>
         </div>
         <Link to="/attribution" className={`source-link${location.pathname === '/attribution' ? ' active' : ''}`}>
           Data Attribution
@@ -110,6 +121,15 @@ function MoonIcon() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+    </svg>
+  );
+}
+
+function GlassIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 2.7c3.6 4.1 6 7.4 6 10.3a6 6 0 0 1-12 0c0-2.9 2.4-6.2 6-10.3z" />
+      <path d="M9.2 13.6a2.9 2.9 0 0 0 2.4 2.6" />
     </svg>
   );
 }
