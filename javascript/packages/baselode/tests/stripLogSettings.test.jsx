@@ -373,3 +373,33 @@ describe('strip-log Tool UI requested assays and depth windows', () => {
     }
   });
 });
+
+describe('strip-log Tool UI assay checklist choices', () => {
+  const wide = {
+    id: 'DH6',
+    points: [...hole.points.map((row, index) => ({ ...row, ni: 10 + index })), { zn: 4 }, { from: 9, to: 7, zn: 5 }],
+  };
+
+  it('keeps a requested assay as a choice after it is unticked, and leaves out undrawable columns', async () => {
+    const onTrackChange = vi.fn();
+    const renderer = await act(async () => create(
+      <BaselodeStripLogToolUI
+        hole={wide}
+        tracks={[{ id: 'm', property: 'au', chartType: 'multi-line', propertyOptions: ['au', 'ni', 'zn'], multiProps: ['au', 'cu'] }]}
+        allowPropertySelection
+        onTrackChange={onTrackChange}
+      />,
+      { createNodeMock: nodeMock },
+    ));
+    await openSettings(renderer);
+    const checklist = () => renderer.root.findByProps({ className: 'plot-settings-field plot-settings-assays' });
+    const labels = () => checklist().findAllByProps({ className: 'plot-toggle' }).map((node) => text(node));
+    expect(labels()).toEqual(['au', 'ni', 'cu']);
+    const cu = () => checklist().findAllByType('input')[2];
+    await act(async () => cu().props.onChange({ target: { checked: false } }));
+    expect(onTrackChange.mock.lastCall[0].multiProps).toEqual(['au']);
+    expect(labels()).toEqual(['au', 'ni', 'cu']);
+    await act(async () => cu().props.onChange({ target: { checked: true } }));
+    expect(onTrackChange.mock.lastCall[0].multiProps).toEqual(['au', 'cu']);
+  });
+});
