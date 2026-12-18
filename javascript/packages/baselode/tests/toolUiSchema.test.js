@@ -206,7 +206,7 @@ describe('Tool UI serializable schemas', () => {
           options: {
             selectedAssayVariable: 'lith',
             isCategoricalVariable: true,
-            assayIntervalsByHole: { h1: [{ from: 0, to: 10, value: 'BIF' }, { from: 10, to: 20, value: null }] },
+            assayIntervalsByHole: { h1: [{ from: 0, to: 10, value: 'BIF' }, { from: 10, to: 20, value: null }, { from: 20, to: 30 }] },
             categoryColorMap: { BIF: '#c0392b' },
             scaleMode: 'linear',
             futureOption: 1,
@@ -223,7 +223,7 @@ describe('Tool UI serializable schemas', () => {
         blocks: {
           data: [{ x: 0, y: 0, z: 0, dx: 10, dy: 10, dz: 5, au: 'NA' }],
           selectedProperty: 'au',
-          stats: { type: 'numeric', min: 0, max: 5 },
+          stats: { type: 'numeric', min: null, max: null },
           options: { autoCenter: false, offset: { z: -100 } },
         },
         rasterOverlays: [{ source: { type: 'url', url: 'tmi.png' }, bounds: { x: 0, y: 0, width: 100, height: 50 }, opacity: 0.6 }],
@@ -263,6 +263,15 @@ describe('Tool UI serializable schemas', () => {
         .toEqual(['rasterOverlays.0.bounds: Raster bounds must have maxX > minX and maxY > minY.']);
       expect(issues({ rasterOverlays: [{ source: { type: 'url', url: 'u' }, bounds: { x: 0, y: 0 } }] })[0])
         .toMatch(/^rasterOverlays\.0\.bounds/);
+      // The scene reads width and height whenever either is given.
+      for (const extra of [{ width: 0 }, { height: 5 }]) {
+        expect(issues({ rasterOverlays: [{ source: { type: 'url', url: 'u' }, bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10, ...extra } }] })[0])
+          .toMatch(/^rasterOverlays\.0\.bounds: Raster bounds with width or height/);
+      }
+      expect(issues({ rasterOverlays: [{ source: { type: 'url', url: 'u' }, bounds: { minX: 5, minY: 0, maxX: 1, maxY: 1, width: 4, height: 1 } }] }))
+        .toEqual([]);
+      expect(issues({ drillholes: { holes: [HOLE] }, stripLogs: [{ holeId: 'H1', depths: [0, 10], values: [1, null] }] }))
+        .toEqual(['stripLogs.0.values: A strip log needs at least two depths with values.']);
       expect(issues({ drillholes: { holes: [HOLE] }, camera: { viewState: { camera: { x: 1, y: 2 }, target: { x: 0, y: 0, z: 0 } } } }))
         .toEqual(['camera.viewState.camera.z: Invalid input: expected number, received undefined']);
     });

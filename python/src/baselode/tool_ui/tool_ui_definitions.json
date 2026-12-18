@@ -414,7 +414,7 @@
                             "description": "Bottom of the interval, metres along the hole. Intervals with to <= from are not drawn."
                           },
                           "value": {
-                            "description": "Value of the selected property: a number, or a code when isCategoricalVariable is true. Null or empty values are not drawn.",
+                            "description": "Value of the selected property: a number, or a code when isCategoricalVariable is true. Null or empty values are not drawn. Not needed with __HAS_ASSAY__.",
                             "type": [
                               "string",
                               "number",
@@ -425,8 +425,7 @@
                         },
                         "required": [
                           "from",
-                          "to",
-                          "value"
+                          "to"
                         ],
                         "additionalProperties": {}
                       }
@@ -805,12 +804,18 @@
                     ]
                   },
                   "min": {
-                    "description": "Lowest value of a numeric scale.",
-                    "type": "number"
+                    "description": "Lowest value of a numeric scale. Computed from data when missing.",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
                   },
                   "max": {
-                    "description": "Highest value of a numeric scale.",
-                    "type": "number"
+                    "description": "Highest value of a numeric scale. Computed from data when missing.",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
                   },
                   "categories": {
                     "description": "Categories of a categorical scale, in colour order.",
@@ -962,7 +967,7 @@
                       "additionalProperties": {}
                     }
                   ],
-                  "description": "Map extent in scene coordinates: { minX, minY, maxX, maxY } or { x, y, width, height }."
+                  "description": "Map extent in scene coordinates: { minX, minY, maxX, maxY } or { x, y, width, height }. Bounds with width or height are read as the second form."
                 },
                 "elevation": {
                   "description": "Height of the image plane (z).",

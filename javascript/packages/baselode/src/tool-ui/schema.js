@@ -164,9 +164,9 @@ const SceneHoleSchema = z.looseObject({
 const ColourIntervalSchema = z.looseObject({
   from: z.number().describe('Top of the interval, metres along the hole.'),
   to: z.number().describe('Bottom of the interval, metres along the hole. Intervals with to <= from are not drawn.'),
-  value: PrimitiveJsonSchema.describe(
+  value: PrimitiveJsonSchema.optional().describe(
     'Value of the selected property: a number, or a code when isCategoricalVariable is true. '
-    + 'Null or empty values are not drawn.',
+    + 'Null or empty values are not drawn. Not needed with __HAS_ASSAY__.',
   ),
 });
 
@@ -217,9 +217,16 @@ const SceneStripLogSchema = z.looseObject({
   values: z.array(z.number().nullable()).min(2)
     .describe('Numeric values, one per depth. Null values are skipped; at least two pairs must remain.'),
   options: StripLogOptionsSchema.optional().describe('Panel options.'),
-}).refine((log) => log.depths.length === log.values.length, {
-  message: 'depths and values must have the same length.',
-  path: ['values'],
+}).superRefine((log, ctx) => {
+  if (log.depths.length !== log.values.length) {
+    ctx.addIssue({ code: 'custom', message: 'depths and values must have the same length.', path: ['values'] });
+    return;
+  }
+  // The scene drops pairs with a missing depth or value and needs two left.
+  const pairs = log.depths.filter((depth, i) => depth !== null && log.values[i] !== null).length;
+  if (log.depths.length >= 2 && pairs < 2) {
+    ctx.addIssue({ code: 'custom', message: 'A strip log needs at least two depths with values.', path: ['values'] });
+  }
 });
 
 const StructureSchema = z.looseObject({
@@ -261,8 +268,8 @@ const BlockSchema = z.looseObject({
 
 const BlockStatsSchema = z.looseObject({
   type: z.enum(['numeric', 'categorical']).optional().describe('Kind of colour scale.'),
-  min: z.number().optional().describe('Lowest value of a numeric scale.'),
-  max: z.number().optional().describe('Highest value of a numeric scale.'),
+  min: z.number().nullish().describe('Lowest value of a numeric scale. Computed from data when missing.'),
+  max: z.number().nullish().describe('Highest value of a numeric scale. Computed from data when missing.'),
   categories: z.array(PrimitiveJsonSchema).optional().describe('Categories of a categorical scale, in colour order.'),
 });
 
@@ -293,7 +300,26 @@ const RasterBoundsSchema = z.union([
     width: z.number().positive().describe('Width, in scene units.'),
     height: z.number().positive().describe('Height, in scene units.'),
   }),
-]).describe('Map extent in scene coordinates: { minX, minY, maxX, maxY } or { x, y, width, height }.');
+]).superRefine((bounds, ctx) => {
+  // The scene reads { x, y, width, height } whenever width or height is
+  // given, or x without maxX (normalizeBounds), so check that form then.
+  if (!usesSizedBounds(bounds)) return;
+  const positive = (value) => typeof value === 'number' && value > 0;
+  const optionalNumber = (value) => value === undefined || typeof value === 'number';
+  if (!positive(bounds.width) || !positive(bounds.height) || !optionalNumber(bounds.x) || !optionalNumber(bounds.y)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Raster bounds with width or height need a positive width and height (and numeric x and y when given).',
+    });
+  }
+}).describe(
+  'Map extent in scene coordinates: { minX, minY, maxX, maxY } or { x, y, width, height }. '
+  + 'Bounds with width or height are read as the second form.',
+);
+
+function usesSizedBounds(bounds) {
+  return 'width' in bounds || 'height' in bounds || ('x' in bounds && !('maxX' in bounds));
+}
 
 const ViewStateSchema = z.looseObject({
   camera: XyzSchema.describe('Camera position.'),

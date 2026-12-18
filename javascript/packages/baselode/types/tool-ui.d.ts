@@ -130,7 +130,7 @@ export interface BaselodeSceneHole {
 export interface BaselodeSceneColourInterval {
   from: number;
   to: number;
-  value: string | number | boolean | null;
+  value?: string | number | boolean | null;
   [key: string]: unknown;
 }
 
@@ -203,8 +203,8 @@ export interface BaselodeSceneBlock {
 
 export interface BaselodeSceneBlockStats {
   type?: 'numeric' | 'categorical';
-  min?: number;
-  max?: number;
+  min?: number | null;
+  max?: number | null;
   categories?: Array<string | number | boolean | null>;
   [key: string]: unknown;
 }

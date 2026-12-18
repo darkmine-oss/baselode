@@ -155,10 +155,18 @@ def _scene_issues(payload, issues):
     for index, log in enumerate(logs if isinstance(logs, list) else []):
         depths = log.get("depths") if isinstance(log, dict) else None
         values = log.get("values") if isinstance(log, dict) else None
-        if isinstance(depths, list) and isinstance(values, list) and len(depths) != len(values):
+        if not (isinstance(depths, list) and isinstance(values, list)):
+            continue
+        if len(depths) != len(values):
             issues.append({
                 "path": f"stripLogs[{index}].values",
                 "message": "depths and values must have the same length.",
+            })
+        elif len(depths) >= 2 and sum(depth is not None and value is not None for depth, value in zip(depths, values)) < 2:
+            # The scene drops pairs with a missing depth or value and needs two left.
+            issues.append({
+                "path": f"stripLogs[{index}].values",
+                "message": "A strip log needs at least two depths with values.",
             })
     overlays = payload.get("rasterOverlays")
     for index, overlay in enumerate(overlays if isinstance(overlays, list) else []):
@@ -167,14 +175,24 @@ def _scene_issues(payload, issues):
             continue
         edges = [bounds.get(key) for key in ("minX", "minY", "maxX", "maxY")]
         if not all(_number(edge) for edge in edges):
+            # Only { x, y, width, height } can match; the JSON Schema checks it.
             continue
         min_x, min_y, max_x, max_y = edges
-        # The schema also accepts { x, y, width, height }; such bounds are valid either way.
-        sized = (
-            all(_number(bounds.get(key)) and bounds.get(key) > 0 for key in ("width", "height"))
-            and all(key not in bounds or _number(bounds[key]) for key in ("x", "y"))
-        )
-        if not (max_x > min_x and max_y > min_y) and not sized:
+        # The scene reads { x, y, width, height } whenever width or height is
+        # given, or x without maxX, so check that form then.
+        sized_form = "width" in bounds or "height" in bounds or ("x" in bounds and "maxX" not in bounds)
+        if sized_form:
+            sized = (
+                all(_number(bounds.get(key)) and bounds.get(key) > 0 for key in ("width", "height"))
+                and all(key not in bounds or _number(bounds[key]) for key in ("x", "y"))
+            )
+            if not sized:
+                issues.append({
+                    "path": f"rasterOverlays[{index}].bounds",
+                    "message": "Raster bounds with width or height need a positive width and height "
+                               "(and numeric x and y when given).",
+                })
+        elif not (max_x > min_x and max_y > min_y):
             issues.append({
                 "path": f"rasterOverlays[{index}].bounds",
                 "message": "Raster bounds must have maxX > minX and maxY > minY.",
@@ -188,8 +206,8 @@ def validate_tool_ui_payload(kind, payload):
     pandas values); if so, checks the JSON against the widget's JSON Schema
     and the rules the schema cannot express: raster band shapes and
     increasing stretch limits; for the 3D scene, colour intervals for the
-    selected property, strip logs with one value per depth, and increasing
-    overlay bounds.
+    selected property, strip logs with two or more depths with values and
+    one value per depth, and overlay bounds the scene can read.
 
     Parameters
     ----------
