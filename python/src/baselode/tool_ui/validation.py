@@ -14,6 +14,7 @@ Needs the ``toolui`` extra (``pip install baselode[toolui]``), which provides
 
 import json
 import math
+import sys
 
 import baselode.tool_ui.definitions
 
@@ -73,6 +74,11 @@ def _json_issues(value, parts, issues):
     if value is None or isinstance(value, (bool, str)):
         return
     if isinstance(value, int):
+        if abs(value) > sys.float_info.max:
+            issues.append({
+                "path": _path(parts),
+                "message": "integer is too large for a JSON number; the browser reads it as infinity",
+            })
         return
     if isinstance(value, float):
         if not math.isfinite(value):

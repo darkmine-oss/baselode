@@ -78,9 +78,11 @@ export function getHoleVerticalExtent(points) {
  * @param {number|null} depthScale - measured depth at toe used to anchor depth=0 at the
  *   collar and scale positions correctly along the hole.  When null the depths are
  *   auto-scaled between their own min/max (legacy behaviour).
+ * @param {number} [depthStart=0] - measured depth at the collar, for traces that
+ *   do not start at 0; used with depthScale.
  * @returns {THREE.Vector3[]} panel-local points (Z = 0.01 to sit in front of the panel)
  */
-export function buildStripLogLinePoints(depths, values, panelWidth, panelHeight, valueMin, valueMax, depthScale) {
+export function buildStripLogLinePoints(depths, values, panelWidth, panelHeight, valueMin, valueMax, depthScale, depthStart = 0) {
   if (!Array.isArray(depths) || !Array.isArray(values)) return [];
 
   const len = Math.min(depths.length, values.length);
@@ -92,11 +94,13 @@ export function buildStripLogLinePoints(depths, values, panelWidth, panelHeight,
   }
   if (valid.length < 2) return [];
 
-  // When depthScale is provided, depth 0 = collar and depthScale = toe, so each
-  // sample lands at its true position along the hole axis.  Otherwise fall back
-  // to auto-scaling across the data's own depth range (legacy behaviour).
-  const depthRef = (depthScale != null && depthScale > 0) ? depthScale : null;
-  const minDepth = depthRef != null ? 0 : Math.min(...valid.map((p) => p.d));
+  // When depthScale is provided, depthStart (0 by default) = collar and
+  // depthScale = toe, so each sample lands at its true position along the
+  // hole axis.  Otherwise fall back to auto-scaling across the data's own
+  // depth range (legacy behaviour).
+  const start = Number.isFinite(depthStart) ? depthStart : 0;
+  const depthRef = (depthScale != null && depthScale > start) ? depthScale : null;
+  const minDepth = depthRef != null ? start : Math.min(...valid.map((p) => p.d));
   const maxDepth = depthRef != null ? depthRef : Math.max(...valid.map((p) => p.d));
   const depthRange = maxDepth - minDepth || 1;
 
@@ -222,6 +226,8 @@ export function buildStripLogGroup(hole, stripLog) {
   // sample's depth maps to its true position along the hole axis.
   const measuredDepths = points.map((p) => p.md).filter(Number.isFinite);
   const depthScale = measuredDepths.length > 0 ? Math.max(...measuredDepths) : holeLength;
+  // A trace may start below md 0 (a hole re-entered or logged from depth).
+  const depthStart = measuredDepths.length > 0 ? Math.min(...measuredDepths, depthScale) : 0;
 
   const linePoints = buildStripLogLinePoints(
     stripLog.depths,
@@ -231,6 +237,7 @@ export function buildStripLogGroup(hole, stripLog) {
     valueMin,
     valueMax,
     depthScale,
+    depthStart,
   );
 
   if (linePoints.length < 2) return null;

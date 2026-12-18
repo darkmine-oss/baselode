@@ -286,6 +286,12 @@ def test_validation_reports_values_json_cannot_hold():
     assert "None" in issues[0]["message"]
 
 
+def test_validation_reports_integers_json_numbers_cannot_hold():
+    payload = {"id": "x", "drillholes": {"holes": [{"id": 10**400, "points": [{"x": 0, "y": 0, "z": 0}]}]}}
+    issues = validation.validate_tool_ui_payload("3d-scene", payload)
+    assert [issue["path"] for issue in issues] == ["drillholes.holes[0].id"]
+
+
 def test_validation_reads_tuples_as_json_arrays():
     payload = {"id": "x", "hole": {"id": "DH1", "points": ()}, "tracks": ({"property": "cu"},), "depthRange": (0, 5)}
     assert validation.validate_tool_ui_payload("strip-log", payload) == []

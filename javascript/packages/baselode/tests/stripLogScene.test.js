@@ -171,6 +171,11 @@ describe('buildStripLogLinePoints', () => {
     expect(pts[1].y).toBeCloseTo(100);  // toe end
   });
 
+  it('maps the trace start depth to the collar when the trace does not start at 0', () => {
+    const pts = buildStripLogLinePoints([10, 15, 20], [0, 1, 2], 20, 10, null, null, 20, 10);
+    expect(pts.map((p) => p.y)).toEqual([0, 5, 10].map((y) => expect.closeTo(y)));
+  });
+
   it('maps value=min to the left edge (localX = -panelWidth/2)', () => {
     const pts = buildStripLogLinePoints([0, 100], [0, 10], 20, 100, 0, 10);
     expect(pts[0].x).toBeCloseTo(-10);  // left edge
