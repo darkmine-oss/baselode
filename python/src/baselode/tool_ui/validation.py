@@ -159,7 +159,8 @@ def _scene_issues(payload, issues):
     logs = payload.get("stripLogs")
     holes = drillholes.get("holes") if isinstance(drillholes, dict) else None
     hole_ids = {
-        _id_key(hole.get("id")) for hole in (holes if isinstance(holes, list) else []) if isinstance(hole, dict)
+        _id_key(hole.get("id")) for hole in (holes if isinstance(holes, list) else [])
+        if isinstance(hole, dict) and (isinstance(hole.get("id"), str) or _number(hole.get("id")))
     }
     for index, log in enumerate(logs if isinstance(logs, list) else []):
         hole_id = log.get("holeId") if isinstance(log, dict) else None

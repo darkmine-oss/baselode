@@ -230,7 +230,7 @@ export function buildDrillholeColorLayer(holesMeta, options = {}) {
   const perHole = holesMeta.map((hole) => {
     const intervals = intervalsFor(hole.id);
     intervals.forEach((iv) => {
-      const v = Number(iv?.value);
+      const v = intervalNumber(iv?.value);
       if (Number.isFinite(v)) values.push(v);
     });
     return intervals;
@@ -292,7 +292,7 @@ export function buildDrillholeColorLayer(holesMeta, options = {}) {
 
   holesMeta.forEach((hole, i) => {
     paintIntervals(data, hole, width, perHole[i], (iv) => {
-      const v = Number(iv?.value);
+      const v = intervalNumber(iv?.value);
       return Number.isFinite(v) ? toNorm(v) : -1;
     });
   });
@@ -653,6 +653,12 @@ function paintIntervals(data, hole, width, intervals, valueOf) {
     x1 = Math.min(width, x1);
     for (let x = x0; x < x1; x += 1) data[base + x] = v;
   }
+}
+
+// A missing value (null or blank) is no data, not zero.
+function intervalNumber(value) {
+  if (value == null || (typeof value === 'string' && !value.trim())) return NaN;
+  return Number(value);
 }
 
 function clamp01(v) {

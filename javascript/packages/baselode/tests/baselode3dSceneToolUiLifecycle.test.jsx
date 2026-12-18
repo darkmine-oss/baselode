@@ -673,6 +673,20 @@ describe('withMeasuredDepths', () => {
     expect(hole.points[0].cu).toBe(3);
   });
 
+  it('reports a malformed trace as a scene error and still draws the other layers', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const renderer = await render({
+      id: 'scene',
+      drillholes: { holes: [{ id: 'A', points: [null, { x: 0, y: 0, z: -10 }] }] },
+      blocks: { data: [{ x: 0, y: 0, z: 0, au: 1 }], selectedProperty: 'au' },
+    });
+    const scene = instances.at(-1);
+    expect(scene.calls.some(([name]) => name === 'setBlocks')).toBe(true);
+    expect(JSON.stringify(renderer.toJSON())).toContain('Scene error');
+    error.mockRestore();
+    await act(async () => renderer.unmount());
+  });
+
   it('places structures and strip logs on the filled depths', async () => {
     const renderer = await render({
       id: 'scene',

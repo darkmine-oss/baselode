@@ -128,8 +128,10 @@ export function Baselode3DSceneToolUI({
   // applied on its own, so one failing still clears or replaces the rest.
   useEffect(() => {
     if (!scene) return;
-    const holes = withMeasuredDepths(drillholes?.holes || []);
+    const given = drillholes?.holes || [];
+    let holes = given;
     const failures = [
+      attempt(() => { holes = withMeasuredDepths(given); }),
       // The viewport may have changed size in this same render, before the
       // ResizeObserver reports it: sizes and fits use the current one.
       attempt(() => scene.resize()),

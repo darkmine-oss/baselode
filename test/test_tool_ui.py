@@ -152,6 +152,8 @@ INVALID = [
      "stripLogs[0].values"),
     ("3d-scene", {"id": "x", "stripLogs": [{"holeId": "DH1", "depths": [0, 10], "values": [1, 2]}]},
      "stripLogs[0].holeId"),
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": [], "points": [{"x": 0, "y": 0, "z": 0}]}]}},
+     "drillholes.holes[0].id"),
     ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": 7, "points": [{"x": 0, "y": 0, "z": 0}]}]},
                   "stripLogs": [{"holeId": "7", "depths": [0, 10], "values": [1, 2]}]},
      "stripLogs[0].holeId"),
