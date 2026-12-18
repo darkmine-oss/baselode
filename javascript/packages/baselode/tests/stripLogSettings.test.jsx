@@ -288,3 +288,32 @@ describe('strip-log Tool UI settings round-trip', () => {
     renderer.unmount();
   });
 });
+
+describe('strip-log Tool UI two-curve availability', () => {
+  it('offers two-curve only when the track has two numeric columns, and falls back otherwise', async () => {
+    const renderer = await act(async () => create(
+      <BaselodeStripLogToolUI
+        hole={hole}
+        tracks={[
+          { id: 'one', property: 'au', chartType: 'two-curve', propertyOptions: ['au', 'lith'] },
+          { id: 'two', property: 'au', propertyOptions: ['au', 'cu'] },
+        ]}
+        allowChartTypeSelection
+      />,
+      { createNodeMock: nodeMock },
+    ));
+    const chartTypes = async (index) => {
+      const menu = await openSettings(renderer, index);
+      const values = menu.findByProps({ 'aria-label': 'Chart type' }).findAllByType('option').map((o) => o.props.value);
+      await openSettings(renderer, index);
+      return values;
+    };
+    const one = await chartTypes(0);
+    expect(one).not.toContain('two-curve');
+    expect(renderer.root.findAllByProps({ 'aria-label': 'Chart type' })).toHaveLength(0);
+    expect(await chartTypes(1)).toContain('two-curve');
+    // The single-assay track asked for two-curve: it draws its default chart.
+    const [, firstTrackData] = Plotly.react.mock.calls[0];
+    expect(firstTrackData.length).toBeGreaterThan(0);
+  });
+});

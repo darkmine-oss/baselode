@@ -157,6 +157,25 @@
   border-right: 0;
 }
 
+/* Each track spans three shared rows (header, plot, legend), so side-by-side
+   plots start at the same height whatever their headers hold. */
+@supports (grid-template-rows: subgrid) {
+  .baselode-tool-strip-log__track {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .baselode-tool-strip-log__head {
+    align-self: end;
+  }
+}
+
+.baselode-tool-strip-log__legend:empty {
+  padding: 0;
+}
+
 .baselode-tool-strip-log__track-title {
   padding: 12px 14px 0;
   color: var(--baselode-tool-ink);
@@ -268,6 +287,10 @@
   width: max-content;
   min-width: min(180px, calc(100% - 28px));
   max-width: min(260px, calc(100% - 28px));
+  /* Stays inside the card (which clips) on short charts; scrolls beyond. */
+  max-height: max(160px, calc(var(--baselode-tool-strip-log-height, 420px) - 8px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px;
   border: 1px solid var(--baselode-tool-line);
   border-radius: calc(var(--baselode-tool-control-radius, 8px) + 2px);

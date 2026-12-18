@@ -88,6 +88,15 @@ function isCustomTrackLabel(label, property) {
   return Boolean(label && label !== property);
 }
 
+// Chart types a track can draw: two-curve needs two numeric columns among
+// the track's options.
+function trackChartOptions(displayType, propertyOptions, classified) {
+  const options = getChartOptions(displayType);
+  const numeric = (propertyOptions?.length ? propertyOptions : classified.numericCols)
+    .filter((property) => classified.numericCols.includes(property));
+  return numeric.length < 2 ? options.filter((option) => option.value !== 'two-curve') : options;
+}
+
 function getSelectableProperties(classified, explicitOptions) {
   const builtin = [...classified.numericCols, ...classified.categoricalCols];
   if (!explicitOptions?.length) return builtin;
@@ -114,7 +123,7 @@ function normalizeTrackConfig(track, {
   const displayType = track.chartType === 'categorical' || track.displayType === DISPLAY_CATEGORICAL
     ? DISPLAY_CATEGORICAL
     : inferredDisplayType;
-  const chartOptions = getChartOptions(displayType);
+  const chartOptions = trackChartOptions(displayType, propertyOptions, classified);
   const chartType = chartOptions.some((option) => option.value === track.chartType)
     ? track.chartType
     : defaultChartType(displayType);
@@ -302,8 +311,8 @@ function StripLogTrack({
     [isCategorical, plotConfig.data, track.showLegend]
   );
   const chartOptions = useMemo(
-    () => getChartOptions(track.displayType),
-    [track.displayType]
+    () => trackChartOptions(track.displayType, track.propertyOptions, classified),
+    [classified, track.displayType, track.propertyOptions]
   );
   const colorByOptions = useMemo(
     () => categoricalCols.filter((column) => column !== track.property && !META_COLUMNS.has(column)),
@@ -473,6 +482,9 @@ function StripLogTrack({
 
   return (
     <section className="baselode-tool-strip-log__track" aria-label={trackLabel}>
+      {/* Title and controls share one header cell, so the plots of side-by-side
+          tracks start at the same height whatever each header holds. */}
+      <div className="baselode-tool-strip-log__head">
       {showTitle && !titleInControls && (
         <div className="baselode-tool-strip-log__track-title">{titleText}</div>
       )}
@@ -526,10 +538,18 @@ function StripLogTrack({
           />
         </div>
       )}
+      </div>
 
-      <div className={`baselode-tool-strip-log__plot ${toolUiChartClassName(template)}`} ref={ref} />
+      {/* Sized to the chart, not to what Plotly has drawn so far: the resize
+          observer reads this box, and a grid row would otherwise settle it
+          at its minimum before the first draw. */}
+      <div
+        className={`baselode-tool-strip-log__plot ${toolUiChartClassName(template)}`}
+        style={{ height }}
+        ref={ref}
+      />
 
-      {legendItems.length > 0 && (
+      {legendItems.length > 0 ? (
         <div className="baselode-tool-strip-log__legend">
           {legendItems.map((item) => (
             <div key={item.label} className="baselode-tool-strip-log__legend-row">
@@ -541,7 +561,7 @@ function StripLogTrack({
             </div>
           ))}
         </div>
-      )}
+      ) : <div className="baselode-tool-strip-log__legend" aria-hidden="true" />}
     </section>
   );
 }
@@ -694,7 +714,7 @@ export function BaselodeStripLogToolUI({
         </div>
         {subtitle && <p className="baselode-tool__subtitle">{subtitle}</p>}
       </header>
-      <div className="baselode-tool-strip-log__tracks">
+      <div className="baselode-tool-strip-log__tracks" style={{ '--baselode-tool-strip-log-height': `${height}px` }}>
         {trackState.map((track) => (
           <StripLogTrack
             key={track.id || track.property}
