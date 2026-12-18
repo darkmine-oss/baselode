@@ -8,6 +8,7 @@ import {
   BASELODE_TOOL_UI_SCHEMA_CONTRACTS,
   resolveBaselodeToolUiToolNames,
 } from './contractCore.js';
+import { BASELODE_TOOL_UI_SIZE_LIMITS, formatSizeLimit } from './sizeLimits.js';
 
 const K = BASELODE_TOOL_UI_KINDS;
 
@@ -21,8 +22,9 @@ export const BASELODE_TOOL_UI_DESCRIPTIONS = Object.freeze({
     + 'discs, a block model and map images laid flat. Use it for the spatial layout of holes '
     + 'and models. Coordinates are projected map metres with z up.',
   [K.GEOPHYSICS_RASTER]: 'Show a gridded geophysics image (magnetics, gravity, radiometrics, '
-    + 'elevation) with a colour scale and optional hill shading. Keep grids small: thin '
-    + 'large rasters before sending them.',
+    + 'elevation) with a colour scale and optional hill shading. Keep grids small: at most '
+    + `${formatSizeLimit(BASELODE_TOOL_UI_SIZE_LIMITS[K.GEOPHYSICS_RASTER].cells)} cells per band, `
+    + 'so thin large rasters before sending them.',
   [K.SCATTER_PLOT]: 'Show a scatter plot of two numeric columns, optionally coloured by a '
     + 'categorical column such as lithology. Use it to compare two variables, such as Au against Cu.',
   [K.HISTOGRAM_PLOT]: 'Show a histogram of one numeric column, optionally overlaid by group. '

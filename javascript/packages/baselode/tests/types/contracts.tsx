@@ -8,12 +8,15 @@ import {
 } from 'baselode/tool-ui';
 import {
   BASELODE_TOOL_UI_SCHEMA_CONTRACTS,
+  BASELODE_TOOL_UI_SIZE_LIMITS,
   type BaselodeToolDefinition,
   getBaselodeToolDefinitions,
   getBaselodeToolUiJsonSchema,
   getBaselodeToolUiSchemaContractByToolName,
+  mergeBaselodeStripLogPoints,
   parseBaselodeToolUiResult,
   resolveBaselodeToolUiToolNames,
+  sampleBaselodeToolUiRows,
 } from 'baselode/tool-ui/contracts';
 import {
   BASELODE_TOOL_UI_CONTRACTS as REGISTRY_CONTRACTS,
@@ -43,6 +46,12 @@ if (parsed.success) {
 BASELODE_TOOL_UI_SCHEMA_CONTRACTS['scatter-plot'].schema.parse(result);
 getBaselodeToolUiSchemaContractByToolName('baselode_scatter_plot');
 resolveBaselodeToolUiToolNames({ 'scatter-plot': 'plot_assays' });
+
+const chartRowLimit: number = BASELODE_TOOL_UI_SIZE_LIMITS['scatter-plot'].rows;
+const sampledRows: { au: number }[] = sampleBaselodeToolUiRows([{ au: 1 }], chartRowLimit, { seed: 3 });
+const mergedPoints = mergeBaselodeStripLogPoints([{ from: 0, to: 1, au: 1 }], BASELODE_TOOL_UI_SIZE_LIMITS['strip-log'].points);
+void sampledRows;
+void mergedPoints;
 
 const definitions: BaselodeToolDefinition[] = getBaselodeToolDefinitions({
   toolNames: { 'scatter-plot': 'plot_assays' },

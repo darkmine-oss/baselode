@@ -1013,6 +1013,40 @@ replace one. The JSON Schema leaves out rules it
 cannot express, such as equal raster band shapes; `parseBaselodeToolUiResult`
 still checks those.
 
+#### Payload sizes
+
+A Tool UI result goes into the chat transcript and usually back into the
+model's context, so keep it small. `BASELODE_TOOL_UI_SIZE_LIMITS` gives the
+recommended largest size of each widget's data, and the field descriptions
+in the tool definitions tell the model the same numbers:
+
+| Widget | Recommended largest size |
+|---|---|
+| Strip log | 1,000 rows in `hole.points` |
+| 3D scene | 200 holes, 20,000 trace points in all, 50 strip logs, 2,000 structural discs, 20,000 blocks |
+| Geophysics raster | 40,000 cells per band (about 200 by 200) |
+| Scatter, histogram, box, violin and ternary plots | 2,000 rows |
+
+These are guidance, not checks: larger results still validate and draw.
+Two helpers, also in `baselode/tool-ui/contracts`, thin data to fit:
+
+```js
+import {
+  BASELODE_TOOL_UI_SIZE_LIMITS,
+  mergeBaselodeStripLogPoints,
+  sampleBaselodeToolUiRows,
+} from 'baselode/tool-ui/contracts';
+
+// A seeded random sample, kept in order: the same rows and seed give the same sample.
+const rows = sampleBaselodeToolUiRows(assays, BASELODE_TOOL_UI_SIZE_LIMITS['scatter-plot'].rows, { seed: 0 });
+
+// Merge neighbouring intervals, never across an unsampled gap: numbers become
+// the length-weighted mean, categories take the value covering the most depth.
+const points = mergeBaselodeStripLogPoints(holeRows, BASELODE_TOOL_UI_SIZE_LIMITS['strip-log'].points);
+```
+
+Python's `baselode.tool_ui.limits` picks exactly the same rows.
+
 #### Per-property unit metadata
 
 `BaselodeStripLogToolUI` accepts an optional `propertyMeta` map that attaches a

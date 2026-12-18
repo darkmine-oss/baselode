@@ -109,6 +109,8 @@ assert.equal(Object.keys(contracts.BASELODE_TOOL_UI_SCHEMA_CONTRACTS).length, 8)
 const toolDefinitions = contracts.getBaselodeToolDefinitions();
 assert.equal(toolDefinitions.length, 8);
 assert(toolDefinitions.every((d) => d.description && d.inputSchema.type === 'object'));
+assert.equal(contracts.BASELODE_TOOL_UI_SIZE_LIMITS['strip-log'].points, 1000);
+assert.equal(contracts.sampleBaselodeToolUiRows([1, 2, 3], 2).length, 2);
 
 const extentModule = await import(pathToFileURL(resolve(root, 'dist/extent.js')));
 const extent = extentModule.Extent.fromBbox([118, -32, 120, -30]);

@@ -6,3 +6,9 @@
 export * from './schema.js';
 export * from './contractCore.js';
 export * from './toolDefinitions.js';
+export {
+  BASELODE_TOOL_UI_SIZE_LIMITS,
+  mergeBaselodeStripLogPoints,
+  sampleBaselodeToolUiIndexes,
+  sampleBaselodeToolUiRows,
+} from './sizeLimits.js';

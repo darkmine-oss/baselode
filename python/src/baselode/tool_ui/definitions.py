@@ -23,9 +23,13 @@ DEFINITIONS_PATH = pathlib.Path(__file__).resolve().parent / "tool_ui_definition
 
 
 @functools.lru_cache(maxsize=1)
-def _tools():
+def _document():
     with DEFINITIONS_PATH.open("r", encoding="utf-8") as handle:
-        return tuple(json.load(handle)["tools"])
+        return json.load(handle)
+
+
+def _tools():
+    return tuple(_document()["tools"])
 
 
 def widget_kinds():

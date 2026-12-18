@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BASELODE_TOOL_UI_DESCRIPTIONS,
   BASELODE_TOOL_UI_SCHEMA_CONTRACTS,
+  BASELODE_TOOL_UI_SIZE_LIMITS,
   BASELODE_TOOL_UI_TOOL_NAMES,
   getBaselodeToolDefinitions,
   getBaselodeToolUiJsonSchema,
@@ -230,6 +231,9 @@ describe('Python copy of the tool definitions', () => {
   it('matches getBaselodeToolDefinitions (run python scripts/sync_tool_ui_definitions.py after a schema change)', () => {
     const file = new URL('../../../../python/src/baselode/tool_ui/tool_ui_definitions.json', import.meta.url);
     const python = JSON.parse(readFileSync(file, 'utf8'));
-    expect(python).toEqual({ tools: getBaselodeToolDefinitions() });
+    expect(python).toEqual({
+      tools: getBaselodeToolDefinitions(),
+      sizeLimits: BASELODE_TOOL_UI_SIZE_LIMITS,
+    });
   });
 });
