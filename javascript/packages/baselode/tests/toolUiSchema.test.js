@@ -249,6 +249,10 @@ describe('Tool UI serializable schemas', () => {
       expect(issues({ drillholes: { holes: [HOLE] }, stripLogs: [{ holeId: 'H1', depths: [0, 1, 2], values: [1, 2] }] }))
         .toEqual(['stripLogs.0.values: depths and values must have the same length.']);
       expect(issues({ drillholes: { holes: [HOLE] }, stripLogs: [{ holeId: 'H1', depths: [0], values: [1] }] }).length).toBe(2);
+      expect(issues({ drillholes: { holes: [HOLE], options: { palette: ['red', '#00f'] } } })[0])
+        .toMatch(/^drillholes\.options\.palette\.0: Use a hex colour/);
+      expect(issues({ drillholes: { holes: [HOLE], options: { bins: 1e9 } } })[0])
+        .toMatch(/^drillholes\.options\.bins: /);
       expect(issues({ structuralDiscs: { structures: [{ hole_id: 'H1', depth: 3, dip: '45' }] } })[0])
         .toMatch(/^structuralDiscs\.structures\.0\.dip: /);
       expect(issues({ structuralDiscs: { structures: [{ depth: 3, dip: 45, azimuth: 90 }] } })[0])

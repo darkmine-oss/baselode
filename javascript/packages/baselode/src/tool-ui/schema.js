@@ -136,6 +136,8 @@ export function safeParseSerializableBaselodeStripLog(value) {
 
 const HoleIdSchema = z.union([z.string().min(1), z.number()]);
 const ColourSchema = z.string().min(1);
+// Drillhole colour textures decode hex colours only.
+const HexColourSchema = z.string().regex(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, 'Use a hex colour such as #c0392b.');
 const XyzSchema = z.looseObject({
   x: z.number().describe('Easting, in metres.'),
   y: z.number().describe('Northing, in metres.'),
@@ -181,15 +183,15 @@ const DrillholeOptionsSchema = z.looseObject({
   ),
   isCategoricalVariable: z.boolean().optional()
     .describe('true for codes such as lithology: one colour per value instead of a colour ramp.'),
-  categoryColorMap: z.record(z.string(), ColourSchema).optional()
-    .describe('Colour for each category value (hex, e.g. #c0392b). Other categories get generated colours.'),
+  categoryColorMap: z.record(z.string(), HexColourSchema).optional()
+    .describe('Hex colour for each category value, e.g. #c0392b. Other categories get generated colours.'),
   categoryOrder: z.array(z.string()).optional().describe('Order of categories in the legend.'),
-  palette: z.array(ColourSchema).min(1).optional()
+  palette: z.array(HexColourSchema).min(1).optional()
     .describe('Hex colours, low to high, for the numeric colour ramp.'),
   scaleMode: z.enum(['quantile', 'linear', 'log']).optional()
     .describe('How numeric values map to colours (default quantile). log needs positive values.'),
   continuous: z.boolean().optional().describe('Smooth colour ramp instead of colour classes.'),
-  bins: z.number().int().min(2).optional().describe('Number of colour classes (default: palette length).'),
+  bins: z.number().int().min(2).max(64).optional().describe('Number of colour classes, 2 to 64 (default: palette length).'),
   radius: z.number().positive().optional()
     .describe('Tube radius in metres. Defaults to a size suited to the hole lengths.'),
   screenPixels: z.number().min(0).optional()

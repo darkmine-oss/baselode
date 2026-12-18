@@ -436,11 +436,11 @@
                     "type": "boolean"
                   },
                   "categoryColorMap": {
-                    "description": "Colour for each category value (hex, e.g. #c0392b). Other categories get generated colours.",
+                    "description": "Hex colour for each category value, e.g. #c0392b. Other categories get generated colours.",
                     "type": "object",
                     "additionalProperties": {
                       "type": "string",
-                      "minLength": 1
+                      "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
                     }
                   },
                   "categoryOrder": {
@@ -456,7 +456,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "minLength": 1
+                      "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
                     }
                   },
                   "scaleMode": {
@@ -473,10 +473,10 @@
                     "type": "boolean"
                   },
                   "bins": {
-                    "description": "Number of colour classes (default: palette length).",
+                    "description": "Number of colour classes, 2 to 64 (default: palette length).",
                     "type": "integer",
                     "minimum": 2,
-                    "maximum": 9007199254740991
+                    "maximum": 64
                   },
                   "radius": {
                     "description": "Tube radius in metres. Defaults to a size suited to the hole lengths.",
