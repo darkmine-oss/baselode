@@ -29,6 +29,7 @@ import {
  * @param {boolean} [options.fillArea] - The track shades its line back to zero.
  * @param {string} [options.colorBy] - The selected colour (`GRADED_COLOR_BY` for graded).
  * @param {boolean} [options.logScale] - The track draws a log value axis.
+ * @param {boolean} [options.depthWindow] - A depth window decides the depth axis.
  * @param {Array} [options.colorByOptions] - Categorical columns to colour by.
  * @returns {{chartType: boolean, colorBy: boolean, graded: boolean, lineToggles: boolean,
  *   logScale: boolean, patterns: boolean, startFromZero: boolean, any: boolean}}
@@ -43,6 +44,7 @@ export function resolveTrackSettings({
   fillArea = false,
   colorBy,
   logScale = false,
+  depthWindow = false,
   colorByOptions = [],
 }) {
   const isMulti = isMultiPropertyChartType(chartType);
@@ -65,8 +67,9 @@ export function resolveTrackSettings({
     logScale: displayOptions && numeric && LOG_SCALE_CHART_TYPES.has(chartType) && !gradedOn,
     patterns: displayOptions && displayType === DISPLAY_CATEGORICAL && chartType === 'categorical',
     // Depth-axis pinning lines up the tracks of a hole when sampling starts
-    // down-hole. Offered on every chart-bearing display type.
-    startFromZero: displayOptions,
+    // down-hole. Offered on every chart-bearing display type, unless a depth
+    // window (set or zoomed) already decides the axis.
+    startFromZero: displayOptions && !depthWindow,
   };
   settings.any = settings.chartType || settings.colorBy || settings.lineToggles
     || settings.logScale || settings.patterns || settings.startFromZero;

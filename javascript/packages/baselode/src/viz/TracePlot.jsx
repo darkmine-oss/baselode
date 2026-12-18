@@ -296,6 +296,7 @@ function TracePlot({
     fillArea: config?.fillArea === true,
     colorBy: selectedColorBy,
     logScale: config?.logScale === true,
+    depthWindow: Boolean(normaliseDepthRange(config?.depthRange)),
     colorByOptions,
   });
   const hasSettings = settings.any;

@@ -88,13 +88,34 @@ function isCustomTrackLabel(label, property) {
   return Boolean(label && label !== property);
 }
 
-// Chart types a track can draw: two-curve needs two numeric columns among
-// the track's options.
-function trackChartOptions(displayType, propertyOptions, classified) {
+// Numeric columns a multi-property track may draw: its numeric property
+// options plus any columns it was asked to draw (`multiProps`), once each.
+function assayChoices(track, classified) {
+  const numeric = classified.numericCols;
+  const options = track.propertyOptions?.length ? track.propertyOptions : numeric;
+  const requested = Array.isArray(track.multiProps) ? track.multiProps : [];
+  return [...new Set([...options, ...requested])].filter((property) => numeric.includes(property));
+}
+
+// Interval series for the candidate columns in order, skipping columns with
+// nothing to draw, until `limit` are built.
+function buildAssaySeries(hole, candidates, limit = Infinity) {
+  const built = [];
+  for (const property of new Set(candidates)) {
+    if (built.length >= limit) break;
+    const points = buildIntervalPoints(hole, property, false);
+    if (points.length) built.push({ property, points });
+  }
+  return built;
+}
+
+// Chart types a track can draw: two-curve needs two distinct columns with
+// something to draw.
+function trackChartOptions(displayType, track, classified, hole) {
   const options = getChartOptions(displayType);
-  const numeric = (propertyOptions?.length ? propertyOptions : classified.numericCols)
-    .filter((property) => classified.numericCols.includes(property));
-  return numeric.length < 2 ? options.filter((option) => option.value !== 'two-curve') : options;
+  if (!options.some((option) => option.value === 'two-curve')) return options;
+  const drawable = buildAssaySeries(hole, assayChoices(track, classified), 2).length;
+  return drawable < 2 ? options.filter((option) => option.value !== 'two-curve') : options;
 }
 
 function getSelectableProperties(classified, explicitOptions) {
@@ -107,6 +128,7 @@ function getSelectableProperties(classified, explicitOptions) {
 
 function normalizeTrackConfig(track, {
   trackIndex = 0,
+  hole,
   selectableProperties,
   classified,
   allowPropertySelection,
@@ -123,7 +145,7 @@ function normalizeTrackConfig(track, {
   const displayType = track.chartType === 'categorical' || track.displayType === DISPLAY_CATEGORICAL
     ? DISPLAY_CATEGORICAL
     : inferredDisplayType;
-  const chartOptions = trackChartOptions(displayType, propertyOptions, classified);
+  const chartOptions = trackChartOptions(displayType, { ...track, propertyOptions }, classified, hole);
   const chartType = chartOptions.some((option) => option.value === track.chartType)
     ? track.chartType
     : defaultChartType(displayType);
@@ -216,12 +238,11 @@ function StripLogTrack({
     [hole, isCategorical, track.property]
   );
 
-  // Assays a multi-property chart may draw: the track's numeric options.
+  // Assays a multi-property chart may draw: the track's numeric options and
+  // any columns it was asked to draw.
   const assayOptions = useMemo(
-    () => (track.propertyOptions?.length
-      ? track.propertyOptions.filter((property) => numericCols.includes(property))
-      : numericCols),
-    [numericCols, track.propertyOptions]
+    () => assayChoices(track, classified),
+    [classified, track.multiProps, track.propertyOptions]
   );
   // Two-curve draws exactly two assays; the other multi charts up to three
   // by default.
@@ -233,29 +254,17 @@ function StripLogTrack({
   // at a time, skipping empty ones, until there are enough.
   const series = useMemo(() => {
     if (!isMulti) return null;
+    // Requested columns are drawn as asked, whatever the property picker offers.
     const requested = Array.isArray(track.multiProps)
-      ? track.multiProps.filter((property) => assayOptions.includes(property))
+      ? track.multiProps.filter((property) => numericCols.includes(property))
       : [];
-    const seed = [...new Set([
-      ...(assayOptions.includes(track.property) ? [track.property] : []),
-      ...assayOptions,
-    ])];
-    let candidates = seed;
-    let limit = assayLimit;
+    const seed = [...(assayOptions.includes(track.property) ? [track.property] : []), ...assayOptions];
     if (requested.length && chartType === 'two-curve') {
-      candidates = [...new Set([...requested, ...seed])];
-    } else if (requested.length) {
-      candidates = requested;
-      limit = requested.length;
+      return buildAssaySeries(hole, [...requested, ...seed], 2);
     }
-    const built = [];
-    for (const property of candidates) {
-      if (built.length >= limit) break;
-      const points = buildIntervalPoints(hole, property, false);
-      if (points.length) built.push({ property, points });
-    }
-    return built;
-  }, [assayLimit, assayOptions, chartType, hole, isMulti, track.multiProps, track.property]);
+    if (requested.length) return buildAssaySeries(hole, requested);
+    return buildAssaySeries(hole, seed, assayLimit);
+  }, [assayLimit, assayOptions, chartType, hole, isMulti, numericCols, track.multiProps, track.property]);
 
   // Colour-by: join the numeric track to a separate categorical column's
   // intervals at their mid-depths. Only for single numeric tracks.
@@ -311,8 +320,8 @@ function StripLogTrack({
     [isCategorical, plotConfig.data, track.showLegend]
   );
   const chartOptions = useMemo(
-    () => trackChartOptions(track.displayType, track.propertyOptions, classified),
-    [classified, track.displayType, track.propertyOptions]
+    () => trackChartOptions(track.displayType, track, classified, hole),
+    [classified, hole, track.displayType, track.multiProps, track.propertyOptions]
   );
   const colorByOptions = useMemo(
     () => categoricalCols.filter((column) => column !== track.property && !META_COLUMNS.has(column)),
@@ -329,6 +338,7 @@ function StripLogTrack({
         fillArea: track.fillArea === true,
         colorBy: track.colorBy,
         logScale: track.logScale === true,
+        depthWindow: Boolean(depthRange),
         colorByOptions,
       })
     : { any: false };
@@ -620,13 +630,14 @@ export function BaselodeStripLogToolUI({
   const normalizedInitialTracks = useMemo(
     () => tracks.map((track, trackIndex) => normalizeTrackConfig(track, {
       trackIndex,
+      hole,
       selectableProperties,
       classified,
       allowPropertySelection,
       allowChartTypeSelection,
       showLegend,
     })),
-    [allowChartTypeSelection, allowPropertySelection, classified, selectableProperties, showLegend, tracks]
+    [allowChartTypeSelection, allowPropertySelection, classified, hole, selectableProperties, showLegend, tracks]
   );
   // A new controlled range redraws the tracks even when its depths are
   // unchanged, which restores a track whose zoom the parent rejected.
@@ -676,6 +687,7 @@ export function BaselodeStripLogToolUI({
           : nextTrack.chartType ?? track.chartType,
         label: isCustomTrackLabel(track.label, track.property) ? track.label : undefined,
       }, {
+        hole,
         selectableProperties,
         classified,
         allowPropertySelection,

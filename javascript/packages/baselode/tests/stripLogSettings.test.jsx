@@ -317,3 +317,59 @@ describe('strip-log Tool UI two-curve availability', () => {
     expect(firstTrackData.length).toBeGreaterThan(0);
   });
 });
+
+describe('strip-log Tool UI requested assays and depth windows', () => {
+  const wide = { id: 'DH4', points: hole.points.map((row, index) => ({ ...row, ni: 10 + index })) };
+
+  it('draws requested assays even when the property picker leaves them out', async () => {
+    const renderer = await act(async () => create(
+      <BaselodeStripLogToolUI
+        hole={wide}
+        tracks={[{ id: 'm', property: 'au', chartType: 'multi-line', propertyOptions: ['au', 'ni'], multiProps: ['au', 'cu'] }]}
+        allowPropertySelection
+      />,
+      { createNodeMock: nodeMock },
+    ));
+    expect(Plotly.react.mock.lastCall[1].map((trace) => trace.name)).toEqual(['au', 'cu']);
+    const menu = await openSettings(renderer);
+    const labels = menu.findByProps({ className: 'plot-settings-field plot-settings-assays' })
+      .findAllByProps({ className: 'plot-toggle' }).map((node) => text(node));
+    expect(labels).toEqual(['au', 'ni', 'cu']);
+  });
+
+  it('does not offer Start at 0 while a depth window decides the axis', async () => {
+    const free = await mount({ tracks: [{ id: 'au', property: 'au' }], allowChartTypeSelection: true });
+    expect(text(await openSettings(free))).toMatch(/Start at 0/);
+    const windowed = await mount({ tracks: [{ id: 'au', property: 'au' }], allowChartTypeSelection: true, defaultDepthRange: [1, 5] });
+    expect(text(await openSettings(windowed))).not.toMatch(/Start at 0/);
+  });
+
+  it('counts distinct columns with something to draw before offering two-curve', async () => {
+    const gappy = {
+      id: 'DH5',
+      points: [
+        ...hole.points,
+        // ni only on rows whose interval cannot be drawn.
+        { ni: 5 },
+        { from: 9, to: 7, ni: 6 },
+      ],
+    };
+    const renderer = await act(async () => create(
+      <BaselodeStripLogToolUI
+        hole={gappy}
+        tracks={[
+          { id: 'dup', property: 'au', propertyOptions: ['au', 'au'] },
+          { id: 'ni', property: 'au', propertyOptions: ['au', 'ni'] },
+        ]}
+        allowChartTypeSelection
+      />,
+      { createNodeMock: nodeMock },
+    ));
+    for (const index of [0, 1]) {
+      const menu = await openSettings(renderer, index);
+      const values = menu.findByProps({ 'aria-label': 'Chart type' }).findAllByType('option').map((o) => o.props.value);
+      expect(values).not.toContain('two-curve');
+      await openSettings(renderer, index);
+    }
+  });
+});
