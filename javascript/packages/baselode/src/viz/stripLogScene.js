@@ -226,8 +226,10 @@ export function buildStripLogGroup(hole, stripLog) {
   // sample's depth maps to its true position along the hole axis.
   const measuredDepths = points.map((p) => p.md).filter(Number.isFinite);
   const depthScale = measuredDepths.length > 0 ? Math.max(...measuredDepths) : holeLength;
-  // A trace may start below md 0 (a hole re-entered or logged from depth).
-  const depthStart = measuredDepths.length > 0 ? Math.min(...measuredDepths, depthScale) : 0;
+  // A trace may start below md 0 (a hole re-entered or logged from depth):
+  // the collar's own md, when given, sits at the collar.
+  const collarDepth = Number(points[0]?.md);
+  const depthStart = Number.isFinite(collarDepth) && collarDepth < depthScale ? collarDepth : 0;
 
   const linePoints = buildStripLogLinePoints(
     stripLog.depths,

@@ -221,6 +221,19 @@ describe('buildStripLogGroup', () => {
     expect(buildStripLogGroup(makeVerticalHole(), log)).toBeNull();
   });
 
+  it('measures depth from the collar md, or from 0 when the collar has none', () => {
+    const ribbonTop = (collarMd) => {
+      const hole = { id: 'H1', points: [{ x: 0, y: 0, z: 0, md: collarMd }, { x: 0, y: 0, z: -50, md: 150 }, { x: 0, y: 0, z: -100, md: 200 }] };
+      const group = buildStripLogGroup(hole, { holeId: 'H1', depths: [150, 200], values: [1, 2], options: { lateralOffset: 0 } });
+      const ys = Array.from(group.children[0].geometry.getAttribute('position').array).filter((_, i) => i % 3 === 1);
+      return Math.min(...ys);
+    };
+    // 100 m hole: md 150 is halfway down when the collar has no md (depths
+    // from 0 to 200) and at the collar when the collar is md 150.
+    expect(ribbonTop(undefined)).toBeCloseTo(75, 0);
+    expect(ribbonTop(100)).toBeCloseTo(50, 0);
+  });
+
   it('returns a Group for a valid hole and strip log', () => {
     const group = buildStripLogGroup(makeVerticalHole(), makeStripLog('H1'));
     expect(group).not.toBeNull();
