@@ -272,6 +272,12 @@ describe('Tool UI serializable schemas', () => {
         .toEqual([]);
       expect(issues({ drillholes: { holes: [HOLE] }, stripLogs: [{ holeId: 'H1', depths: [0, 10], values: [1, null] }] }))
         .toEqual(['stripLogs.0.values: A strip log needs at least two depths with values.']);
+      const LOG = { depths: [0, 10], values: [1, 2] };
+      expect(issues({ stripLogs: [{ holeId: 'H1', ...LOG }] }))
+        .toEqual(['stripLogs.0.holeId: holeId matches no drillhole id (ids must be equal, with the same type).']);
+      expect(issues({ drillholes: { holes: [{ ...HOLE, id: 7 }] }, stripLogs: [{ holeId: '7', ...LOG }] })[0])
+        .toMatch(/^stripLogs\.0\.holeId: /);
+      expect(issues({ drillholes: { holes: [{ ...HOLE, id: 7 }] }, stripLogs: [{ holeId: 7, ...LOG }] })).toEqual([]);
       expect(issues({ drillholes: { holes: [HOLE] }, camera: { viewState: { camera: { x: 1, y: 2 }, target: { x: 0, y: 0, z: 0 } } } }))
         .toEqual(['camera.viewState.camera.z: Invalid input: expected number, received undefined']);
     });

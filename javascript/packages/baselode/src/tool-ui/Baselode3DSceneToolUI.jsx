@@ -42,6 +42,27 @@ function deriveBlockStats(data, property, type) {
   return calculatePropertyStats(numbers.map((value) => ({ value })), 'value');
 }
 
+// Holes whose points lack a measured depth get one along the trace from the
+// collar, as the tube geometry does, so structural discs and strip logs,
+// which are placed by md, land where the holes are drawn.
+export function withMeasuredDepths(holes) {
+  return holes.map((hole) => {
+    const points = Array.isArray(hole?.points) ? hole.points : [];
+    if (points.every((point) => Number.isFinite(point?.md))) return hole;
+    let depth = Number.isFinite(points[0]?.md) ? points[0].md : 0;
+    return {
+      ...hole,
+      points: points.map((point, i) => {
+        if (i > 0) {
+          const previous = points[i - 1];
+          depth += Math.hypot(point.x - previous.x, point.y - previous.y, point.z - previous.z);
+        }
+        return { ...point, md: depth };
+      }),
+    };
+  });
+}
+
 export function Baselode3DSceneToolUI({
   id,
   title,
@@ -107,7 +128,7 @@ export function Baselode3DSceneToolUI({
   // applied on its own, so one failing still clears or replaces the rest.
   useEffect(() => {
     if (!scene) return;
-    const holes = drillholes?.holes || [];
+    const holes = withMeasuredDepths(drillholes?.holes || []);
     const failures = [
       // The viewport may have changed size in this same render, before the
       // ResizeObserver reports it: sizes and fits use the current one.

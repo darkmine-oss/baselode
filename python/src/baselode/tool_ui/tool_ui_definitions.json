@@ -524,7 +524,7 @@
                       "type": "number"
                     }
                   ],
-                  "description": "Id of the hole to draw beside: equal to its id, with the same type."
+                  "description": "Id of a hole in drillholes.holes to draw beside: equal to its id, with the same type."
                 },
                 "depths": {
                   "minItems": 2,

@@ -141,6 +141,11 @@ def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _id_key(value):
+    # JavaScript compares ids by value and type: 1 equals 1.0 but not "1".
+    return ("number", float(value)) if _number(value) else ("other", value)
+
+
 def _scene_issues(payload, issues):
     drillholes = payload.get("drillholes")
     options = drillholes.get("options") if isinstance(drillholes, dict) else None
@@ -152,7 +157,18 @@ def _scene_issues(payload, issues):
                 "message": "selectedAssayVariable needs assayIntervalsByHole.",
             })
     logs = payload.get("stripLogs")
+    holes = drillholes.get("holes") if isinstance(drillholes, dict) else None
+    hole_ids = {
+        _id_key(hole.get("id")) for hole in (holes if isinstance(holes, list) else []) if isinstance(hole, dict)
+    }
     for index, log in enumerate(logs if isinstance(logs, list) else []):
+        hole_id = log.get("holeId") if isinstance(log, dict) else None
+        if (isinstance(hole_id, str) or _number(hole_id)) and _id_key(hole_id) not in hole_ids:
+            # Strip logs find their hole by exact id, type included.
+            issues.append({
+                "path": f"stripLogs[{index}].holeId",
+                "message": "holeId matches no drillhole id (ids must be equal, with the same type).",
+            })
         depths = log.get("depths") if isinstance(log, dict) else None
         values = log.get("values") if isinstance(log, dict) else None
         if not (isinstance(depths, list) and isinstance(values, list)):
@@ -206,8 +222,8 @@ def validate_tool_ui_payload(kind, payload):
     pandas values); if so, checks the JSON against the widget's JSON Schema
     and the rules the schema cannot express: raster band shapes and
     increasing stretch limits; for the 3D scene, colour intervals for the
-    selected property, strip logs with two or more depths with values and
-    one value per depth, and overlay bounds the scene can read.
+    selected property, strip logs on a drillhole of the scene with two or
+    more depths with values and one value per depth, and overlay bounds the scene can read.
 
     Parameters
     ----------

@@ -211,7 +211,7 @@ const StripLogOptionsSchema = z.looseObject({
 });
 
 const SceneStripLogSchema = z.looseObject({
-  holeId: HoleIdSchema.describe('Id of the hole to draw beside: equal to its id, with the same type.'),
+  holeId: HoleIdSchema.describe('Id of a hole in drillholes.holes to draw beside: equal to its id, with the same type.'),
   depths: z.array(z.number().nullable()).min(2)
     .describe('Measured depths in metres along the hole, one per value.'),
   values: z.array(z.number().nullable()).min(2)
@@ -392,6 +392,19 @@ export const SerializableBaselode3DSceneSchema = z.object({
     focusPadding: z.number().positive().optional()
       .describe('Framing margin as a multiple of the content size (default 1.2).'),
   }).optional().describe('Initial camera.'),
+}).superRefine((scene, ctx) => {
+  // Strip logs find their hole by exact id, type included; one that matches
+  // no hole is not drawn.
+  const ids = new Set((scene.drillholes?.holes || []).map((hole) => hole.id));
+  (scene.stripLogs || []).forEach((log, i) => {
+    if (!ids.has(log.holeId)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'holeId matches no drillhole id (ids must be equal, with the same type).',
+        path: ['stripLogs', i, 'holeId'],
+      });
+    }
+  });
 }).describe('Interactive 3D scene of drillholes, structural discs, block models and map overlays. Give at least one layer.');
 
 export function safeParseSerializableBaselode3DScene(value) {
