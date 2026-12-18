@@ -294,6 +294,8 @@ function TracePlot({
     displayOptions: visibility.property,
     stepped: config?.stepped === true,
     fillArea: config?.fillArea === true,
+    colorBy: selectedColorBy,
+    logScale: config?.logScale === true,
     colorByOptions,
   });
   const hasSettings = settings.any;

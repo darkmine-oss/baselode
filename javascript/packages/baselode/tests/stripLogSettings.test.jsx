@@ -9,6 +9,7 @@ import Plotly from 'plotly.js-dist-min';
 import { BaselodeStripLogToolUI } from '../src/tool-ui/BaselodeStripLogToolUI.jsx';
 import { resolveTrackSettings, TrackSettingsMenu } from '../src/viz/TrackSettings.jsx';
 import { GRADED_COLOR_BY, getChartOptions } from '../src/data/columnMeta.js';
+import { buildIntervalPoints, buildPlotConfig } from '../src/viz/drillholeViz.js';
 
 vi.mock('plotly.js-dist-min', () => ({
   default: {
@@ -177,5 +178,95 @@ describe('strip-log Tool UI settings gear', () => {
     await act(async () => assays.props.onChange({ target: { selectedOptions: [{ value: 'cu' }] } }));
     expect(onTrackChange).toHaveBeenLastCalledWith(expect.objectContaining({ multiProps: ['cu'] }));
     expect(Plotly.react.mock.lastCall[1].map((trace) => trace.name)).toEqual(['cu']);
+  });
+});
+
+describe('settings kept from another chart type', () => {
+  const points = buildIntervalPoints(hole, 'au', false);
+  const segments = buildIntervalPoints(hole, 'lith', true);
+  const build = (options) => buildPlotConfig({ points, property: 'au', isCategorical: false, ...options });
+
+  it('draws graded colour only on markers charts', () => {
+    expect(build({ chartType: 'bar', graded: true }).data[0].type).toBe('bar');
+    expect(Array.isArray(build({ chartType: 'markers', graded: true }).data[0].marker.color)).toBe(true);
+  });
+
+  it('offers graded colour and log scale one at a time', () => {
+    const base = { displayType: 'numeric', chartType: 'markers', chartOptions: getChartOptions('numeric') };
+    expect(resolveTrackSettings({ ...base, colorBy: GRADED_COLOR_BY })).toMatchObject({ graded: true, logScale: false });
+    expect(resolveTrackSettings({ ...base, logScale: true })).toMatchObject({ graded: false, logScale: true });
+  });
+
+  it('keeps steps and fill to lines, so a bar can still be coloured by a column', () => {
+    const bar = build({ chartType: 'bar', stepped: true, fillArea: true, colorBy: { property: 'lith', segments } });
+    expect(bar.data.map((trace) => trace.name)).toEqual(expect.arrayContaining(['BIF', 'SH']));
+  });
+});
+
+describe('strip-log Tool UI settings round-trip', () => {
+  it('drops colorBy when the colour goes back to Default', async () => {
+    const onTrackChange = vi.fn();
+    const renderer = await mount({
+      tracks: [{ id: 'au', property: 'au', chartType: 'markers', colorBy: 'lith' }],
+      allowChartTypeSelection: true,
+      onTrackChange,
+    });
+    const menu = await openSettings(renderer);
+    await act(async () => menu.findByProps({ 'aria-label': 'Colour by' }).props.onChange({ target: { value: '' } }));
+    expect(onTrackChange.mock.lastCall[0]).not.toHaveProperty('colorBy');
+  });
+
+  it('starts a point log at 0 m when asked', async () => {
+    const deep = { id: 'DH2', points: [{ depth: 40, lith: 'BIF' }, { depth: 44, lith: 'SH' }].map((row) => ({ from: row.depth, to: row.depth + 1, lith: row.lith })) };
+    let renderer;
+    await act(async () => {
+      renderer = create(
+        <BaselodeStripLogToolUI hole={deep} tracks={[{ id: 'lith', property: 'lith', chartType: 'point-log', startFromZero: true }]} />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    expect(Math.max(...lastLayout().yaxis.range)).toBeGreaterThanOrEqual(44);
+    expect(Math.min(...lastLayout().yaxis.range)).toBeLessThanOrEqual(0);
+    renderer.unmount();
+  });
+
+  it('offers and draws only the assays the track allows', async () => {
+    const wide = { id: 'DH3', points: hole.points.map((row, index) => ({ ...row, ni: 10 + index })) };
+    let renderer;
+    await act(async () => {
+      renderer = create(
+        <BaselodeStripLogToolUI
+          hole={wide}
+          tracks={[{ id: 'au', property: 'au', chartType: 'multi-line', propertyOptions: ['au', 'cu', 'lith'] }]}
+          allowPropertySelection
+        />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    const assays = renderer.root.findByProps({ 'aria-label': 'Assays' });
+    expect(assays.findAllByType('option').map((o) => o.props.value)).toEqual(['au', 'cu']);
+    expect(Plotly.react.mock.lastCall[1].map((trace) => trace.name)).toEqual(['au', 'cu']);
+  });
+
+  it('keeps a two-curve track on exactly two assays', async () => {
+    const wide = { id: 'DH3', points: hole.points.map((row, index) => ({ ...row, ni: 10 + index })) };
+    const onTrackChange = vi.fn();
+    const renderer = await act(async () => create(
+      <BaselodeStripLogToolUI
+        hole={wide}
+        tracks={[{ id: 'au', property: 'au', chartType: 'two-curve' }]}
+        allowPropertySelection
+        onTrackChange={onTrackChange}
+      />,
+      { createNodeMock: nodeMock },
+    ));
+    const assays = () => renderer.root.findByProps({ 'aria-label': 'Assays' });
+    expect(assays().props.value).toEqual(['au', 'cu']);
+    const choose = async (...values) => act(async () => assays().props.onChange({ target: { selectedOptions: values.map((value) => ({ value })) } }));
+    await choose('au');
+    expect(onTrackChange).not.toHaveBeenCalled();
+    await choose('au', 'cu', 'ni');
+    expect(onTrackChange.mock.lastCall[0].multiProps).toEqual(['ni', 'au']);
+    expect(assays().props.value).toEqual(['ni', 'au']);
   });
 });

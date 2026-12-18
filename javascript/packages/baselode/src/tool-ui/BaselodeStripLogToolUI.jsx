@@ -207,23 +207,38 @@ function StripLogTrack({
     [hole, isCategorical, track.property]
   );
 
+  // Assays a multi-property chart may draw: the track's numeric options.
+  const assayOptions = useMemo(
+    () => (track.propertyOptions?.length
+      ? track.propertyOptions.filter((property) => numericCols.includes(property))
+      : numericCols),
+    [numericCols, track.propertyOptions]
+  );
+  // Two-curve draws exactly two assays; the other multi charts up to three
+  // by default.
+  const assayLimit = chartType === 'two-curve' ? 2 : 3;
+
   // Multi-assay: one numeric series per selected column, seeded from the track
-  // property + other numeric columns when `multiProps` is not supplied.
+  // property + other eligible columns when `multiProps` is not supplied.
   const series = useMemo(() => {
     if (!isMulti) return null;
     const requested = Array.isArray(track.multiProps)
-      ? track.multiProps.filter((property) => numericCols.includes(property))
+      ? track.multiProps.filter((property) => assayOptions.includes(property))
       : [];
-    const seed = numericCols.includes(track.property) ? [track.property] : [];
-    const properties = requested.length ? requested : [...new Set([...seed, ...numericCols])].slice(0, 3);
+    const seed = assayOptions.includes(track.property) ? [track.property] : [];
+    const properties = requested.length
+      ? requested
+      : [...new Set([...seed, ...assayOptions])];
     return properties
       .map((property) => ({ property, points: buildIntervalPoints(hole, property, false) }))
-      .filter((entry) => entry.points.length);
-  }, [hole, isMulti, numericCols, track.multiProps, track.property]);
+      .filter((entry) => entry.points.length)
+      .slice(0, chartType === 'two-curve' || !requested.length ? assayLimit : undefined);
+  }, [assayLimit, assayOptions, chartType, hole, isMulti, track.multiProps, track.property]);
 
   // Colour-by: join the numeric track to a separate categorical column's
   // intervals at their mid-depths. Only for single numeric tracks.
-  const graded = !isMulti && !isCategorical && track.colorBy === GRADED_COLOR_BY;
+  const graded = !isMulti && !isCategorical && track.colorBy === GRADED_COLOR_BY
+    && ['markers', 'markers+line'].includes(chartType);
   const colorBy = useMemo(() => {
     if (isMulti || isCategorical) return null;
     const column = track.colorBy && track.colorBy !== track.property
@@ -241,6 +256,7 @@ function StripLogTrack({
           rows: points,
           depthKey: 'z',
           categoryKey: 'val',
+          startFromZero: track.startFromZero === true,
           template: resolvePlotTemplate(template),
         })
       : buildPlotConfig({
@@ -289,14 +305,29 @@ function StripLogTrack({
         chartOptions,
         stepped: track.stepped === true,
         fillArea: track.fillArea === true,
+        colorBy: track.colorBy,
+        logScale: track.logScale === true,
         colorByOptions,
       })
     : { any: false };
   const showPropertySelect = track.allowPropertySelection && track.propertyOptions.length > 0;
-  const multiOptions = isMulti
-    ? track.propertyOptions.filter((property) => numericCols.includes(property))
-    : [];
+  const multiOptions = isMulti ? assayOptions : [];
   const showAssaySelect = showPropertySelect && isMulti && multiOptions.length > 0;
+  const plotted = (series || []).map((entry) => entry.property);
+  // Two-curve keeps exactly two assays: a new pick replaces the older one,
+  // and the last but one cannot be removed.
+  const pickAssays = (selected) => {
+    if (chartType !== 'two-curve') return selected;
+    if (selected.length < 2) return null;
+    const added = selected.filter((property) => !plotted.includes(property));
+    const kept = plotted.filter((property) => selected.includes(property));
+    return [...added, ...kept].slice(0, 2);
+  };
+  // Settings back to defaults leave the track without them (a reset colour
+  // is no colorBy, not an empty one).
+  const applySettings = (patch) => {
+    onTrackChange?.({ ...track, ...patch, ...(patch.colorBy === '' ? { colorBy: undefined } : {}) });
+  };
   // The title names the track only when no dropdown already does, or when
   // the track has its own label.
   const showTitle = !showPropertySelect || Boolean(track.label);
@@ -437,13 +468,11 @@ function StripLogTrack({
               multiple
               className="baselode-tool-strip-log__assays"
               aria-label="Assays"
-              value={(series || []).map((entry) => entry.property)}
+              value={plotted}
               size={Math.min(Math.max(multiOptions.length, 2), 5)}
               onChange={(event) => {
-                onTrackChange?.({
-                  ...track,
-                  multiProps: Array.from(event.target.selectedOptions, (option) => option.value),
-                });
+                const multiProps = pickAssays(Array.from(event.target.selectedOptions, (option) => option.value));
+                if (multiProps) onTrackChange?.({ ...track, multiProps });
               }}
             >
               {multiOptions.map((option) => (
@@ -485,7 +514,7 @@ function StripLogTrack({
             }}
             colorByOptions={colorByOptions}
             propertyMeta={propertyMeta}
-            onChange={(patch) => onTrackChange?.({ ...track, ...patch })}
+            onChange={applySettings}
           />
         </div>
       )}
@@ -625,6 +654,9 @@ export function BaselodeStripLogToolUI({
         allowChartTypeSelection,
         showLegend,
       });
+      // A cleared colour leaves the track without colorBy (the schema has no
+      // empty value for it).
+      if (normalized.colorBy === undefined) delete normalized.colorBy;
       onTrackChange?.(normalized);
       if (property !== track.property) {
         onPropertyChange?.({

@@ -27,6 +27,8 @@ import {
  *   (colour, line, log, patterns, start at 0).
  * @param {boolean} [options.stepped] - The track draws stepped lines.
  * @param {boolean} [options.fillArea] - The track shades its line back to zero.
+ * @param {string} [options.colorBy] - The selected colour (`GRADED_COLOR_BY` for graded).
+ * @param {boolean} [options.logScale] - The track draws a log value axis.
  * @param {Array} [options.colorByOptions] - Categorical columns to colour by.
  * @returns {{chartType: boolean, colorBy: boolean, graded: boolean, lineToggles: boolean,
  *   logScale: boolean, patterns: boolean, startFromZero: boolean, any: boolean}}
@@ -39,13 +41,18 @@ export function resolveTrackSettings({
   displayOptions = true,
   stepped = false,
   fillArea = false,
+  colorBy,
+  logScale = false,
   colorByOptions = [],
 }) {
   const isMulti = isMultiPropertyChartType(chartType);
   const numeric = displayType === DISPLAY_NUMERIC;
   const isSteppedLine = chartType === 'line' && stepped === true;
   const isFilledLine = chartType === 'line' && fillArea === true;
-  const graded = ['markers', 'markers+line'].includes(chartType);
+  // Graded colour keeps a linear axis, so it and log scale are either/or.
+  const gradedFits = ['markers', 'markers+line'].includes(chartType);
+  const gradedOn = gradedFits && colorBy === GRADED_COLOR_BY;
+  const graded = gradedFits && (logScale !== true || gradedOn);
   const settings = {
     chartType: allowChartType && chartOptions.length > 1,
     // Stepped / filled geometry and heat-strip don't compose with colouring.
@@ -55,7 +62,7 @@ export function resolveTrackSettings({
       && (colorByOptions.length > 0 || graded),
     graded,
     lineToggles: displayOptions && !isMulti && numeric && chartType === 'line',
-    logScale: displayOptions && numeric && LOG_SCALE_CHART_TYPES.has(chartType),
+    logScale: displayOptions && numeric && LOG_SCALE_CHART_TYPES.has(chartType) && !gradedOn,
     patterns: displayOptions && displayType === DISPLAY_CATEGORICAL && chartType === 'categorical',
     // Depth-axis pinning lines up the tracks of a hole when sampling starts
     // down-hole. Offered on every chart-bearing display type.
