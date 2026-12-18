@@ -129,6 +129,178 @@ export function safeParseSerializableBaselodeStripLog(value) {
   return parsed.success ? parsed.data : null;
 }
 
+// --- 3D scene --------------------------------------------------------------
+// Each layer is typed to what the scene code reads. Rows and option objects
+// keep keys the schema does not name (point properties, structure comments),
+// because the scene shows them when an object is clicked.
+
+const HoleIdSchema = z.union([z.string().min(1), z.number()]);
+const ColourSchema = z.string().min(1);
+const XyzSchema = z.looseObject({
+  x: z.number().describe('Easting, in metres.'),
+  y: z.number().describe('Northing, in metres.'),
+  z: z.number().describe('Elevation, in metres (z up).'),
+});
+
+const TracePointSchema = z.looseObject({
+  x: z.number().describe('Easting, in projected map metres.'),
+  y: z.number().describe('Northing, in projected map metres.'),
+  z: z.number().describe('Elevation in metres, z up.'),
+  md: z.number().nullish().describe(
+    'Measured depth along the hole in metres. When any point lacks it, depths are measured '
+    + 'along the trace from the collar instead.',
+  ),
+}).describe('A point on the hole trace, collar first. Other keys are kept as point properties.');
+
+const SceneHoleSchema = z.looseObject({
+  id: HoleIdSchema.describe(
+    'Hole id. Strip logs, structural discs and colour intervals find their hole by it.',
+  ),
+  project: z.string().nullish().describe('Project or tenement the hole belongs to.'),
+  points: z.array(TracePointSchema).min(1)
+    .describe('Desurveyed trace, collar first. A hole needs two distinct points to be drawn as a tube.'),
+});
+
+const ColourIntervalSchema = z.looseObject({
+  from: z.number().describe('Top of the interval, metres along the hole.'),
+  to: z.number().describe('Bottom of the interval, metres along the hole. Intervals with to <= from are not drawn.'),
+  value: PrimitiveJsonSchema.describe(
+    'Value of the selected property: a number, or a code when isCategoricalVariable is true. '
+    + 'Null or empty values are not drawn.',
+  ),
+});
+
+const DrillholeOptionsSchema = z.looseObject({
+  selectedAssayVariable: z.string().optional().describe(
+    'Property to colour the holes by. Needs assayIntervalsByHole. '
+    + 'Use __HAS_ASSAY__ to colour only where any interval exists.',
+  ),
+  assayIntervalsByHole: z.record(z.string(), z.array(ColourIntervalSchema)).optional().describe(
+    'Colour intervals per hole: { holeId: [{ from, to, value }] }. Keys match hole ids, ignoring '
+    + 'case and surrounding spaces. Point properties alone do not colour holes.',
+  ),
+  isCategoricalVariable: z.boolean().optional()
+    .describe('true for codes such as lithology: one colour per value instead of a colour ramp.'),
+  categoryColorMap: z.record(z.string(), ColourSchema).optional()
+    .describe('Colour for each category value (hex, e.g. #c0392b). Other categories get generated colours.'),
+  categoryOrder: z.array(z.string()).optional().describe('Order of categories in the legend.'),
+  palette: z.array(ColourSchema).min(1).optional()
+    .describe('Hex colours, low to high, for the numeric colour ramp.'),
+  scaleMode: z.enum(['quantile', 'linear', 'log']).optional()
+    .describe('How numeric values map to colours (default quantile). log needs positive values.'),
+  continuous: z.boolean().optional().describe('Smooth colour ramp instead of colour classes.'),
+  bins: z.number().int().min(2).optional().describe('Number of colour classes (default: palette length).'),
+  radius: z.number().positive().optional()
+    .describe('Tube radius in metres. Defaults to a size suited to the hole lengths.'),
+  screenPixels: z.number().min(0).optional()
+    .describe('Draw tubes with this radius in screen pixels at any zoom (0, the default, keeps the radius in metres).'),
+  labels: z.boolean().optional().describe('Show hole id labels (default true).'),
+  collars: z.boolean().optional().describe('Show collar markers (default true).'),
+  dropLines: z.boolean().optional().describe('Draw a vertical line from each collar to one shared level (default false).'),
+}).refine(
+  (options) => !options.selectedAssayVariable || options.assayIntervalsByHole != null,
+  { message: 'selectedAssayVariable needs assayIntervalsByHole.', path: ['assayIntervalsByHole'] },
+);
+
+const StripLogOptionsSchema = z.looseObject({
+  panelWidth: z.number().positive().optional().describe('Width of the log panel, in metres.'),
+  lateralOffset: z.number().optional().describe('Distance of the panel from the hole, in metres.'),
+  color: ColourSchema.optional().describe('Line colour (CSS colour).'),
+  valueMin: z.number().optional().describe('Value at the hole side of the panel (default: lowest value).'),
+  valueMax: z.number().optional().describe('Value at the far side of the panel (default: highest value).'),
+});
+
+const SceneStripLogSchema = z.looseObject({
+  holeId: HoleIdSchema.describe('Id of the hole to draw beside: equal to its id, with the same type.'),
+  depths: z.array(z.number().nullable()).min(2)
+    .describe('Measured depths in metres along the hole, one per value.'),
+  values: z.array(z.number().nullable()).min(2)
+    .describe('Numeric values, one per depth. Null values are skipped; at least two pairs must remain.'),
+  options: StripLogOptionsSchema.optional().describe('Panel options.'),
+}).refine((log) => log.depths.length === log.values.length, {
+  message: 'depths and values must have the same length.',
+  path: ['values'],
+});
+
+const StructureSchema = z.looseObject({
+  hole_id: HoleIdSchema.describe('Id of the hole the measurement is on, ignoring case and surrounding spaces.'),
+  depth: z.number().nullish().describe('Measured depth along the hole, in metres.'),
+  mid: z.number().nullish().describe('Used as the depth when depth is missing.'),
+  dip: z.number().nullish().describe('Dip in degrees from horizontal, 0 to 90.'),
+  azimuth: z.number().nullish().describe('Dip direction in degrees clockwise from north, 0 to 360.'),
+  alpha: z.number().nullish().describe('Core alpha angle in degrees; used instead of dip and azimuth when given.'),
+  beta: z.number().nullish().describe('Core beta angle in degrees (default 0), used with alpha.'),
+  structure_type: z.string().nullish()
+    .describe('Kind of structure, e.g. joint, fault, bedding; sets the disc colour.'),
+  comments: z.string().nullish().describe('Note shown when the disc is clicked.'),
+}).describe('One measurement. Rows without a depth, or without dip and azimuth or alpha, are not drawn.');
+
+const StructuralDiscOptionsSchema = z.looseObject({
+  radius: z.number().positive().optional().describe('Disc radius in metres (default 5).'),
+  discThickness: z.number().positive().optional().describe('Disc thickness in metres (default 0.2).'),
+  opacity: z.number().min(0).max(1).optional().describe('Disc opacity from 0 to 1 (default 0.7).'),
+  colorMap: z.record(z.string(), ColourSchema).optional().describe(
+    'Colour per structure_type, keyed in lower case, e.g. { fault: "#e74c3c" }. '
+    + 'Types not in the map are grey.',
+  ),
+  maxDiscs: z.number().int().positive().optional()
+    .describe('Most discs to draw (default 3000); more are thinned evenly.'),
+  betaZeroAxis: z.enum(['B', 'R']).optional().describe('Reference axis beta is measured from (default B).'),
+  betaHandedness: z.union([z.literal(1), z.literal(-1)]).optional()
+    .describe('1 (default) or -1 to measure beta the other way round.'),
+});
+
+const BlockSchema = z.looseObject({
+  x: z.number().describe('Block centre easting, in metres.'),
+  y: z.number().describe('Block centre northing, in metres.'),
+  z: z.number().describe('Block centre elevation, in metres.'),
+  dx: z.number().positive().optional().describe('Block size along x, in metres (default 1).'),
+  dy: z.number().positive().optional().describe('Block size along y, in metres (default 1).'),
+  dz: z.number().positive().optional().describe('Block size along z, in metres (default 1).'),
+}).describe('One block. Other keys are its properties.');
+
+const BlockStatsSchema = z.looseObject({
+  type: z.enum(['numeric', 'categorical']).optional().describe('Kind of colour scale.'),
+  min: z.number().optional().describe('Lowest value of a numeric scale.'),
+  max: z.number().optional().describe('Highest value of a numeric scale.'),
+  categories: z.array(PrimitiveJsonSchema).optional().describe('Categories of a categorical scale, in colour order.'),
+});
+
+const BlockOptionsSchema = z.looseObject({
+  opacity: z.number().min(0).max(1).optional().describe('Block opacity from 0 to 1 (default 1).'),
+  autoCenter: z.boolean().optional().describe(
+    'Move the model to the origin (default true). Set false when blocks share map coordinates with drillholes.',
+  ),
+  offset: z.looseObject({
+    x: z.number().optional().describe('Shift along x (default 0).'),
+    y: z.number().optional().describe('Shift along y (default 0).'),
+    z: z.number().optional().describe('Shift along z (default 0).'),
+  }).optional().describe('Shift added to every block, in metres; replaces autoCenter.'),
+});
+
+const RasterBoundsSchema = z.union([
+  z.looseObject({
+    minX: z.number().describe('West edge.'),
+    minY: z.number().describe('South edge.'),
+    maxX: z.number().describe('East edge; greater than minX.'),
+    maxY: z.number().describe('North edge; greater than minY.'),
+  }).refine((b) => b.maxX > b.minX && b.maxY > b.minY, {
+    message: 'Raster bounds must have maxX > minX and maxY > minY.',
+  }),
+  z.looseObject({
+    x: z.number().optional().describe('West edge (default 0).'),
+    y: z.number().optional().describe('South edge (default 0).'),
+    width: z.number().positive().describe('Width, in scene units.'),
+    height: z.number().positive().describe('Height, in scene units.'),
+  }),
+]).describe('Map extent in scene coordinates: { minX, minY, maxX, maxY } or { x, y, width, height }.');
+
+const ViewStateSchema = z.looseObject({
+  camera: XyzSchema.describe('Camera position.'),
+  target: XyzSchema.describe('Point the camera looks at.'),
+  up: XyzSchema.optional().describe('Camera up direction (the scene keeps z up).'),
+});
+
 export const SerializableBaselode3DSceneSchema = z.object({
   id: z.string().min(1).describe(ID_DESCRIPTION),
   title: z.string().optional().describe(TITLE_DESCRIPTION),
@@ -138,50 +310,41 @@ export const SerializableBaselode3DSceneSchema = z.object({
   controlMode: z.enum(['orbit', 'fly']).optional()
     .describe('orbit (default) turns around a pivot; fly moves the camera freely.'),
   drillholes: z.object({
-    holes: z.array(JsonObjectSchema).describe(
-      'Holes to draw: each { id, project?, points: [{ x, y, z, md, ...properties }] } '
-      + 'in projected map coordinates (metres), z up. md is the measured depth along the hole '
-      + 'in metres; structural discs and strip logs are placed by it. '
+    holes: z.array(SceneHoleSchema).describe(
+      'Holes to draw, in projected map coordinates (metres), z up. md is the measured depth '
+      + 'along the hole in metres; structural discs and strip logs are placed by it. '
       + `Send at most ${LIMIT('3d-scene', 'holes')} holes and ${LIMIT('3d-scene', 'tracePoints')} trace points in all.`,
     ),
-    options: JsonObjectSchema.optional().describe(
+    options: DrillholeOptionsSchema.optional().describe(
       'Drawing options. To colour holes by a property give selectedAssayVariable (the property) '
-      + 'and assayIntervalsByHole: { holeId: [{ from, to, value }] } with depths in metres; '
-      + 'add isCategoricalVariable: true for codes such as lithology. Point properties alone '
-      + 'do not colour holes.',
+      + 'and assayIntervalsByHole; add isCategoricalVariable: true for codes such as lithology.',
     ),
   }).optional().describe('Drillhole traces.'),
-  stripLogs: z.array(JsonObjectSchema).optional()
+  stripLogs: z.array(SceneStripLogSchema).optional()
     .describe(
-      'Strip logs drawn beside holes: each { holeId, depths, values, options? } where holeId matches '
-      + 'a drillhole id and depths (metres along the hole) and values are parallel numeric arrays '
-      + 'of at least two pairs. options: panelWidth, lateralOffset, color, valueMin, valueMax. '
+      'Strip logs drawn beside holes, each a numeric log against depth. Needs drillholes. '
       + `Send at most ${LIMIT('3d-scene', 'stripLogs')} strip logs.`,
     ),
   structuralDiscs: z.object({
-    structures: z.array(JsonObjectSchema)
+    structures: z.array(StructureSchema)
       .describe(
-        'Structural measurements: each { hole_id, depth, dip, azimuth, structure_type?, ... }, '
-        + 'with depth in metres along the hole. '
+        'Structural measurements, placed on the drillholes by hole_id and depth. '
         + `Send at most ${LIMIT('3d-scene', 'structures')}.`,
       ),
-    options: JsonObjectSchema.optional().describe('Disc options, e.g. radius, opacity, colorMap.'),
+    options: StructuralDiscOptionsSchema.optional().describe('Disc options.'),
     visible: z.boolean().optional().describe('Show the discs (default true).'),
   }).optional().describe('Structural discs placed on the drillholes. Needs drillholes.'),
   blocks: z.object({
-    data: z.array(JsonObjectSchema)
-      .describe('Block rows: each { x, y, z, dx, dy, dz, ...properties }, centres and sizes in metres. '
+    data: z.array(BlockSchema)
+      .describe('Block rows: centres and sizes in metres, plus properties. '
         + `Send at most ${LIMIT('3d-scene', 'blocks')} blocks.`),
     selectedProperty: z.string().min(1).describe('Block property to colour by.'),
-    stats: JsonObjectSchema.optional().describe(
+    stats: BlockStatsSchema.optional().describe(
       'Colour scale for the selected property: { type: numeric, min, max } or '
       + '{ type: categorical, categories } (categories in colour order). Computed from data '
       + 'when omitted. Missing values are drawn grey.',
     ),
-    options: JsonObjectSchema.optional().describe(
-      'Drawing options: opacity, and autoCenter (default true, which moves the model to the '
-      + 'origin; set false when blocks share map coordinates with drillholes).',
-    ),
+    options: BlockOptionsSchema.optional().describe('Drawing options.'),
   }).optional().describe('Block model.'),
   rasterOverlays: z.array(z.object({
     id: z.string().optional().describe('Overlay id.'),
@@ -190,15 +353,14 @@ export const SerializableBaselode3DSceneSchema = z.object({
       type: z.literal('url').describe('Always url.'),
       url: z.string().min(1).describe('Image URL the browser can load.'),
     }).describe('Where the image comes from.'),
-    bounds: JsonObjectSchema
-      .describe('Map extent: { minX, minY, maxX, maxY } or { x, y, width, height }, in scene coordinates.'),
+    bounds: RasterBoundsSchema,
     elevation: z.number().optional().describe('Height of the image plane (z).'),
-    opacity: z.number().optional().describe('Opacity from 0 to 1.'),
+    opacity: z.number().min(0).max(1).optional().describe('Opacity from 0 to 1.'),
     visible: z.boolean().optional().describe('Show the overlay (default true).'),
     renderOrder: z.number().optional().describe('Draw order among overlays.'),
   })).optional().describe('Map images, such as geophysics or geology, laid flat in the scene.'),
   camera: z.object({
-    viewState: JsonObjectSchema.optional()
+    viewState: ViewStateSchema.optional()
       .describe('A camera view saved from the scene (getViewState) to restore; overrides framing.'),
     fitToBounds: z.boolean().optional().describe('Frame the drillholes or blocks (default true).'),
     focusPadding: z.number().positive().optional()

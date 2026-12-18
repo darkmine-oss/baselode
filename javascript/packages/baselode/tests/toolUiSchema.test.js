@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  SerializableBaselode3DSceneSchema,
   safeParseSerializableBaselode3DScene,
   safeParseSerializableBaselodeGeophysicsRaster,
   safeParseSerializableBaselodeStripLog,
@@ -150,7 +151,10 @@ describe('Tool UI serializable schemas', () => {
       controlMode: 'fly',
       drillholes: {
         holes: [{ id: 'BLDD001', points: [{ x: 0, y: 0, z: 0, md: 0 }] }],
-        options: { selectedAssayVariable: 'au_ppm' },
+        options: {
+          selectedAssayVariable: 'au_ppm',
+          assayIntervalsByHole: { BLDD001: [{ from: 0, to: 2, value: 1.2 }] },
+        },
       },
       blocks: {
         data: [{ x: 0, y: 0, z: 0, au_ppm: 1.2 }],
@@ -186,5 +190,81 @@ describe('Tool UI serializable schemas', () => {
         bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 },
       }],
     })).toBeNull();
+  });
+
+  describe('typed 3D scene layers', () => {
+    const HOLE = { id: 'H1', points: [{ x: 0, y: 0, z: 0, md: 0, au: 1 }, { x: 0, y: 0, z: -50, md: 50 }] };
+    const issues = (scene) => {
+      const result = SerializableBaselode3DSceneSchema.safeParse({ id: 's', ...scene });
+      return result.success ? [] : result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+    };
+
+    it('accepts every layer and keeps keys it does not name', () => {
+      const scene = {
+        drillholes: {
+          holes: [HOLE],
+          options: {
+            selectedAssayVariable: 'lith',
+            isCategoricalVariable: true,
+            assayIntervalsByHole: { h1: [{ from: 0, to: 10, value: 'BIF' }, { from: 10, to: 20, value: null }] },
+            categoryColorMap: { BIF: '#c0392b' },
+            scaleMode: 'linear',
+            futureOption: 1,
+          },
+        },
+        stripLogs: [{ holeId: 'H1', depths: [0, 25, 50], values: [0.1, null, 0.2], options: { panelWidth: 4, color: 'red' } }],
+        structuralDiscs: {
+          structures: [
+            { hole_id: 'h1', depth: 10, dip: 45, azimuth: 90, structure_type: 'joint', comments: 'open', logged_by: 'TV' },
+            { hole_id: 'H1', mid: 20, dip: null, azimuth: null, alpha: 40, beta: null },
+          ],
+          options: { radius: 3, opacity: 0.5, colorMap: { joint: '#3498db' }, betaHandedness: -1 },
+        },
+        blocks: {
+          data: [{ x: 0, y: 0, z: 0, dx: 10, dy: 10, dz: 5, au: 'NA' }],
+          selectedProperty: 'au',
+          stats: { type: 'numeric', min: 0, max: 5 },
+          options: { autoCenter: false, offset: { z: -100 } },
+        },
+        rasterOverlays: [{ source: { type: 'url', url: 'tmi.png' }, bounds: { x: 0, y: 0, width: 100, height: 50 }, opacity: 0.6 }],
+        camera: { viewState: { camera: { x: 1, y: 2, z: 3 }, target: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 } } },
+      };
+      expect(issues(scene)).toEqual([]);
+      const parsed = safeParseSerializableBaselode3DScene({ id: 's', ...scene });
+      expect(parsed.drillholes.holes[0].points[0].au).toBe(1);
+      expect(parsed.drillholes.options.futureOption).toBe(1);
+      expect(parsed.structuralDiscs.structures[0].logged_by).toBe('TV');
+    });
+
+    it('names the field of each malformed layer', () => {
+      expect(issues({ drillholes: { holes: [{ id: 'H1', points: [{ x: '1', y: 0, z: 0 }] }] } }))
+        .toEqual(['drillholes.holes.0.points.0.x: Invalid input: expected number, received string']);
+      expect(issues({ drillholes: { holes: [{ id: 'H1', points: [] }] } })[0])
+        .toMatch(/^drillholes\.holes\.0\.points: /);
+      expect(issues({ drillholes: { holes: [{ points: HOLE.points }] } })[0]).toMatch(/^drillholes\.holes\.0\.id: /);
+      expect(issues({ drillholes: { holes: [HOLE], options: { selectedAssayVariable: 'au' } } }))
+        .toEqual(['drillholes.options.assayIntervalsByHole: selectedAssayVariable needs assayIntervalsByHole.']);
+      expect(issues({ drillholes: { holes: [HOLE], options: { selectedAssayVariable: 'au', assayIntervalsByHole: { H1: [{ from: 'a', to: 2, value: 1 }] } } } })[0])
+        .toMatch(/^drillholes\.options\.assayIntervalsByHole\.H1\.0\.from: /);
+      expect(issues({ drillholes: { holes: [HOLE] }, stripLogs: [{ holeId: 'H1', depths: [0, 1, 2], values: [1, 2] }] }))
+        .toEqual(['stripLogs.0.values: depths and values must have the same length.']);
+      expect(issues({ drillholes: { holes: [HOLE] }, stripLogs: [{ holeId: 'H1', depths: [0], values: [1] }] }).length).toBe(2);
+      expect(issues({ structuralDiscs: { structures: [{ hole_id: 'H1', depth: 3, dip: '45' }] } })[0])
+        .toMatch(/^structuralDiscs\.structures\.0\.dip: /);
+      expect(issues({ structuralDiscs: { structures: [{ depth: 3, dip: 45, azimuth: 90 }] } })[0])
+        .toMatch(/^structuralDiscs\.structures\.0\.hole_id: /);
+      expect(issues({ structuralDiscs: { structures: [], options: { opacity: 2 } } })[0])
+        .toMatch(/^structuralDiscs\.options\.opacity: /);
+      expect(issues({ blocks: { data: [{ x: 0, y: 0, dx: 1 }], selectedProperty: 'au' } })[0])
+        .toMatch(/^blocks\.data\.0\.z: /);
+      expect(issues({ blocks: { data: [{ x: 0, y: 0, z: 0, dx: 0 }], selectedProperty: 'au' } })[0])
+        .toMatch(/^blocks\.data\.0\.dx: /);
+      expect(issues({ rasterOverlays: [{ source: { type: 'url', url: 'u' }, bounds: { minX: 5, minY: 0, maxX: 1, maxY: 1 } }] }))
+        .toEqual(['rasterOverlays.0.bounds: Raster bounds must have maxX > minX and maxY > minY.']);
+      expect(issues({ rasterOverlays: [{ source: { type: 'url', url: 'u' }, bounds: { x: 0, y: 0 } }] })[0])
+        .toMatch(/^rasterOverlays\.0\.bounds/);
+      expect(issues({ drillholes: { holes: [HOLE] }, camera: { viewState: { camera: { x: 1, y: 2 }, target: { x: 0, y: 0, z: 0 } } } }))
+        .toEqual(['camera.viewState.camera.z: Invalid input: expected number, received undefined']);
+    });
   });
 });

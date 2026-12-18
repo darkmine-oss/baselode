@@ -1717,7 +1717,7 @@ Needs the `toolui` extra (`jsonschema`).
 
 | Function | Description |
 |---|---|
-| `validate_tool_ui_payload(kind, payload)` | `[{path, message}]` per problem, empty when valid: values JSON cannot hold, the JSON Schema, raster band shapes and stretch limits |
+| `validate_tool_ui_payload(kind, payload)` | `[{path, message}]` per problem, empty when valid: values JSON cannot hold, the JSON Schema, raster band shapes and stretch limits, and for the 3D scene colour intervals for the selected property, strip logs with one value per depth and increasing overlay bounds |
 | `check_tool_ui_payload(kind, payload)` | Returns the payload, or raises `ToolUiPayloadError` (a `ValueError` with `kind` and `issues`) |
 
 ### baselode.tool_ui.builders

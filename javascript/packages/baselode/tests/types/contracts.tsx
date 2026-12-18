@@ -9,6 +9,8 @@ import {
 import {
   BASELODE_TOOL_UI_SCHEMA_CONTRACTS,
   BASELODE_TOOL_UI_SIZE_LIMITS,
+  type Baselode3DSceneResult,
+  type BaselodeSceneStructure,
   type BaselodeToolDefinition,
   getBaselodeToolDefinitions,
   getBaselodeToolUiJsonSchema,
@@ -88,3 +90,18 @@ createBaselodeAssistantToolRenderer('scatter-plot', { payloadSource: 'result' })
 
 const registryKind: BaselodeToolUiKind = REGISTRY_CONTRACTS['3d-scene'].kind;
 getBaselodeToolUiContractByToolName('baselode_histogram_plot')?.Component;
+
+const scene: Baselode3DSceneResult = {
+  id: 'scene',
+  drillholes: {
+    holes: [{ id: 'DH1', points: [{ x: 0, y: 0, z: 0, md: 0, au_ppm: 1.2 }] }],
+    options: { selectedAssayVariable: 'au_ppm', assayIntervalsByHole: { DH1: [{ from: 0, to: 2, value: 1.2 }] } },
+  },
+  rasterOverlays: [{ source: { type: 'url', url: 'tmi.png' }, bounds: { width: 10, height: 5 } }],
+};
+const structure: BaselodeSceneStructure = { hole_id: 'DH1', depth: 4, dip: 45, azimuth: 90, logged_by: 'TV' };
+// @ts-expect-error trace coordinates are numbers
+const badScene: Baselode3DSceneResult = { id: 's', drillholes: { holes: [{ id: 'DH1', points: [{ x: '0', y: 0, z: 0 }] }] } };
+void scene;
+void structure;
+void badScene;

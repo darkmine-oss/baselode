@@ -1010,8 +1010,17 @@ writes the payload:
 objects on each call, so they are safe to change. `BASELODE_TOOL_UI_DESCRIPTIONS`
 holds the default descriptions and is frozen: use the `descriptions` option to
 replace one. The JSON Schema leaves out rules it
-cannot express, such as equal raster band shapes; `parseBaselodeToolUiResult`
-still checks those.
+cannot express, such as equal raster band shapes, or a 3D scene strip log
+having one value per depth; `parseBaselodeToolUiResult` still checks those.
+
+Each 3D scene layer is typed to what the scene draws: hole traces need
+numeric `x`, `y` and `z`, structural discs a `hole_id`, blocks a centre, and
+a saved camera view both `camera` and `target`. A malformed layer is
+reported with the field that is wrong, such as
+`drillholes.holes.0.points.3.z`, instead of drawing an empty or broken scene.
+Rows keep their other keys, which the scene shows when an object is clicked.
+Measured values may be `null` (a structure without a dip, a block without a
+grade); the scene skips or greys them.
 
 #### Payload sizes
 

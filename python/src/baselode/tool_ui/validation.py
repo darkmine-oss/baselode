@@ -137,13 +137,59 @@ def _raster_issues(payload, issues):
             })
 
 
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _scene_issues(payload, issues):
+    drillholes = payload.get("drillholes")
+    options = drillholes.get("options") if isinstance(drillholes, dict) else None
+    if isinstance(options, dict):
+        variable = options.get("selectedAssayVariable")
+        if isinstance(variable, str) and variable and options.get("assayIntervalsByHole") is None:
+            issues.append({
+                "path": "drillholes.options.assayIntervalsByHole",
+                "message": "selectedAssayVariable needs assayIntervalsByHole.",
+            })
+    logs = payload.get("stripLogs")
+    for index, log in enumerate(logs if isinstance(logs, list) else []):
+        depths = log.get("depths") if isinstance(log, dict) else None
+        values = log.get("values") if isinstance(log, dict) else None
+        if isinstance(depths, list) and isinstance(values, list) and len(depths) != len(values):
+            issues.append({
+                "path": f"stripLogs[{index}].values",
+                "message": "depths and values must have the same length.",
+            })
+    overlays = payload.get("rasterOverlays")
+    for index, overlay in enumerate(overlays if isinstance(overlays, list) else []):
+        bounds = overlay.get("bounds") if isinstance(overlay, dict) else None
+        if not isinstance(bounds, dict):
+            continue
+        edges = [bounds.get(key) for key in ("minX", "minY", "maxX", "maxY")]
+        if not all(_number(edge) for edge in edges):
+            continue
+        min_x, min_y, max_x, max_y = edges
+        # The schema also accepts { x, y, width, height }; such bounds are valid either way.
+        sized = (
+            all(_number(bounds.get(key)) and bounds.get(key) > 0 for key in ("width", "height"))
+            and all(key not in bounds or _number(bounds[key]) for key in ("x", "y"))
+        )
+        if not (max_x > min_x and max_y > min_y) and not sized:
+            issues.append({
+                "path": f"rasterOverlays[{index}].bounds",
+                "message": "Raster bounds must have maxX > minX and maxY > minY.",
+            })
+
+
 def validate_tool_ui_payload(kind, payload):
     """Return the problems the widget would reject a payload for.
 
     First checks that every value can be written as JSON (no NaN, NumPy or
     pandas values); if so, checks the JSON against the widget's JSON Schema
-    and the two rules the schema cannot express (raster band shapes and
-    increasing stretch limits).
+    and the rules the schema cannot express: raster band shapes and
+    increasing stretch limits; for the 3D scene, colour intervals for the
+    selected property, strip logs with one value per depth, and increasing
+    overlay bounds.
 
     Parameters
     ----------
@@ -179,6 +225,8 @@ def validate_tool_ui_payload(kind, payload):
         issues.append({"path": _path(detail.absolute_path), "message": message})
     if kind == "geophysics-raster" and isinstance(payload, dict):
         _raster_issues(payload, issues)
+    if kind == "3d-scene" and isinstance(payload, dict):
+        _scene_issues(payload, issues)
     return issues
 
 
