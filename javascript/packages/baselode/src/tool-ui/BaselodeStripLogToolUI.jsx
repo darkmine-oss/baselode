@@ -218,21 +218,34 @@ function StripLogTrack({
   // by default.
   const assayLimit = chartType === 'two-curve' ? 2 : 3;
 
-  // Multi-assay: one numeric series per selected column, seeded from the track
-  // property + other eligible columns when `multiProps` is not supplied.
+  // Multi-assay: one numeric series per selected column. Without `multiProps`
+  // it starts from the track property and the next eligible columns; a
+  // two-curve chart tops a shorter selection up to two. Columns are built one
+  // at a time, skipping empty ones, until there are enough.
   const series = useMemo(() => {
     if (!isMulti) return null;
     const requested = Array.isArray(track.multiProps)
       ? track.multiProps.filter((property) => assayOptions.includes(property))
       : [];
-    const seed = assayOptions.includes(track.property) ? [track.property] : [];
-    const properties = requested.length
-      ? requested
-      : [...new Set([...seed, ...assayOptions])];
-    return properties
-      .map((property) => ({ property, points: buildIntervalPoints(hole, property, false) }))
-      .filter((entry) => entry.points.length)
-      .slice(0, chartType === 'two-curve' || !requested.length ? assayLimit : undefined);
+    const seed = [...new Set([
+      ...(assayOptions.includes(track.property) ? [track.property] : []),
+      ...assayOptions,
+    ])];
+    let candidates = seed;
+    let limit = assayLimit;
+    if (requested.length && chartType === 'two-curve') {
+      candidates = [...new Set([...requested, ...seed])];
+    } else if (requested.length) {
+      candidates = requested;
+      limit = requested.length;
+    }
+    const built = [];
+    for (const property of candidates) {
+      if (built.length >= limit) break;
+      const points = buildIntervalPoints(hole, property, false);
+      if (points.length) built.push({ property, points });
+    }
+    return built;
   }, [assayLimit, assayOptions, chartType, hole, isMulti, track.multiProps, track.property]);
 
   // Colour-by: join the numeric track to a separate categorical column's
@@ -311,13 +324,14 @@ function StripLogTrack({
       })
     : { any: false };
   const showPropertySelect = track.allowPropertySelection && track.propertyOptions.length > 0;
-  const multiOptions = isMulti ? assayOptions : [];
-  const showAssaySelect = showPropertySelect && isMulti && multiOptions.length > 0;
+  // Multi-property charts choose their assays in the settings menu, so every
+  // track header stays one row tall and the depth axes line up.
+  const showAssays = showPropertySelect && isMulti && assayOptions.length > 0;
   const plotted = (series || []).map((entry) => entry.property);
-  // Two-curve keeps exactly two assays: a new pick replaces the older one,
-  // and the last but one cannot be removed.
+  // A multi chart keeps at least one assay; two-curve keeps exactly two (a
+  // new pick replaces the older one, and neither can just be removed).
   const pickAssays = (selected) => {
-    if (chartType !== 'two-curve') return selected;
+    if (chartType !== 'two-curve') return selected.length ? selected : null;
     if (selected.length < 2) return null;
     const added = selected.filter((property) => !plotted.includes(property));
     const kept = plotted.filter((property) => selected.includes(property));
@@ -330,11 +344,16 @@ function StripLogTrack({
   };
   // The title names the track only when no dropdown already does, or when
   // the track has its own label.
-  const showTitle = !showPropertySelect || Boolean(track.label);
-  const hasControls = showPropertySelect || settings.any;
+  const showDropdown = showPropertySelect && !isMulti;
+  const showTitle = !showDropdown || Boolean(track.label);
+  const hasControls = showDropdown || settings.any || showAssays;
   // Without a dropdown the title shares its row with the gear; with one, a
   // custom label sits on its own line above the dropdown.
-  const titleInControls = showTitle && !showPropertySelect && settings.any;
+  const titleInControls = showTitle && !showDropdown && hasControls;
+  // A multi-property track is named by the assays it draws.
+  const titleText = isMulti && !track.label && plotted.length
+    ? plotted.map((property) => formatPropertyLabel(property, propertyMeta?.[property])).join(', ')
+    : trackLabel;
 
   const onIntervalClickRef = useLatest(onIntervalClick);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
@@ -455,34 +474,15 @@ function StripLogTrack({
   return (
     <section className="baselode-tool-strip-log__track" aria-label={trackLabel}>
       {showTitle && !titleInControls && (
-        <div className="baselode-tool-strip-log__track-title">{trackLabel}</div>
+        <div className="baselode-tool-strip-log__track-title">{titleText}</div>
       )}
 
       {hasControls && (
         <div className="baselode-tool-strip-log__controls">
           {titleInControls && (
-            <div className="baselode-tool-strip-log__track-title">{trackLabel}</div>
+            <div className="baselode-tool-strip-log__track-title" title={titleText}>{titleText}</div>
           )}
-          {showAssaySelect && (
-            <select
-              multiple
-              className="baselode-tool-strip-log__assays"
-              aria-label="Assays"
-              value={plotted}
-              size={Math.min(Math.max(multiOptions.length, 2), 5)}
-              onChange={(event) => {
-                const multiProps = pickAssays(Array.from(event.target.selectedOptions, (option) => option.value));
-                if (multiProps) onTrackChange?.({ ...track, multiProps });
-              }}
-            >
-              {multiOptions.map((option) => (
-                <option key={option} value={option}>
-                  {formatPropertyLabel(option, propertyMeta?.[option])}
-                </option>
-              ))}
-            </select>
-          )}
-          {showPropertySelect && !showAssaySelect && (
+          {showDropdown && (
             <select
               aria-label="Property"
               value={track.property}
@@ -514,6 +514,14 @@ function StripLogTrack({
             }}
             colorByOptions={colorByOptions}
             propertyMeta={propertyMeta}
+            assays={showAssays ? {
+              options: assayOptions,
+              selected: plotted,
+              onChange: (selected) => {
+                const multiProps = pickAssays(selected);
+                if (multiProps) onTrackChange?.({ ...track, multiProps });
+              },
+            } : undefined}
             onChange={applySettings}
           />
         </div>

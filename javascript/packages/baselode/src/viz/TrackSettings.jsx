@@ -94,6 +94,8 @@ function Toggle({ checked, label, onChange }) {
  *   usePatterns, startFromZero }`; `colorBy` may be `GRADED_COLOR_BY`.
  * @param {Array} [props.colorByOptions] - Categorical columns to colour by.
  * @param {Object} [props.propertyMeta] - Per-property label metadata.
+ * @param {Object} [props.assays] - Optional assay checklist for multi-property
+ *   charts: `{ options, selected, onChange(selected) }`. Shown first in the menu.
  * @param {Function} props.onChange - Called with a patch such as `{ logScale: true }`.
  * @returns {JSX.Element|null}
  */
@@ -104,6 +106,7 @@ export function TrackSettingsMenu({
   values = {},
   colorByOptions = [],
   propertyMeta,
+  assays,
   onChange,
 }) {
   const [open, setOpen] = useState(false);
@@ -124,7 +127,7 @@ export function TrackSettingsMenu({
     };
   }, [open]);
 
-  if (!settings?.any) return null;
+  if (!settings?.any && !assays) return null;
   const change = (patch) => onChange && onChange(patch);
 
   return (
@@ -141,6 +144,24 @@ export function TrackSettingsMenu({
       </button>
       {open && (
         <div className="plot-settings-popover" role="menu">
+          {assays && (
+            <fieldset className="plot-settings-field plot-settings-assays">
+              <span>Assays</span>
+              {assays.options.map((option) => {
+                const checked = assays.selected.includes(option);
+                return (
+                  <Toggle
+                    key={option}
+                    checked={checked}
+                    label={formatPropertyLabel(option, propertyMeta?.[option])}
+                    onChange={(on) => assays.onChange(on
+                      ? [...assays.selected, option]
+                      : assays.selected.filter((value) => value !== option))}
+                  />
+                );
+              })}
+            </fieldset>
+          )}
           {settings.chartType && (
             <label className="plot-settings-field">
               <span>Chart</span>

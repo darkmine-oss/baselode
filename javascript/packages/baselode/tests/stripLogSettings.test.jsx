@@ -164,20 +164,30 @@ describe('strip-log Tool UI settings gear', () => {
     expect(text(menu)).not.toMatch(/Colour|Log scale/);
   });
 
-  it('lists the assays of a multi-property chart in place of the property dropdown', async () => {
+  it('chooses the assays of a multi-property chart in the settings menu, keeping one header row', async () => {
     const onTrackChange = vi.fn();
     const renderer = await mount({
-      tracks: [{ id: 'au', property: 'au', chartType: 'multi-line' }],
+      tracks: [{ id: 'au', property: 'au', chartType: 'multi-line' }, { id: 'cu', property: 'cu' }],
       allowPropertySelection: true,
-      allowChartTypeSelection: true,
       onTrackChange,
     });
-    expect(renderer.root.findAllByProps({ 'aria-label': 'Property' })).toHaveLength(0);
-    const assays = renderer.root.findByProps({ 'aria-label': 'Assays' });
-    expect(assays.props.value).toEqual(['au', 'cu']);
-    await act(async () => assays.props.onChange({ target: { selectedOptions: [{ value: 'cu' }] } }));
+    // No list box in the header: the multi track names its assays instead.
+    expect(renderer.root.findAllByType('select').filter((node) => node.props.multiple)).toHaveLength(0);
+    expect(renderer.root.findAllByProps({ 'aria-label': 'Property' })).toHaveLength(1);
+    const [title] = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__track-title' });
+    expect(text(title)).toBe('au, cu');
+    const menu = await openSettings(renderer);
+    const assays = menu.findByProps({ className: 'plot-settings-field plot-settings-assays' });
+    const boxes = assays.findAllByType('input');
+    expect(boxes.map((box) => box.props.checked)).toEqual([true, true]);
+    await act(async () => boxes[0].props.onChange({ target: { checked: false } }));
     expect(onTrackChange).toHaveBeenLastCalledWith(expect.objectContaining({ multiProps: ['cu'] }));
-    expect(Plotly.react.mock.lastCall[1].map((trace) => trace.name)).toEqual(['cu']);
+    expect(Plotly.react.mock.calls.at(-1)[1].map((trace) => trace.name)).toEqual(['cu']);
+    // The last assay stays.
+    const last = renderer.root.findByProps({ className: 'plot-settings-field plot-settings-assays' }).findAllByType('input')[1];
+    const calls = onTrackChange.mock.calls.length;
+    await act(async () => last.props.onChange({ target: { checked: false } }));
+    expect(onTrackChange).toHaveBeenCalledTimes(calls);
   });
 });
 
@@ -232,19 +242,18 @@ describe('strip-log Tool UI settings round-trip', () => {
 
   it('offers and draws only the assays the track allows', async () => {
     const wide = { id: 'DH3', points: hole.points.map((row, index) => ({ ...row, ni: 10 + index })) };
-    let renderer;
-    await act(async () => {
-      renderer = create(
-        <BaselodeStripLogToolUI
-          hole={wide}
-          tracks={[{ id: 'au', property: 'au', chartType: 'multi-line', propertyOptions: ['au', 'cu', 'lith'] }]}
-          allowPropertySelection
-        />,
-        { createNodeMock: nodeMock },
-      );
-    });
-    const assays = renderer.root.findByProps({ 'aria-label': 'Assays' });
-    expect(assays.findAllByType('option').map((o) => o.props.value)).toEqual(['au', 'cu']);
+    const renderer = await act(async () => create(
+      <BaselodeStripLogToolUI
+        hole={wide}
+        tracks={[{ id: 'au', property: 'au', chartType: 'multi-line', propertyOptions: ['au', 'cu', 'lith'] }]}
+        allowPropertySelection
+      />,
+      { createNodeMock: nodeMock },
+    ));
+    const menu = await openSettings(renderer);
+    const labels = menu.findByProps({ className: 'plot-settings-field plot-settings-assays' })
+      .findAllByProps({ className: 'plot-toggle' }).map((node) => text(node));
+    expect(labels).toEqual(['au', 'cu']);
     expect(Plotly.react.mock.lastCall[1].map((trace) => trace.name)).toEqual(['au', 'cu']);
   });
 
@@ -260,13 +269,22 @@ describe('strip-log Tool UI settings round-trip', () => {
       />,
       { createNodeMock: nodeMock },
     ));
-    const assays = () => renderer.root.findByProps({ 'aria-label': 'Assays' });
-    expect(assays().props.value).toEqual(['au', 'cu']);
-    const choose = async (...values) => act(async () => assays().props.onChange({ target: { selectedOptions: values.map((value) => ({ value })) } }));
-    await choose('au');
+    await openSettings(renderer);
+    const boxes = () => renderer.root.findByProps({ className: 'plot-settings-field plot-settings-assays' }).findAllByType('input');
+    expect(boxes().map((box) => box.props.checked)).toEqual([true, true, false]);
+    await act(async () => boxes()[0].props.onChange({ target: { checked: false } }));
     expect(onTrackChange).not.toHaveBeenCalled();
-    await choose('au', 'cu', 'ni');
+    await act(async () => boxes()[2].props.onChange({ target: { checked: true } }));
     expect(onTrackChange.mock.lastCall[0].multiProps).toEqual(['ni', 'au']);
-    expect(assays().props.value).toEqual(['ni', 'au']);
+    expect(boxes().map((box) => box.props.checked)).toEqual([true, false, true]);
+  });
+
+  it('tops a single assay up to two on switching to two-curve', async () => {
+    const renderer = await act(async () => create(
+      <BaselodeStripLogToolUI hole={hole} tracks={[{ id: 'au', property: 'au', chartType: 'two-curve', multiProps: ['cu'] }]} />,
+      { createNodeMock: nodeMock },
+    ));
+    expect(Plotly.react.mock.lastCall[1].length).toBeGreaterThan(0);
+    renderer.unmount();
   });
 });

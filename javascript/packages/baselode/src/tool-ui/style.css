@@ -189,11 +189,6 @@
   white-space: nowrap;
 }
 
-.baselode-tool-strip-log__controls > .baselode-tool-strip-log__assays {
-  flex: 1 1 0;
-  align-self: flex-start;
-}
-
 .baselode-tool-strip-log__controls select,
 .baselode-tool .plot-settings-field select {
   -webkit-appearance: none;
@@ -217,15 +212,6 @@
   text-overflow: ellipsis;
   cursor: pointer;
   transition: border-color 120ms ease;
-}
-
-/* The assay list box shows a few rows and scrolls. */
-.baselode-tool-strip-log__controls select[multiple] {
-  min-height: 0;
-  max-height: 8rem;
-  padding: 4px;
-  background-image: none;
-  overflow: hidden auto;
 }
 
 .baselode-tool-strip-log__controls select:hover,
@@ -299,6 +285,17 @@
 
 .baselode-tool .plot-settings-field > span {
   font-weight: 600;
+}
+
+/* Assay checklist of a multi-property chart: scrolls past a few rows. */
+.baselode-tool .plot-settings-assays {
+  margin: 0;
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--baselode-tool-line);
+  gap: 6px;
+  max-height: 11rem;
+  overflow: hidden auto;
 }
 
 .baselode-tool .plot-toggle {
