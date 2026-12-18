@@ -1058,13 +1058,7 @@ Python's `baselode.tool_ui.limits` picks exactly the same rows.
 
 #### Per-property unit metadata
 
-`BaselodeStripLogToolUI` accepts an optional `propertyMeta` map that attaches a
-value unit and raw source attribute to each property. The formatted label
-(`Au (ppm)`, or `Au (ppm, source: Au_ppb)` when the source attribute differs
-from the display label — i.e. `meta.label` if provided, otherwise the bare
-property key) is then applied to the property selector, the track header, the
-axis title and the hover tooltip — selection identity and `track.property`
-still use the bare property key.
+`BaselodeStripLogToolUI` accepts an optional `propertyMeta` map that attaches a value unit and raw source attribute to each property. The formatted label (`Au (ppm)`, or `Au (ppm, source: Au_ppb)` when the source attribute differs from the display label — i.e. `meta.label` if provided, otherwise the bare property key) names the track once, in its property dropdown or, when the property is fixed, its title, and labels the hover tooltip; selection identity and `track.property` still use the bare property key. A single-property track leaves its value axis untitled, since the label above already names it.
 
 ```jsx
 <BaselodeStripLogToolUI
@@ -1087,6 +1081,10 @@ Pass `deriveMetaFromRows` to back-fill metadata for keys absent from
 columns (a unanimous value across a property's rows is adopted; a mixed set is
 ignored). With neither prop supplied, output is identical to the
 pre-metadata behaviour.
+
+#### Track settings
+
+With `allowChartTypeSelection` (on the strip log or on one track), each track gets the same settings gear as the standard `TracePlot` strip log: chart type, colour (by a categorical column, or graded by value for markers), stepped and filled lines, log scale, hatch patterns for categorical bands, and start at 0. For multi-property charts (multi-line, multi-stacked, two-curve, composition) with `allowPropertySelection`, an assay list replaces the property dropdown. Changes come back through `onTrackChange` as the updated track (`chartType`, `colorBy`, `stepped`, `fillArea`, `logScale`, `usePatterns`, `startFromZero`, `multiProps`). Graded colour is `colorBy: '__graded__'` (`GRADED_COLOR_BY`).
 
 The `baselode/tool-ui` entry exports:
 

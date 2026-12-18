@@ -6,11 +6,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import Plotly from 'plotly.js-dist-min';
 import {
   DISPLAY_CATEGORICAL,
+  GRADED_COLOR_BY,
   classifyColumns,
   defaultChartType,
   getChartOptions,
   isMultiPropertyChartType,
 } from '../data/columnMeta.js';
+import { resolveTrackSettings, TrackSettingsMenu } from '../viz/TrackSettings.jsx';
 import {
   BASELODE_TEMPLATE,
 } from '../viz/baselodeTemplate.js';
@@ -65,6 +67,21 @@ function extractDepthRange(update) {
     return normalizeDepthRange([start, end]);
   }
   return null;
+}
+
+// Top margin of a track: room for the Plotly mode bar when it shows.
+const MODE_BAR_CLEARANCE = 28;
+const PLAIN_TOP_MARGIN = 12;
+
+// Row metadata columns: never offered to colour by.
+const META_COLUMNS = new Set([DEFAULT_UNIT_COLUMN, DEFAULT_ATTRIBUTE_COLUMN]);
+
+// The track's property already names the track above the chart (in its
+// dropdown or title), so a single-property chart drops its value-axis title.
+function withoutValueAxisTitle(layout) {
+  const xaxis = layout?.xaxis;
+  if (!xaxis?.title) return layout;
+  return { ...layout, xaxis: { ...xaxis, title: { ...(typeof xaxis.title === 'object' ? xaxis.title : {}), text: '' } } };
 }
 
 function isCustomTrackLabel(label, property) {
@@ -206,9 +223,11 @@ function StripLogTrack({
 
   // Colour-by: join the numeric track to a separate categorical column's
   // intervals at their mid-depths. Only for single numeric tracks.
+  const graded = !isMulti && !isCategorical && track.colorBy === GRADED_COLOR_BY;
   const colorBy = useMemo(() => {
     if (isMulti || isCategorical) return null;
-    const column = track.colorBy && categoricalCols.includes(track.colorBy) ? track.colorBy : '';
+    const column = track.colorBy && track.colorBy !== track.property
+      && categoricalCols.includes(track.colorBy) ? track.colorBy : '';
     if (!column) return null;
     const segments = buildIntervalPoints(hole, column, true);
     return segments.length ? { property: column, segments } : null;
@@ -233,6 +252,7 @@ function StripLogTrack({
           template: resolvePlotTemplate(template),
           meta,
           colorBy,
+          graded,
           series,
           metaByProperty: propertyMeta,
           logScale: track.logScale === true,
@@ -242,11 +262,12 @@ function StripLogTrack({
           // Hatch categorical bands with the built-in lithology patterns on opt-in.
           patternMap: isCategorical && track.usePatterns === true ? 'lithology' : undefined,
         });
+    const layout = isMulti ? nextConfig.layout : withoutValueAxisTitle(nextConfig.layout);
     return {
       data: nextConfig.data,
-      layout: applyDepthRange(nextConfig.layout, depthRange),
+      layout: applyDepthRange(layout, depthRange),
     };
-  }, [chartType, colorBy, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  }, [chartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
   const legendItems = useMemo(
     () => (track.showLegend && isCategorical ? getLegendItems(plotConfig.data) : []),
     [isCategorical, plotConfig.data, track.showLegend]
@@ -255,6 +276,34 @@ function StripLogTrack({
     () => getChartOptions(track.displayType),
     [track.displayType]
   );
+  const colorByOptions = useMemo(
+    () => categoricalCols.filter((column) => column !== track.property && !META_COLUMNS.has(column)),
+    [categoricalCols, track.property]
+  );
+  // The chart type and display options (colour, line, log, patterns,
+  // start at 0) sit behind the same settings gear as the standard strip log.
+  const settings = track.allowChartTypeSelection
+    ? resolveTrackSettings({
+        displayType: track.displayType,
+        chartType,
+        chartOptions,
+        stepped: track.stepped === true,
+        fillArea: track.fillArea === true,
+        colorByOptions,
+      })
+    : { any: false };
+  const showPropertySelect = track.allowPropertySelection && track.propertyOptions.length > 0;
+  const multiOptions = isMulti
+    ? track.propertyOptions.filter((property) => numericCols.includes(property))
+    : [];
+  const showAssaySelect = showPropertySelect && isMulti && multiOptions.length > 0;
+  // The title names the track only when no dropdown already does, or when
+  // the track has its own label.
+  const showTitle = !showPropertySelect || Boolean(track.label);
+  const hasControls = showPropertySelect || settings.any;
+  // Without a dropdown the title shares its row with the gear; with one, a
+  // custom label sits on its own line above the dropdown.
+  const titleInControls = showTitle && !showPropertySelect && settings.any;
 
   const onIntervalClickRef = useLatest(onIntervalClick);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
@@ -328,7 +377,7 @@ function StripLogTrack({
           ...plotConfig.layout,
           height,
           title: undefined,
-          margin: { ...plotConfig.layout.margin, t: 12 },
+          margin: { ...plotConfig.layout.margin, t: showModeBar ? MODE_BAR_CLEARANCE : PLAIN_TOP_MARGIN },
         },
         {
           displayModeBar: showModeBar,
@@ -374,49 +423,70 @@ function StripLogTrack({
 
   return (
     <section className="baselode-tool-strip-log__track" aria-label={trackLabel}>
-      <div className="baselode-tool-strip-log__track-title">{trackLabel}</div>
+      {showTitle && !titleInControls && (
+        <div className="baselode-tool-strip-log__track-title">{trackLabel}</div>
+      )}
 
-      {(track.allowPropertySelection || (track.allowChartTypeSelection && chartOptions.length > 1)) && (
+      {hasControls && (
         <div className="baselode-tool-strip-log__controls">
-          {track.allowPropertySelection && track.propertyOptions.length > 0 && (
-            <label className="baselode-tool-strip-log__control">
-              <span>Property</span>
-              <select
-                value={track.property}
-                onChange={(event) => {
-                  onTrackChange?.({
-                    ...track,
-                    property: event.target.value,
-                  });
-                }}
-              >
-                {track.propertyOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {formatPropertyLabel(option, propertyMeta?.[option])}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {titleInControls && (
+            <div className="baselode-tool-strip-log__track-title">{trackLabel}</div>
           )}
-
-          {track.allowChartTypeSelection && chartOptions.length > 1 && (
-            <label className="baselode-tool-strip-log__control">
-              <span>Chart</span>
-              <select
-                value={track.chartType}
-                onChange={(event) => {
-                  onTrackChange?.({
-                    ...track,
-                    chartType: event.target.value,
-                  });
-                }}
-              >
-                {chartOptions.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-            </label>
+          {showAssaySelect && (
+            <select
+              multiple
+              className="baselode-tool-strip-log__assays"
+              aria-label="Assays"
+              value={(series || []).map((entry) => entry.property)}
+              size={Math.min(Math.max(multiOptions.length, 2), 5)}
+              onChange={(event) => {
+                onTrackChange?.({
+                  ...track,
+                  multiProps: Array.from(event.target.selectedOptions, (option) => option.value),
+                });
+              }}
+            >
+              {multiOptions.map((option) => (
+                <option key={option} value={option}>
+                  {formatPropertyLabel(option, propertyMeta?.[option])}
+                </option>
+              ))}
+            </select>
           )}
+          {showPropertySelect && !showAssaySelect && (
+            <select
+              aria-label="Property"
+              value={track.property}
+              onChange={(event) => {
+                onTrackChange?.({
+                  ...track,
+                  property: event.target.value,
+                });
+              }}
+            >
+              {track.propertyOptions.map((option) => (
+                <option key={option} value={option}>
+                  {formatPropertyLabel(option, propertyMeta?.[option])}
+                </option>
+              ))}
+            </select>
+          )}
+          <TrackSettingsMenu
+            settings={settings}
+            chartOptions={chartOptions}
+            chartType={chartType}
+            values={{
+              colorBy: track.colorBy,
+              stepped: track.stepped,
+              fillArea: track.fillArea,
+              logScale: track.logScale,
+              usePatterns: track.usePatterns,
+              startFromZero: track.startFromZero,
+            }}
+            colorByOptions={colorByOptions}
+            propertyMeta={propertyMeta}
+            onChange={(patch) => onTrackChange?.({ ...track, ...patch })}
+          />
         </div>
       )}
 

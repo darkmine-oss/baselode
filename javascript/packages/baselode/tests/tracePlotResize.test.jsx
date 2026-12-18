@@ -110,6 +110,13 @@ describe('TracePlot container sizing', () => {
     expect(Plotly.react).toHaveBeenCalledTimes(draws);
   });
 
+  it('keeps the mode bar and the shallowest data clear of the dropdowns', async () => {
+    await mount();
+    // The compact strip-log margin is 4 px; the always-visible mode bar
+    // needs its own band above the data.
+    expect(target.layout.margin.t).toBe(28);
+  });
+
   it('waits for a visible size and recovers after being hidden', async () => {
     body.clientWidth = 0;
     await mount();

@@ -163,7 +163,7 @@
                   "type": "boolean"
                 },
                 "allowChartTypeSelection": {
-                  "description": "Show a chart-type picker on this track.",
+                  "description": "Show a settings button on this track for its chart type and display options (colour, steps and fill, log scale, patterns, start at 0).",
                   "type": "boolean"
                 },
                 "showLegend": {
@@ -241,7 +241,7 @@
             "type": "boolean"
           },
           "allowChartTypeSelection": {
-            "description": "Show chart-type pickers on every track.",
+            "description": "Show a settings button on every track for its chart type and display options (colour, steps and fill, log scale, patterns, start at 0).",
             "type": "boolean"
           },
           "showLegend": {
