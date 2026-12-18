@@ -147,6 +147,7 @@ function getSelectableProperties(classified, explicitOptions) {
 function normalizeTrackConfig(track, {
   trackIndex = 0,
   hole,
+  requestedAtStart,
   selectableProperties,
   classified,
   allowPropertySelection,
@@ -165,7 +166,7 @@ function normalizeTrackConfig(track, {
     : inferredDisplayType;
   // Only a two-curve request needs the drawable-columns check here.
   const chartOptions = track.chartType === 'two-curve'
-    ? trackChartOptions(displayType, { ...track, propertyOptions }, classified, hole)
+    ? trackChartOptions(displayType, { ...track, propertyOptions }, classified, hole, requestedAtStart)
     : getChartOptions(displayType);
   const chartType = chartOptions.some((option) => option.value === track.chartType)
     ? track.chartType
@@ -262,9 +263,10 @@ function StripLogTrack({
 
   // Assays a multi-property chart may draw: the track's numeric options and
   // any columns it was asked to draw.
+  // Only multi-property charts draw from this list, so other tracks skip it.
   const assayOptions = useMemo(
-    () => assayChoices(track, classified, hole, requestedAtStart),
-    [classified, hole, requestedAtStart, track.multiProps, track.propertyOptions]
+    () => (isMulti ? assayChoices(track, classified, hole, requestedAtStart) : []),
+    [classified, hole, isMulti, requestedAtStart, track.multiProps, track.propertyOptions]
   );
   // Two-curve draws exactly two assays; the other multi charts up to three
   // by default.
@@ -718,6 +720,7 @@ export function BaselodeStripLogToolUI({
         label: isCustomTrackLabel(track.label, track.property) ? track.label : undefined,
       }, {
         hole,
+        requestedAtStart: requestedAssays.get(track.id || track.property),
         selectableProperties,
         classified,
         allowPropertySelection,

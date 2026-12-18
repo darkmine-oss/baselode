@@ -403,3 +403,28 @@ describe('strip-log Tool UI assay checklist choices', () => {
     expect(onTrackChange.mock.lastCall[0].multiProps).toEqual(['au', 'cu']);
   });
 });
+
+describe('strip-log Tool UI two-curve from a requested assay', () => {
+  it('accepts two-curve after unticking a requested assay the menu still offers', async () => {
+    const onTrackChange = vi.fn();
+    const renderer = await act(async () => create(
+      <BaselodeStripLogToolUI
+        hole={hole}
+        tracks={[{ id: 'm', property: 'au', chartType: 'multi-line', propertyOptions: ['au'], multiProps: ['au', 'cu'] }]}
+        allowPropertySelection
+        allowChartTypeSelection
+        onTrackChange={onTrackChange}
+      />,
+      { createNodeMock: nodeMock },
+    ));
+    await openSettings(renderer);
+    const menu = () => renderer.root.findByProps({ role: 'menu' });
+    await act(async () => menu().findByProps({ className: 'plot-settings-field plot-settings-assays' })
+      .findAllByType('input')[1].props.onChange({ target: { checked: false } }));
+    const chartType = () => menu().findByProps({ 'aria-label': 'Chart type' });
+    expect(chartType().findAllByType('option').map((o) => o.props.value)).toContain('two-curve');
+    await act(async () => chartType().props.onChange({ target: { value: 'two-curve' } }));
+    expect(onTrackChange.mock.lastCall[0].chartType).toBe('two-curve');
+    expect(Plotly.react.mock.lastCall[1].length).toBeGreaterThan(0);
+  });
+});
