@@ -4,8 +4,6 @@
  */
 import { defineConfig, devices } from '@playwright/test';
 
-const smokeOnly = process.env.BASELODE_VISUAL_SMOKE_ONLY === '1';
-
 export default defineConfig({
   testDir: './visual-tests',
   fullyParallel: false,
@@ -42,7 +40,6 @@ export default defineConfig({
       use: { ...devices['Pixel 7'], viewport: { width: 412, height: 915 } },
     },
   ],
-  grepInvert: smokeOnly ? /@snapshot/ : undefined,
   webServer: {
     command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort',
     url: 'http://127.0.0.1:4173/strip-log-gallery?capture=1',
