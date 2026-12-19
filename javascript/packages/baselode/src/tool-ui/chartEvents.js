@@ -29,9 +29,16 @@ function isTraceBody(point) {
  */
 export function rowIndexesFromPlotlyPoints(points) {
   const indexes = new Set();
+  // A click can return a box or violin body together with an outlier of the
+  // same trace: the outlier is what was clicked.
+  const pointed = new Set();
+  for (const point of points || []) {
+    if (point?.data && !isTraceBody(point)) pointed.add(point.data);
+  }
   for (const point of points || []) {
     const customdata = point?.data?.customdata;
     if (!Array.isArray(customdata)) continue;
+    if (pointed.has(point.data) && isTraceBody(point)) continue;
     let numbers;
     if (isTraceBody(point)) numbers = customdata.map((_, index) => index);
     else if (Array.isArray(point.pointNumbers)) numbers = point.pointNumbers;
@@ -53,8 +60,10 @@ export function rowIndexesFromPlotlyPoints(points) {
  * of any row object repeated in it, so each position keeps its own index),
  * `rowIndex` (chart row -> its index in *rows*, for the chart builder; null
  * without callbacks, so the figure is unchanged), `events` (Plotly event
- * handlers for `usePlotlyChart`), and `selectable` (true with a selection
- * callback, so the frame shows the mode bar's select tools). `onPointClick`
+ * handlers for `usePlotlyChart`), `selectable` (true with a selection
+ * callback, so the frame shows the mode bar's select tools) and `clickable`
+ * (true with a click callback, so the frame hovers the closest point: the
+ * templates' unified hover would report every point at the clicked x). `onPointClick`
  * receives `{ rowIndexes, rows, trace }`, with `trace` null when the click
  * covers several series (a unified-hover click on a stacked bar);
  * `onSelectionChange` receives `{ rowIndexes, rows }`, empty when cleared.
@@ -101,5 +110,11 @@ export function useChartRowEvents(rows, { onPointClick, onSelectionChange } = {}
     };
   }, [wanted]);
 
-  return { chartRows, rowIndex, events, selectable: Boolean(onSelectionChange) };
+  return {
+    chartRows,
+    rowIndex,
+    events,
+    selectable: Boolean(onSelectionChange),
+    clickable: Boolean(onPointClick),
+  };
 }

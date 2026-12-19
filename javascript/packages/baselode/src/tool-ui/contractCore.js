@@ -46,6 +46,8 @@ const SCENE_PEERS = Object.freeze([
 ]);
 const RASTER_PEERS = Object.freeze(['react', 'zod']);
 const CHART_CALLBACKS = Object.freeze(['onPointClick', 'onSelectionChange']);
+// Plotly selects box and violin points only when every point is drawn.
+const DISTRIBUTION_CALLBACKS = Object.freeze(['onPointClick']);
 
 function schemaContract(kind, schema, options = {}) {
   return Object.freeze({
@@ -93,12 +95,12 @@ export const BASELODE_TOOL_UI_SCHEMA_CONTRACTS = Object.freeze({
   [BASELODE_TOOL_UI_KINDS.BOX_PLOT]: schemaContract(
     BASELODE_TOOL_UI_KINDS.BOX_PLOT,
     SerializableBaselodeBoxPlotSchema,
-    { callbacks: CHART_CALLBACKS },
+    { callbacks: DISTRIBUTION_CALLBACKS },
   ),
   [BASELODE_TOOL_UI_KINDS.VIOLIN_PLOT]: schemaContract(
     BASELODE_TOOL_UI_KINDS.VIOLIN_PLOT,
     SerializableBaselodeViolinPlotSchema,
-    { callbacks: CHART_CALLBACKS },
+    { callbacks: DISTRIBUTION_CALLBACKS },
   ),
   [BASELODE_TOOL_UI_KINDS.TERNARY_PLOT]: schemaContract(
     BASELODE_TOOL_UI_KINDS.TERNARY_PLOT,

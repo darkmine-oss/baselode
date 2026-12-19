@@ -26,7 +26,7 @@ export function BaselodeTernaryPlotToolUI({
   onPointClick,
   onSelectionChange,
 }) {
-  const { chartRows, rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
+  const { chartRows, rowIndex, events, selectable, clickable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildTernaryPlotConfig(chartRows, {
@@ -56,6 +56,7 @@ export function BaselodeTernaryPlotToolUI({
       showModeBar={showModeBar}
       events={events}
       selectable={selectable}
+      clickable={clickable}
     />
   );
 }

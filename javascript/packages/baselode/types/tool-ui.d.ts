@@ -449,8 +449,9 @@ export interface BaselodeChartCallbacks {
 
 export type BaselodeScatterPlotToolUiProps = BaselodeScatterPlotResult & BaselodeChartCallbacks;
 export type BaselodeHistogramPlotToolUiProps = BaselodeHistogramPlotResult & BaselodeChartCallbacks;
-export type BaselodeBoxPlotToolUiProps = BaselodeBoxPlotResult & BaselodeChartCallbacks;
-export type BaselodeViolinPlotToolUiProps = BaselodeViolinPlotResult & BaselodeChartCallbacks;
+/** Box and violin plots report clicks only: Plotly selects their points only when every point is drawn. */
+export type BaselodeBoxPlotToolUiProps = BaselodeBoxPlotResult & Pick<BaselodeChartCallbacks, 'onPointClick'>;
+export type BaselodeViolinPlotToolUiProps = BaselodeViolinPlotResult & Pick<BaselodeChartCallbacks, 'onPointClick'>;
 export type BaselodeTernaryPlotToolUiProps = BaselodeTernaryPlotResult & BaselodeChartCallbacks;
 
 export interface BaselodeToolUiPropsMap extends BaselodeToolUiResultMap {

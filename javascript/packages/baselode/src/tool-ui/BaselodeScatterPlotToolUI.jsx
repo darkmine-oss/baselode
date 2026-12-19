@@ -31,7 +31,7 @@ export function BaselodeScatterPlotToolUI({
   onPointClick,
   onSelectionChange,
 }) {
-  const { chartRows, rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
+  const { chartRows, rowIndex, events, selectable, clickable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildScatterPlotConfig(chartRows, {
@@ -61,6 +61,7 @@ export function BaselodeScatterPlotToolUI({
       showModeBar={showModeBar}
       events={events}
       selectable={selectable}
+      clickable={clickable}
     />
   );
 }

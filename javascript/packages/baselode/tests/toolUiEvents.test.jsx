@@ -118,6 +118,11 @@ describe('row indexes on chart points', () => {
     const violin = { type: 'violin', y: [0.1, 0.2, 5], customdata: [4, 7, 9] };
     expect(rowIndexesFromPlotlyPoints([{ data: violin, pointNumber: 2, y: 5 }])).toEqual([9]);
     expect(rowIndexesFromPlotlyPoints([{ data: violin, pointNumber: 0, y: 0.15 }])).toEqual([4, 7, 9]);
+    // An outlier returned with its body's statistics is what was clicked.
+    expect(rowIndexesFromPlotlyPoints([
+      { data: trace, pointNumber: 0, hoverOnBox: true },
+      { data: trace, pointNumber: 2 },
+    ])).toEqual([9]);
     expect(rowIndexesFromPlotlyPoints([{ data: {}, pointNumber: 0 }])).toEqual([]);
     expect(rowIndexesFromPlotlyPoints(undefined)).toEqual([]);
   });
@@ -186,6 +191,14 @@ describe('chart click and selection callbacks', () => {
       { data: data[0], pointNumbers: [0] }, { data: data[1], pointNumbers: [0] },
     ] });
     expect(onPointClick).toHaveBeenCalledWith({ rowIndexes: [0, 2], rows: [ROWS[0], ROWS[2]], trace: null });
+  });
+
+  it('hovers the closest point only when clicks are listened for', async () => {
+    const container = plotContainer();
+    await renderChart(<BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" onPointClick={vi.fn()} />, container);
+    expect(Plotly.react.mock.calls.at(-1)[2].hovermode).toBe('closest');
+    await renderChart(<BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" onSelectionChange={vi.fn()} />, container);
+    expect(Plotly.react.mock.calls.at(-1)[2].hovermode).toBeUndefined(); // the template's unified hover
   });
 
   it('shows the select tools only when selections are listened for', async () => {
@@ -278,8 +291,11 @@ describe('Tool UI events through the assistant-ui toolkit', () => {
   it('lists the callbacks in each contract', () => {
     expect(BASELODE_TOOL_UI_SCHEMA_CONTRACTS['3d-scene'].callbacks)
       .toEqual(['onHoleClick', 'onStructureClick', 'onBlockClick']);
-    for (const kind of ['scatter-plot', 'histogram-plot', 'box-plot', 'violin-plot', 'ternary-plot']) {
+    for (const kind of ['scatter-plot', 'histogram-plot', 'ternary-plot']) {
       expect(BASELODE_TOOL_UI_SCHEMA_CONTRACTS[kind].callbacks).toEqual(['onPointClick', 'onSelectionChange']);
+    }
+    for (const kind of ['box-plot', 'violin-plot']) {
+      expect(BASELODE_TOOL_UI_SCHEMA_CONTRACTS[kind].callbacks).toEqual(['onPointClick']);
     }
     for (const contract of Object.values(BASELODE_TOOL_UI_SCHEMA_CONTRACTS)) {
       for (const callback of contract.callbacks) expect(BASELODE_TOOL_UI_EVENT_TYPES[callback]).toBeTruthy();

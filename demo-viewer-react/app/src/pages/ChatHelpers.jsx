@@ -294,7 +294,7 @@ function ChatHelpers() {
               log
               height={320}
               showModeBar
-              {...chartEvents(handler, 'box-plot')}
+              onPointClick={handler('point-click', 'box-plot')}
             />
           </div>
         </ChatMessage>
@@ -315,7 +315,7 @@ function ChatHelpers() {
               log
               height={340}
               showModeBar
-              {...chartEvents(handler, 'violin-plot')}
+              onPointClick={handler('point-click', 'violin-plot')}
             />
           </div>
         </ChatMessage>

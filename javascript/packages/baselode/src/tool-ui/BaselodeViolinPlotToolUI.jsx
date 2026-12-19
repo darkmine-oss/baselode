@@ -23,9 +23,9 @@ export function BaselodeViolinPlotToolUI({
   height = 420,
   showModeBar = false,
   onPointClick,
-  onSelectionChange,
 }) {
-  const { chartRows, rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
+  // Clicks only: Plotly selects box and violin points only when every point is drawn.
+  const { chartRows, rowIndex, events, clickable } = useChartRowEvents(rows, { onPointClick });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildViolinPlotConfig(chartRows, {
@@ -53,7 +53,7 @@ export function BaselodeViolinPlotToolUI({
       height={height}
       showModeBar={showModeBar}
       events={events}
-      selectable={selectable}
+      clickable={clickable}
     />
   );
 }

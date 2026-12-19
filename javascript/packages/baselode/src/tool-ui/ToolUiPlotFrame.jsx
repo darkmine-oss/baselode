@@ -78,6 +78,9 @@ const SELECTABLE_MODEBAR_REMOVE = ['autoScale2d'];
  * selectable : boolean, optional
  *     Show the mode bar's box and lasso select tools, which the Baselode
  *     templates otherwise remove.
+ * clickable : boolean, optional
+ *     Hover the closest point rather than the templates' unified x hover,
+ *     so a click reports the point under the cursor.
  */
 export function ToolUiPlotFrame({
   rootRef,
@@ -90,13 +93,16 @@ export function ToolUiPlotFrame({
   showModeBar,
   events,
   selectable = false,
+  clickable = false,
 }) {
-  const shownLayout = useMemo(
-    () => (selectable
-      ? { ...layout, modebar: { ...layout?.modebar, remove: SELECTABLE_MODEBAR_REMOVE } }
-      : layout),
-    [layout, selectable],
-  );
+  const shownLayout = useMemo(() => {
+    if (!selectable && !clickable) return layout;
+    return {
+      ...layout,
+      ...(selectable ? { modebar: { ...layout?.modebar, remove: SELECTABLE_MODEBAR_REMOVE } } : {}),
+      ...(clickable ? { hovermode: 'closest' } : {}),
+    };
+  }, [layout, selectable, clickable]);
   const titleRef = useRef(title);
   titleRef.current = title;
   const titled = Boolean(title);
