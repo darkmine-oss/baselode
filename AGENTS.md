@@ -102,7 +102,7 @@ reports, what a user can do. Keep them few, fast and meaningful.
   `scripts/sync_tool_ui_definitions.py`,
   `python -m baselode.datamodel.regen_schemas`) or the package checks in
   `javascript/packages/baselode/scripts/check-package-contracts.mjs`. When a
-  sync must also fail the test suite (as AGENTS.md requires for shared JSON),
+  sync must also fail the test suite (as "Shared JSON" above requires),
   one test calls the script's check; never one test per file.
 - **Don't test styling.** No assertions on hex colours, fonts, pixel margins,
   legend positions or template cosmetics, and no regex over CSS. Test
