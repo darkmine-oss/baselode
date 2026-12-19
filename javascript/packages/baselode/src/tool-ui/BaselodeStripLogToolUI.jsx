@@ -400,8 +400,12 @@ export function StripLogTrack({
     if (!column) return null;
     const segments = buildIntervalPoints(hole, column, true);
     // The widget's shared colours, so a category matches the other tracks.
-    return segments.length ? { property: column, segments, colourMap: categoryColours?.colourMap } : null;
-  }, [hole, isMulti, isCategorical, categoricalCols, track.colorBy, categoryColours]);
+    // In a multi-hole strip log a hole without the column still colours by
+    // it, so its samples show as uncategorised like unmatched ones elsewhere.
+    return segments.length || choiceHole !== hole
+      ? { property: column, segments, colourMap: categoryColours?.colourMap, keepEmpty: true }
+      : null;
+  }, [choiceHole, hole, isMulti, isCategorical, categoricalCols, track.colorBy, categoryColours]);
 
   const plotConfig = useMemo(() => {
     if (lacksAssays) return { data: [], layout: {} };
@@ -946,7 +950,8 @@ export function useStripLogState({
   // Autoscale: every track goes back to the initial window (a new array, so
   // a track already showing it redraws too), or to its own extent if none.
   const handleDepthRangeReset = useCallback((event) => {
-    const initial = controlledDepthRangeRef.current ?? normalizeDepthRange(defaultDepthRangeRef.current);
+    // The initial window, also when the parent controls the current one.
+    const initial = normalizeDepthRange(defaultDepthRangeRef.current) ?? controlledDepthRangeRef.current;
     setLocalDepthRange(initial ? [...initial] : null);
     if (initial) onDepthRangeChangeRef.current?.({ ...event, depthRange: [...initial] });
   }, [controlledDepthRangeRef, defaultDepthRangeRef, onDepthRangeChangeRef]);

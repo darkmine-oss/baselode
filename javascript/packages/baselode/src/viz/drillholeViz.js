@@ -852,7 +852,8 @@ function buildNumericConfig(points, property, chartType, color, template, meta, 
   // builder implements; stepped / filled lines keep their geometry and
   // heat-strip's colour already encodes the value, so those win.
   const colorByApplies = numericChartUsesColorBy(resolvedType, { stepped, fillArea });
-  if (colorBy && colorByApplies && Array.isArray(colorBy.segments) && colorBy.segments.length) {
+  if (colorBy && colorByApplies && Array.isArray(colorBy.segments)
+    && (colorBy.segments.length || colorBy.keepEmpty === true)) {
     const colouredConfig = buildCategoryColouredNumericConfig(points, property, resolvedType, colorBy, template, meta);
     if (logScale && ['bar', 'markers', 'markers+line', 'line'].includes(resolvedType)) {
       colouredConfig.layout = {
@@ -1062,7 +1063,8 @@ export function buildMultiAssayConfig({ series = [], mode = 'multi-line', templa
  * @param {import('../data/propertyLabels.js').PropertyMeta} [options.meta] - Optional per-property
  *   metadata (unit / source attribute) used for axis titles and hover tooltips.
  * @param {Object} [options.colorBy] - Optional colour-by-category spec for numeric tracks
- *   `{ property, label?, segments: [{from,to,val}], colourMap? }`.
+ *   `{ property, label?, segments: [{from,to,val}], colourMap?, keepEmpty? }`. Without
+ *   segments it is ignored, unless `keepEmpty` is true: then every sample is uncategorised.
  * @param {Array<Object>} [options.series] - Multi-property series for the `multi-line` /
  *   `multi-stacked` / `two-curve` / `composition` chart types; `[{ property, points, color? }]`.
  *   When present, overrides the single-property path. `two-curve` uses the first two series

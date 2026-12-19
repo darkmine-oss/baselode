@@ -202,6 +202,16 @@ describe('BaselodeStripLogGridToolUI depth window', () => {
     for (const { layout } of latestDraws().slice(-2)) expect(layout.yaxis.range).toEqual([150, 0]);
   });
 
+  it('reports the initial window on autoscale when the parent controls the window', async () => {
+    const onDepthRangeChange = vi.fn();
+    await mount({ depthRange: [1, 3], defaultDepthRange: [0, 5], onDepthRangeChange });
+    const [first] = latestDraws();
+    await act(async () => {
+      first.target.handlers.plotly_relayout({ 'yaxis.autorange': true });
+    });
+    expect(onDepthRangeChange).toHaveBeenLastCalledWith(expect.objectContaining({ depthRange: [0, 5] }));
+  });
+
   it('puts every hole back on the shared window when one is autoscaled', async () => {
     await mount();
     const [first, second] = latestDraws();
@@ -304,6 +314,18 @@ describe('BaselodeStripLogGridToolUI holes missing assays', () => {
       create(<BaselodeStripLogGridToolUI id="logs" holes={holes} tracks={tracks} defaultDepthRange={[10, 10]} />, { createNodeMock: nodeMock });
     });
     for (const { layout } of latestDraws()) expect(layout.yaxis.range).toEqual([5, 0]);
+  });
+
+  it('colours by category in a hole without the column, as uncategorised', async () => {
+    await draw([
+      { id: 'A', points: [{ from: 0, to: 2, au: 0.1, zone: 'X' }, { from: 2, to: 4, au: 0.2 }] },
+      { id: 'B', points: [{ from: 0, to: 2, au: 0.3 }] },
+    ], { id: 'g', property: 'au', chartType: 'markers', colorBy: 'zone' });
+    const [a, b] = latestDraws();
+    const names = (draw) => draw.data.map((trace) => trace.name).filter(Boolean);
+    const unmatched = names(a).find((name) => !['X'].includes(name));
+    expect(unmatched).toBeDefined();
+    expect(names(b)).toContain(unmatched);
   });
 
   it('shows a lone two-curve assay with a single sample', async () => {
