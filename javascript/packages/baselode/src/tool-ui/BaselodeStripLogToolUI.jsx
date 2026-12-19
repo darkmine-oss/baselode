@@ -298,10 +298,7 @@ export function StripLogTrack({
   depthRange,
   categoryColours,
   legendColumn,
-  sharedHidden,
-  legendKey: legendReportKey,
   columnsHole,
-  onLegendChange,
   onTrackChange,
   onIntervalClick,
   onDepthRangeChange,
@@ -462,33 +459,24 @@ export function StripLogTrack({
     );
     return legend ?? null;
   }, [categoryColours, isCategorical, legendColumn, plotConfig.data, track.showLegend]);
-  // The key this track's category legend is reported under: the track, or
-  // in a multi-hole strip log the hole and track.
-  const trackKey = legendReportKey ?? (track.id || track.property);
-  const onLegendChangeRef = useLatest(onLegendChange);
-  useEffect(() => {
-    onLegendChangeRef.current?.(trackKey, categoryLegend);
-  }, [categoryLegend, onLegendChangeRef, trackKey]);
-  useEffect(() => () => onLegendChangeRef.current?.(trackKey, null), [onLegendChangeRef, trackKey]);
-  // Categories go in the strip log's key; a chart's own series (assays)
-  // stay with their track.
-  const legendItems = useMemo(
-    () => (isMulti && track.showLegend !== false ? seriesLegendItems(plotConfig.data) : []),
-    [isMulti, plotConfig.data, track.showLegend]
-  );
-  // Assays switched off from this track's chips. They belong to the chart
-  // the track shows now: a new property or chart type starts with every
-  // assay shown. Categories are hidden from the strip log's key.
-  const legendScope = [track.property, chartType].join('\u0000');
+  // One legend per plot, under it: a chart's own series (assays) or the
+  // categories it drew.
+  const legendItems = useMemo(() => {
+    if (track.showLegend === false) return [];
+    if (isMulti) return seriesLegendItems(plotConfig.data);
+    return categoryLegend?.items ?? [];
+  }, [categoryLegend, isMulti, plotConfig.data, track.showLegend]);
+  // Entries switched off from this track's chips. They belong to the legend
+  // the track shows now: a new property, chart or colour column starts with
+  // everything shown.
+  const legendScope = [legendColumn, track.property, chartType].join('\u0000');
   const [ownHidden, setOwnHidden] = useState(() => ({ scope: legendScope, keys: new Set() }));
   const ownKeys = ownHidden.scope === legendScope ? ownHidden.keys : null;
   // Cleared on a change, so returning to a chart also shows every assay.
   useEffect(() => {
     setOwnHidden((current) => (current.scope === legendScope ? current : { scope: legendScope, keys: new Set() }));
   }, [legendScope]);
-  // A track drawing a key column follows the key, whether or not it adds
-  // entries to it.
-  const hidden = legendColumn && !isMulti ? sharedHidden : ownKeys;
+  const hidden = ownKeys;
   const toggleOwn = useCallback((item) => {
     setOwnHidden((current) => {
       const next = new Set(current.scope === legendScope ? current.keys : []);
@@ -508,9 +496,8 @@ export function StripLogTrack({
       return { ...trace, meta: { ...(trace.meta || {}), baselodeLegendInExport: true } };
     });
   }, [chartType, hidden, isCategorical, plotConfig.data]);
-  // A colour-by track says which column its colours follow, as the key may
-  // hold more than one.
-  const colourNote = !isMulti && !isCategorical && categoryLegend
+  // A colour-by legend names its column, which the track's dropdown does not.
+  const legendTitle = legendItems.length && !isMulti && !isCategorical && categoryLegend
     ? formatPropertyLabel(legendColumn, propertyMeta?.[legendColumn])
     : null;
   const chartOptions = useMemo(
@@ -763,12 +750,9 @@ export function StripLogTrack({
         ref={ref}
       />
 
-      {legendItems.length > 0 || colourNote ? (
+      {legendItems.length > 0 ? (
         <div className="baselode-tool-strip-log__legend">
-          {legendItems.length > 0 && (
-            <LegendChips items={legendItems} hidden={hidden} onToggle={toggleOwn} />
-          )}
-          {colourNote && <p className="baselode-tool-strip-log__legend-note">Coloured by {colourNote}</p>}
+          <LegendChips title={legendTitle} items={legendItems} hidden={hidden} onToggle={toggleOwn} />
         </div>
       ) : <div className="baselode-tool-strip-log__legend" aria-hidden="true" />}
     </section>
@@ -913,30 +897,6 @@ export function useStripLogState({
     return next;
   }, [classified, hole, trackState]);
   const legendColumns = trackState.map((track) => legendColumnForTrack(track, classified.categoricalCols));
-  // The category legends the tracks drew, for the shared key.
-  const [drawnLegends, setDrawnLegends] = useState(() => new Map());
-  const handleLegendChange = useCallback((trackKey, legend) => {
-    setDrawnLegends((current) => {
-      if (JSON.stringify(current.get(trackKey) ?? null) === JSON.stringify(legend ?? null)) return current;
-      const next = new Map(current);
-      if (legend) next.set(trackKey, legend);
-      else next.delete(trackKey);
-      return next;
-    });
-  }, []);
-  // Categories switched off in the shared key, per column; they hide in
-  // every track that draws the column.
-  const [sharedHidden, setSharedHidden] = useState(() => new Map());
-  const toggleShared = useCallback((column, item) => {
-    setSharedHidden((current) => {
-      const next = new Map(current);
-      const keys = new Set(next.get(column) ?? []);
-      const key = legendKey(item);
-      if (keys.has(key)) keys.delete(key); else keys.add(key);
-      next.set(column, keys);
-      return next;
-    });
-  }, []);
   const controlledDepthRangeRef = useLatest(controlledDepthRange);
   const defaultDepthRangeRef = useLatest(defaultDepthRange);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
@@ -1011,10 +971,6 @@ export function useStripLogState({
     resolvedDepthRange,
     sharedColours,
     legendColumns,
-    drawnLegends,
-    handleLegendChange,
-    sharedHidden,
-    toggleShared,
     handleDepthRangeChange,
     handleDepthRangeReset,
     handleTrackChange,
@@ -1051,10 +1007,6 @@ export function BaselodeStripLogToolUI({
     resolvedDepthRange,
     sharedColours,
     legendColumns,
-    drawnLegends,
-    handleLegendChange,
-    sharedHidden,
-    toggleShared,
     handleDepthRangeChange,
     handleDepthRangeReset,
     handleTrackChange,
@@ -1073,11 +1025,6 @@ export function BaselodeStripLogToolUI({
     onTrackChange,
     onDepthRangeChange,
   });
-  // One key for the strip log: each category column's categories once.
-  const sharedKey = mergeCategoryLegends(
-    trackState.map((track) => drawnLegends.get(track.id || track.property)),
-    sharedColours
-  );
   return (
     <article
       ref={rootRef}
@@ -1091,19 +1038,6 @@ export function BaselodeStripLogToolUI({
           <h3 className="baselode-tool__title">{title || 'Strip log'}</h3>
         </div>
       </header>
-      {sharedKey.length > 0 && (
-        <div className="baselode-tool-strip-log__key">
-          {sharedKey.map((group) => (
-            <LegendChips
-              key={group.column}
-              title={formatPropertyLabel(group.column, resolvedPropertyMeta?.[group.column])}
-              items={group.items}
-              hidden={sharedHidden.get(group.column)}
-              onToggle={(item) => toggleShared(group.column, item)}
-            />
-          ))}
-        </div>
-      )}
       <div className="baselode-tool-strip-log__tracks" style={{ '--baselode-tool-strip-log-height': `${height}px` }}>
         {trackState.map((track, index) => (
           <StripLogTrack
@@ -1119,8 +1053,6 @@ export function BaselodeStripLogToolUI({
             depthRange={resolvedDepthRange}
             categoryColours={legendColumns[index] ? sharedColours.get(legendColumns[index]) : undefined}
             legendColumn={legendColumns[index]}
-            sharedHidden={legendColumns[index] ? sharedHidden.get(legendColumns[index]) : undefined}
-            onLegendChange={handleLegendChange}
             onTrackChange={handleTrackChange}
             onIntervalClick={onIntervalClick}
             onDepthRangeChange={handleDepthRangeChange}

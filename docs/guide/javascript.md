@@ -1175,7 +1175,7 @@ result is a strip log's with `holes` in place of `hole`:
 - **Tracks are shared:** a change the user makes to a track, such as its property or chart type, applies to every hole.
 - **One depth window:** without `depthRange` or `defaultDepthRange`, every hole starts on the depths of all the holes, from the collar. Zooming or autoscaling one hole does the same to them all.
 - **The same assays:** a multi-assay track draws the same assays in every hole. A hole draws what it has: one of a two-curve track's assays as a single curve, and categories recorded only at single depths as a point log.
-- **One colour per category:** a category has the same colour in every hole, and the key above the holes lists it once.
+- **One colour per category:** a category has the same colour in every hole. Each plot has its own legend under it, as in the single-hole strip log.
 - **Events:** the same as the single-hole strip log. Interval clicks and depth changes also carry the `holeId` they came from.
 - **Layout:** each hole takes at least 160 px per track, and the holes scroll sideways when they don't fit.
 

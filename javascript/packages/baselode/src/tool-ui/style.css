@@ -368,25 +368,6 @@
 }
 
 .baselode-tool-strip-log__chips-title,
-.baselode-tool-strip-log__legend-note {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  color: var(--baselode-tool-ink-soft);
-  font-weight: 600;
-}
-
-.baselode-tool-strip-log__legend-note {
-  margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-/* A note under a chart's assay chips. */
-.baselode-tool-strip-log__chips + .baselode-tool-strip-log__legend-note {
-  margin-top: 4px;
-}
-
 .baselode-tool-strip-log__chip {
   display: inline-flex;
   align-items: center;
@@ -440,14 +421,6 @@
 
 /* The widget's shared key: one group per category column, under the
    header. */
-.baselode-tool-strip-log__key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 24px;
-  padding: 10px 18px;
-  border-bottom: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
-}
-
 @media (max-width: 640px) {
   .baselode-tool-strip-log__header,
   .baselode-tool-strip-log__tracks {

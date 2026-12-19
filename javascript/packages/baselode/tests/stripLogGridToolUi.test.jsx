@@ -104,7 +104,7 @@ describe('BaselodeStripLogGridToolUI', () => {
     expect(deepest.filter((depth) => depth === 4).length).toBeGreaterThan(0);
   });
 
-  it('gives a category one colour in every hole and lists it once in the key', async () => {
+  it('gives a category one colour in every hole, with a legend under each plot', async () => {
     const renderer = await mount();
     const colours = latestDraws()
       .map(({ data }) => data.find((trace) => trace.name === 'BIF')?.marker?.color)
@@ -112,11 +112,17 @@ describe('BaselodeStripLogGridToolUI', () => {
     expect(colours).toHaveLength(2);
     expect(new Set(colours).size).toBe(1);
 
-    const key = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__chip' }).map(text);
-    expect(key.filter((label) => label === 'BIF')).toHaveLength(1);
-    expect(key).toEqual(expect.arrayContaining(['SH', 'BIF', 'BAS']));
+    expect(renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__key' })).toHaveLength(0);
+    const holes = renderer.root.findAll((node) => node.type === 'section' && String(node.props['aria-label']).startsWith('Hole '));
+    expect(holes).toHaveLength(2);
+    const perHole = holes.map((hole) => hole.findAllByProps({ className: 'baselode-tool-strip-log__chips' }).length);
+    expect(perHole.every((count) => count > 0)).toBe(true);
+    const swatches = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__chip' })
+      .filter((chip) => text(chip) === 'BIF')
+      .map((chip) => chip.findByProps({ className: 'baselode-tool-strip-log__chip-swatch' }).props.style.backgroundColor);
+    expect(swatches.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(swatches).size).toBe(1);
   });
-
   it('applies a track change to every hole', async () => {
     const onTrackChange = vi.fn();
     const renderer = await mount({ allowPropertySelection: true, onTrackChange });

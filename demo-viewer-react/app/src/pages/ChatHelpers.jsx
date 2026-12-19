@@ -222,8 +222,8 @@ function ChatHelpers() {
 
         <ChatMessage role="assistant">
           <p>
-            Each lithology keeps one colour in every track, and the key above
-            the tracks lists them once. Click a category or an assay to hide
+            Each lithology keeps one colour in every track, and each plot has
+            its own legend under it. Click a category or an assay to hide
             it.
           </p>
           <div className="chat-tool">

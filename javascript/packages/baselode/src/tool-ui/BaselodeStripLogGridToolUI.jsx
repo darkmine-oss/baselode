@@ -6,21 +6,17 @@
 // Several holes side by side, each drawn with the same tracks against one
 // shared depth window: a correlation view. Track settings, category colours
 // and the category key are shared, so a change to a track applies to every
-// hole and a category has one colour everywhere.
+// hole and a category has one colour everywhere. Each plot has its own legend
+// under it, as in the single-hole strip log.
 
 import { useCallback, useMemo } from 'react';
-import { formatPropertyLabel } from '../data/propertyLabels.js';
 import { stripLogDepthExtent } from './sizeLimits.js';
-import { mergeCategoryLegends } from './stripLogLegend.js';
 import {
-  LegendChips,
   StripLogTrack,
   normalizeDepthRange,
   useStripLogState,
 } from './BaselodeStripLogToolUI.jsx';
 import { getToolUiThemeName, useToolUiTemplate } from './theme.js';
-
-const legendReportKey = (holeId, track) => `${holeId}\u0000${track.id || track.property}`;
 
 export function BaselodeStripLogGridToolUI({
   id,
@@ -67,10 +63,6 @@ export function BaselodeStripLogGridToolUI({
     resolvedDepthRange,
     sharedColours,
     legendColumns,
-    drawnLegends,
-    handleLegendChange,
-    sharedHidden,
-    toggleShared,
     handleDepthRangeChange,
     handleDepthRangeReset,
     handleTrackChange,
@@ -90,10 +82,6 @@ export function BaselodeStripLogGridToolUI({
     onDepthRangeChange,
   });
 
-  const sharedKey = mergeCategoryLegends(
-    holes.flatMap((hole) => trackState.map((track) => drawnLegends.get(legendReportKey(hole.id, track)))),
-    sharedColours,
-  );
 
   // Interval clicks name the hole they were on.
   const intervalClickByHole = useMemo(() => new Map(holes.map((hole) => [
@@ -125,19 +113,6 @@ export function BaselodeStripLogGridToolUI({
           <h3 className="baselode-tool__title">{title || 'Strip logs'}</h3>
         </div>
       </header>
-      {sharedKey.length > 0 && (
-        <div className="baselode-tool-strip-log__key">
-          {sharedKey.map((group) => (
-            <LegendChips
-              key={group.column}
-              title={formatPropertyLabel(group.column, resolvedPropertyMeta?.[group.column])}
-              items={group.items}
-              hidden={sharedHidden.get(group.column)}
-              onToggle={(item) => toggleShared(group.column, item)}
-            />
-          ))}
-        </div>
-      )}
       <div
         className="baselode-tool-strip-log-grid__holes"
         style={{ '--baselode-tool-strip-log-grid-tracks': trackState.length }}
@@ -160,10 +135,7 @@ export function BaselodeStripLogGridToolUI({
                   depthRange={resolvedDepthRange}
                   categoryColours={legendColumns[index] ? sharedColours.get(legendColumns[index]) : undefined}
                   legendColumn={legendColumns[index]}
-                  sharedHidden={legendColumns[index] ? sharedHidden.get(legendColumns[index]) : undefined}
-                  legendKey={legendReportKey(hole.id, track)}
                   columnsHole={allRows}
-                  onLegendChange={handleLegendChange}
                   onTrackChange={handleTrackChange}
                   onIntervalClick={intervalClickByHole.get(hole.id)}
                   onDepthRangeChange={depthRangeChangeByHole.get(hole.id)}
