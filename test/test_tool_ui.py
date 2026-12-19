@@ -524,3 +524,7 @@ def test_strip_log_payload_has_no_subtitle():
     assert "subtitle" not in baselode.tool_ui.definitions.tool_ui_json_schema("strip-log")["properties"]
     with pytest.raises(TypeError):
         builders.strip_log_payload(intervals(), hole_id="DH1", subtitle="9 intervals")
+    # Options after the title are keyword-only, so a call written for the old
+    # signature (subtitle fifth) fails rather than shifting its values.
+    with pytest.raises(TypeError):
+        builders.strip_log_payload(intervals(), "DH1", None, "DH1", None, {"cu_ppm": {"unit": "ppm"}})

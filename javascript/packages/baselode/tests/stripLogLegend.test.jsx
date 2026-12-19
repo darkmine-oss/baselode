@@ -362,4 +362,49 @@ describe('strip-log Tool UI legends', () => {
     const parsed = SerializableBaselodeStripLogSchema.parse({ id: 's', subtitle: 'x', hole, tracks: [{ property: 'au' }] });
     expect(parsed).not.toHaveProperty('subtitle');
   });
+
+  it('keeps every track\'s depth range when its shallowest category is hidden', async () => {
+    const renderer = await mount({ tracks });
+    const ranges = () => {
+      const latest = new Map();
+      Plotly.react.mock.calls.forEach(([target, , layout]) => latest.set(target, layout.yaxis));
+      return [...latest.values()].map((yaxis) => ({ autorange: yaxis.autorange, range: yaxis.range }));
+    };
+    const before = ranges();
+    expect(before.every((axis) => axis.autorange === false && axis.range?.length === 2)).toBe(true);
+    const sh = toggles(renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' }))[0];
+    expect(text(sh)).toBe('SH');
+    await act(async () => sh.props.onClick());
+    expect(ranges()).toEqual(before);
+  });
+
+  it('hides a two-curve chart\'s shading with either curve', async () => {
+    const renderer = await mount({ tracks: [{ id: 't', property: 'au', chartType: 'two-curve', multiProps: ['au', 'cu'] }] });
+    const unnamed = () => Plotly.react.mock.lastCall[1].filter((trace) => !trace.name).map((trace) => trace.visible ?? true);
+    expect(unnamed().length).toBeGreaterThan(0);
+    expect(unnamed().every((visible) => visible === true)).toBe(true);
+    await act(async () => toggles(renderer.root)[0].props.onClick());
+    expect(unnamed().every((visible) => visible === false)).toBe(true);
+  });
+
+  it('applies a key toggle to a colour-by track whose own legend is off', async () => {
+    const renderer = await mount({ tracks: [{ ...tracks[0], showLegend: false }, tracks[1]] });
+    const bif = toggles(renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' }))[1];
+    await act(async () => bif.props.onClick());
+    const latest = new Map();
+    Plotly.react.mock.calls.forEach(([target, data]) => latest.set(target, data));
+    const states = [...latest.values()].map((data) => data.filter((trace) => trace.name === 'BIF').map((trace) => trace.visible));
+    expect(states).toEqual([['legendonly'], ['legendonly']]);
+  });
+
+  it('shows every assay when returning to a chart type', async () => {
+    const multi = { id: 'm', property: 'au', chartType: 'multi-line', multiProps: ['au', 'cu'] };
+    const renderer = await mount({ tracks: [multi] });
+    const cuVisible = () => Plotly.react.mock.lastCall[1].find((trace) => trace.name === 'cu')?.visible ?? true;
+    await act(async () => toggles(renderer.root)[1].props.onClick());
+    expect(cuVisible()).toBe('legendonly');
+    await act(async () => renderer.update(<BaselodeStripLogToolUI hole={hole} tracks={[{ ...multi, chartType: 'multi-stacked' }]} />));
+    await act(async () => renderer.update(<BaselodeStripLogToolUI hole={hole} tracks={[multi]} />));
+    expect(cuVisible()).toBe(true);
+  });
 });

@@ -226,13 +226,21 @@ function legendKey(item) {
 
 // Hide the traces whose legend entry is in *hidden* (keys from legendKey),
 // as Plotly's own legend does on a click.
-function withHiddenTraces(data, hidden) {
+// With *hideUnnamed*, a hidden entry also hides the unnamed traces drawn
+// from the named ones (a two-curve chart's shading between its curves).
+function withHiddenTraces(data, hidden, { hideUnnamed = false } = {}) {
   if (!hidden?.size) return data;
-  return data.map((trace) => {
-    if (!trace?.name) return trace;
+  const isHidden = (trace) => {
     const color = [trace.marker?.color, trace.line?.color, trace.fillcolor]
       .find((value) => typeof value === 'string');
-    return hidden.has(legendKey({ label: String(trace.name), color })) ? { ...trace, visible: 'legendonly' } : trace;
+    return hidden.has(legendKey({ label: String(trace.name), color }));
+  };
+  const anyHidden = data.some((trace) => trace?.name && isHidden(trace));
+  if (!anyHidden) return data;
+  return data.map((trace) => {
+    if (!trace) return trace;
+    if (!trace.name) return hideUnnamed ? { ...trace, visible: false } : trace;
+    return isHidden(trace) ? { ...trace, visible: 'legendonly' } : trace;
   });
 }
 
@@ -428,7 +436,13 @@ function StripLogTrack({
   const legendScope = [track.property, chartType].join('\u0000');
   const [ownHidden, setOwnHidden] = useState(() => ({ scope: legendScope, keys: new Set() }));
   const ownKeys = ownHidden.scope === legendScope ? ownHidden.keys : null;
-  const hidden = categoryLegend && !isMulti ? sharedHidden : ownKeys;
+  // Cleared on a change, so returning to a chart also shows every assay.
+  useEffect(() => {
+    setOwnHidden((current) => (current.scope === legendScope ? current : { scope: legendScope, keys: new Set() }));
+  }, [legendScope]);
+  // A track drawing a key column follows the key, whether or not it adds
+  // entries to it.
+  const hidden = legendColumn && !isMulti ? sharedHidden : ownKeys;
   const toggleOwn = useCallback((item) => {
     setOwnHidden((current) => {
       const next = new Set(current.scope === legendScope ? current.keys : []);
@@ -438,7 +452,7 @@ function StripLogTrack({
     });
   }, [legendScope]);
   const drawnData = useMemo(() => {
-    const data = withHiddenTraces(plotConfig.data, hidden);
+    const data = withHiddenTraces(plotConfig.data, hidden, { hideUnnamed: chartType === 'two-curve' });
     // Bands keep their legend entries hidden on screen; downloads show them.
     if (!isCategorical) return data;
     const seen = new Set();
@@ -447,7 +461,7 @@ function StripLogTrack({
       seen.add(trace.name);
       return { ...trace, meta: { ...(trace.meta || {}), baselodeLegendInExport: true } };
     });
-  }, [hidden, isCategorical, plotConfig.data]);
+  }, [chartType, hidden, isCategorical, plotConfig.data]);
   // A colour-by track says which column its colours follow, as the key may
   // hold more than one.
   const colourNote = !isMulti && !isCategorical && categoryLegend

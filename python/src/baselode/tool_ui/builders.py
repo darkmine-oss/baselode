@@ -461,7 +461,7 @@ def _check_tracks(tracks, types):
             raise ValueError(f"track column {column!r} {reason}")
 
 
-def strip_log_payload(intervals, hole_id=None, tracks=None, title=None,
+def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, *,
                       property_meta=None, depth_range=None, default_depth_range=None,
                       allow_property_selection=None, allow_chart_type_selection=None,
                       show_legend=None, template=None, height=None, show_mode_bar=None,
