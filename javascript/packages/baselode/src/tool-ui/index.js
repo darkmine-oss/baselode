@@ -5,6 +5,7 @@
 export {
   SerializableBaselodeStripLogSchema,
   SerializableBaselodeStripLogTrackSchema,
+  SerializableBaselodeStripLogGridSchema,
   SerializableBaselode3DSceneSchema,
   SerializableBaselodeGeophysicsRasterSchema,
   SerializableBaselodeScatterPlotSchema,
@@ -15,6 +16,7 @@ export {
   safeParseSerializableBaselode3DScene,
   safeParseSerializableBaselodeGeophysicsRaster,
   safeParseSerializableBaselodeStripLog,
+  safeParseSerializableBaselodeStripLogGrid,
   safeParseSerializableBaselodeScatterPlot,
   safeParseSerializableBaselodeHistogramPlot,
   safeParseSerializableBaselodeBoxPlot,
@@ -25,6 +27,10 @@ export {
 export {
   BaselodeStripLogToolUI,
 } from './BaselodeStripLogToolUI.jsx';
+
+export {
+  BaselodeStripLogGridToolUI,
+} from './BaselodeStripLogGridToolUI.jsx';
 
 export {
   Baselode3DSceneToolUI,

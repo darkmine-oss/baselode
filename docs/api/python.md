@@ -1704,7 +1704,7 @@ packages describe the same payloads.
 
 | Function | Description |
 |---|---|
-| `widget_kinds()` | The eight widget kinds, in registry order |
+| `widget_kinds()` | The nine widget kinds, in registry order |
 | `tool_name(kind)` | Default tool name, e.g. `baselode_strip_log` |
 | `resolve_tool_names(overrides=None)` | Kind to tool name for every widget, with renames; names must be unique |
 | `kind_for_tool_name(name, overrides=None)` | Widget kind for a tool name, or `None` |
@@ -1730,6 +1730,7 @@ columns drawn. Common options: `title`, `template` (`baselode`,
 | Function | Widget |
 |---|---|
 | `strip_log_payload(intervals, hole_id=None, tracks=None, property_meta=None, depth_range=None, default_depth_range=None, ...)` | `baselode_strip_log`; tracks are column names or dicts of track options |
+| `strip_log_grid_payload(intervals, hole_ids=None, tracks=None, hole_labels=None, metadata=None, ...)` | `baselode_strip_log_grid`; several holes with the same tracks; other options as for `strip_log_payload` |
 | `scatter_plot_payload(frame, x, y, color_by=None, colour_map=None, log_x=False, log_y=False, ...)` | `baselode_scatter_plot` |
 | `histogram_payload(frame, column, group_by=None, bins=None, log=False, ...)` | `baselode_histogram_plot` |
 | `box_plot_payload(frame, column, group_by=None, show_outliers=None, ...)` | `baselode_box_plot` |
@@ -1737,8 +1738,8 @@ columns drawn. Common options: `title`, `template` (`baselode`,
 | `ternary_plot_payload(frame, a, b, c, color_by=None, ...)` | `baselode_ternary_plot` |
 | `json_value(value)` | One cell as plain JSON (`None` for missing) |
 
-The chart builders also take `max_rows` and `seed`, and `strip_log_payload`
-takes `max_points`, to thin a payload to that size; without them a payload
+The chart builders also take `max_rows` and `seed`, and the strip-log builders
+take `max_points` (for several holes, split equally between them), to thin a payload to that size; without them a payload
 larger than the recommended size gives a `ToolUiSizeWarning`.
 
 ### baselode.tool_ui.limits

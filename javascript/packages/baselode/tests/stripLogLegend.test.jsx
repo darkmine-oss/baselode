@@ -71,6 +71,16 @@ function drawnColours(name) {
 const toggles = (root) => root.findAll((node) => node.type === 'button'
   && String(node.props.className || '').startsWith('baselode-tool-strip-log__chip-toggle'));
 const chipLabels = (list) => list.findAllByProps({ className: 'baselode-tool-strip-log__chip' }).map(text);
+// Legends with chips; a track without one keeps an empty spacer so plots line up.
+const legends = (root) => root.findAllByProps({ className: 'baselode-tool-strip-log__legend' })
+  .filter((legend) => legend.props['aria-hidden'] !== 'true');
+const legendTitle = (legend) => legend.findAll((node) => node.props.className === 'baselode-tool-strip-log__chips-title').map(text)[0] ?? null;
+// Visibility of the trace named `name` in each plot's latest draw.
+function visibility(name) {
+  const latest = new Map();
+  Plotly.react.mock.calls.forEach(([target, data]) => latest.set(target, data));
+  return [...latest.values()].map((data) => data.filter((trace) => trace.name === name).map((trace) => trace.visible ?? true));
+}
 
 const tracks = [
   { id: 'grade', property: 'au', chartType: 'bar', colorBy: 'lith' },
@@ -167,17 +177,17 @@ describe('strip-log Tool UI legends', () => {
     Plotly.react.mock.calls.forEach(([, , layout]) => expect(layout.showlegend).toBe(false));
   });
 
-  it('shows one key for the strip log, above the tracks', async () => {
+  it('shows a legend under each plot, and none above the tracks', async () => {
     const renderer = await mount({ tracks });
-    const keys = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__key' });
-    expect(keys).toHaveLength(1);
-    const lists = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__chips' });
-    expect(lists).toHaveLength(1);
-    expect(chipLabels(lists[0])).toEqual(['SH', 'BIF']);
-    expect(text(lists[0].findByProps({ className: 'baselode-tool-strip-log__chips-title' }))).toBe('lith');
+    expect(renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__key' })).toHaveLength(0);
+    const lists = legends(renderer.root);
+    expect(lists.map(chipLabels)).toEqual([['SH', 'BIF'], ['SH', 'BIF']]);
+    // The colour-by legend names its column; the category track's dropdown already does.
+    expect(lists.map(legendTitle)).toEqual(['lith', null]);
+    const swatch = (list) => list.findAllByProps({ className: 'baselode-tool-strip-log__chip-swatch' }).map((node) => node.props.style.backgroundColor);
+    expect(swatch(lists[0])).toEqual(swatch(lists[1]));
   });
-
-  it('shows one key group per column, and keeps assay legends with their track', async () => {
+  it('keeps each legend with its own track', async () => {
     const renderer = await mount({
       tracks: [
         ...tracks,
@@ -185,17 +195,8 @@ describe('strip-log Tool UI legends', () => {
         { id: 'm', property: 'au', chartType: 'multi-line', multiProps: ['au', 'cu'] },
       ],
     });
-    const key = renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' });
-    const groups = key.findAllByProps({ className: 'baselode-tool-strip-log__chips' });
-    expect(groups.map((group) => text(group.findByProps({ className: 'baselode-tool-strip-log__chips-title' }))))
-      .toEqual(['lith', 'alt']);
-    expect(groups.map(chipLabels)).toEqual([['SH', 'BIF'], ['CHL', 'SER']]);
-    const trackLists = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__legend' })
-      .flatMap((legend) => legend.findAllByProps({ className: 'baselode-tool-strip-log__chips' }));
-    expect(trackLists).toHaveLength(1);
-    expect(chipLabels(trackLists[0])).toEqual(['au', 'cu']);
+    expect(legends(renderer.root).map(chipLabels)).toEqual([['SH', 'BIF'], ['SH', 'BIF'], ['CHL', 'SER'], ['au', 'cu']]);
   });
-
   it('lists uncategorised points and only the categories a colour-by chart drew', async () => {
     const gappy = {
       id: 'DH2',
@@ -212,8 +213,7 @@ describe('strip-log Tool UI legends', () => {
         { createNodeMock: nodeMock },
       );
     });
-    const key = renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' });
-    expect(chipLabels(key)).toEqual(['SH', 'Uncategorised']);
+    expect(legends(renderer.root).map(chipLabels)).toEqual([['SH', 'Uncategorised']]);
   });
 
   it('keeps a same-named category and no-data runs apart on a colour-by line', async () => {
@@ -242,13 +242,8 @@ describe('strip-log Tool UI legends', () => {
     const renderer = await mount({
       tracks: [tracks[0], { id: 'g2', property: 'cu', chartType: 'markers', colorBy: 'alt' }],
     });
-    const notes = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__legend-note' }).map(text);
-    expect(notes).toEqual(['Coloured by lith', 'Coloured by alt']);
-    const titles = renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' })
-      .findAllByProps({ className: 'baselode-tool-strip-log__chips-title' }).map(text);
-    expect(titles).toEqual(['lith', 'alt']);
+    expect(legends(renderer.root).map(legendTitle)).toEqual(['lith', 'alt']);
   });
-
   it('lists only categories a band track drew', async () => {
     const zeroLength = {
       id: 'DH3',
@@ -272,13 +267,10 @@ describe('strip-log Tool UI legends', () => {
     const renderer = await mount({
       tracks: [tracks[0], { ...tracks[1], showLegend: false }, { id: 'alt', property: 'alt', displayType: 'categorical', chartType: 'categorical', showLegend: false }],
     });
-    const groups = renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' })
-      .findAllByProps({ className: 'baselode-tool-strip-log__chips' });
-    expect(groups.map(chipLabels)).toEqual([['SH', 'BIF']]);
+    expect(legends(renderer.root).map(chipLabels)).toEqual([['SH', 'BIF']]);
     const hidden = await mount({ tracks: [{ ...tracks[1], showLegend: false }] });
     expect(hidden.root.findAllByProps({ className: 'baselode-tool-strip-log__chips' })).toHaveLength(0);
   });
-
   it('hides and shows a track\'s traces from its chips', async () => {
     const renderer = await mount({ tracks: [{ id: 'm', property: 'au', chartType: 'multi-line', multiProps: ['au', 'cu'] }] });
     const toggle = () => toggles(renderer.root)[1];
@@ -291,17 +283,13 @@ describe('strip-log Tool UI legends', () => {
     expect(visibility()).toEqual([true, true]);
   });
 
-  it('hides a category in every track from the key', async () => {
+  it('hides a category only in the plot whose legend was clicked', async () => {
     const renderer = await mount({ tracks });
-    const bif = toggles(renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' }))[1];
+    const bif = toggles(legends(renderer.root)[1])[1];
     expect(text(bif)).toBe('BIF');
     await act(async () => bif.props.onClick());
-    const latest = new Map();
-    Plotly.react.mock.calls.forEach(([target, data]) => latest.set(target, data));
-    const states = [...latest.values()].map((data) => data.filter((trace) => trace.name === 'BIF').map((trace) => trace.visible));
-    expect(states).toEqual([['legendonly'], ['legendonly']]);
+    expect(visibility('BIF')).toEqual([[true], ['legendonly']]);
   });
-
   it('downloads the chart with Plotly\'s legend drawn in', async () => {
     await mount({ showModeBar: true, tracks: [{ id: 'm', property: 'au', chartType: 'multi-line', multiProps: ['au', 'cu'] }] });
     const [, data, layout, config] = Plotly.react.mock.lastCall;
@@ -372,7 +360,7 @@ describe('strip-log Tool UI legends', () => {
     };
     const before = ranges();
     expect(before.every((axis) => axis.autorange === false && axis.range?.length === 2)).toBe(true);
-    const sh = toggles(renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' }))[0];
+    const sh = toggles(legends(renderer.root)[1])[0];
     expect(text(sh)).toBe('SH');
     await act(async () => sh.props.onClick());
     expect(ranges()).toEqual(before);
@@ -385,16 +373,6 @@ describe('strip-log Tool UI legends', () => {
     expect(unnamed().every((visible) => visible === true)).toBe(true);
     await act(async () => toggles(renderer.root)[0].props.onClick());
     expect(unnamed().every((visible) => visible === false)).toBe(true);
-  });
-
-  it('applies a key toggle to a colour-by track whose own legend is off', async () => {
-    const renderer = await mount({ tracks: [{ ...tracks[0], showLegend: false }, tracks[1]] });
-    const bif = toggles(renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' }))[1];
-    await act(async () => bif.props.onClick());
-    const latest = new Map();
-    Plotly.react.mock.calls.forEach(([target, data]) => latest.set(target, data));
-    const states = [...latest.values()].map((data) => data.filter((trace) => trace.name === 'BIF').map((trace) => trace.visible));
-    expect(states).toEqual([['legendonly'], ['legendonly']]);
   });
 
   it('shows every assay when returning to a chart type', async () => {

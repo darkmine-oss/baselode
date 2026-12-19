@@ -461,86 +461,28 @@ def _check_tracks(tracks, types):
             raise ValueError(f"track column {column!r} {reason}")
 
 
-def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, *,
-                      property_meta=None, depth_range=None, default_depth_range=None,
-                      allow_property_selection=None, allow_chart_type_selection=None,
-                      show_legend=None, template=None, height=None, show_mode_bar=None,
-                      metadata=None, result_id=None, max_points=None):
-    """Return a ``baselode_strip_log`` payload for one drillhole.
+def _strip_log_plan(frame, tracks):
+    """Work out the tracks of a strip log and the columns its rows carry.
 
     Parameters
     ----------
-    intervals : pandas.DataFrame
-        Downhole rows with ``from`` and ``to`` (metres) or a single
-        ``depth`` (kept too, for rows missing a bound), plus one column per
-        property.  Rows for other holes are
-        dropped when ``hole_id`` is given.
-    hole_id : str, optional
-        Hole to draw.  Needed when ``intervals`` holds more than one hole
-        in its ``hole_id`` column.
-    tracks : list, optional
-        Tracks left to right.  Each is a column name or a dict of track
-        options, in snake_case or the payload's camelCase
-        (``{"property": "cu_ppm", "chart_type": "bar", "log_scale": True}``).
-        ``display_type`` defaults to categorical for the ``categorical`` and
-        ``point-log`` chart types, else numeric for columns holding numbers
-        and categorical otherwise.  A categorical track with no value on a
-        row where ``to`` > ``from`` is drawn as a point log.
-        ``property_options`` always starts with the track's own property.  Defaults to one track per numeric or
-        categorical column with data, in column order.
-    title : str, optional
-        Heading text.
-    property_meta : dict, optional
-        Column to ``{"label", "unit", "sourceAttribute"}``.
-    depth_range, default_depth_range : tuple of float, optional
-        ``(top, bottom)`` in metres: a window the caller sets, or the first
-        window the user can zoom from.
-    allow_property_selection, allow_chart_type_selection, show_legend : bool, optional
-        On every track: a property picker; a settings button for the chart
-        type and display options (colour, steps and fill, log scale,
-        patterns, start at 0), shown unless set to ``False``; the legend.
-    template, height, show_mode_bar, result_id : optional
-        As for ``scatter_plot_payload``.
-    metadata : dict, optional
-        Extra facts about the hole, such as project or collar coordinates.
-    max_points : int, optional
-        Merge neighbouring rows so at most this many remain, never across
-        an unsampled gap (see ``baselode.tool_ui.limits.merge_strip_log_points``,
-        which raises ``ValueError`` when the gaps leave more runs than this).  Without it,
-        more rows than the recommended size (1,000) give a
-        ``ToolUiSizeWarning``.
+    frame : pandas.DataFrame
+        Every row the strip log draws (for several holes, all of them).
+    tracks : list or None
+        As for ``strip_log_payload``.
 
     Returns
     -------
     dict
+        ``tracks`` (the payload's tracks), ``depth_columns``, ``columns``,
+        ``numeric`` (columns sent as numbers), ``colour_columns`` and
+        ``categorical`` (columns read as categories).
 
     Raises
     ------
     ValueError
-        When there are no depth columns, the hole is ambiguous or missing, a
-        track names a missing column, or a track plots a depth, coordinate
-        or id column (the widget cannot; copy it to another name first).
+        As for ``strip_log_payload``.
     """
-    _require_frame(intervals)
-    frame = intervals
-    hole_column = baselode.datamodel.HOLE_ID
-    if hole_column in frame.columns:
-        if hole_id is not None:
-            frame = frame[frame[hole_column].notna() & (frame[hole_column].astype(str) == str(hole_id))]
-            if frame.empty:
-                raise ValueError(f"no rows for hole {hole_id!r}")
-        else:
-            holes = frame[hole_column].dropna().astype(str).unique()
-            if len(holes) != 1:
-                raise ValueError(
-                    f"intervals hold {len(holes)} holes; pass hole_id to choose one"
-                )
-            hole_id = holes[0]
-            # Rows with no hole id belong to no hole: leave them out.
-            frame = frame[frame[hole_column].notna() & (frame[hole_column].astype(str) == hole_id)]
-    if hole_id is None:
-        raise ValueError("pass hole_id: intervals have no hole_id column")
-
     from_column, to_column = baselode.datamodel.FROM, baselode.datamodel.TO
     depth_column = baselode.datamodel.DEPTH
     if from_column in frame.columns and to_column in frame.columns:
@@ -635,23 +577,48 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, *,
         if column not in categorical and display_types.get(column) == baselode.drill.columns.DISPLAY_NUMERIC
     ]
 
-    points = _records(frame, [*depth_columns, *columns], numeric=[*depth_columns, *numeric])
+    return {
+        "tracks": built,
+        "depth_columns": depth_columns,
+        "columns": columns,
+        "numeric": numeric,
+        "colour_columns": colour_columns,
+        "categorical": categorical,
+    }
+
+
+def _strip_log_points(frame, plan, max_points):
+    """Rows of one hole as the widget reads them, merged to ``max_points``.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        The hole's rows.
+    plan : dict
+        From ``_strip_log_plan``.
+    max_points : int or None
+        Merge neighbouring rows so at most this many remain.
+
+    Returns
+    -------
+    list of dict
+    """
+    depth_columns = plan["depth_columns"]
+    points = _records(frame, [*depth_columns, *plan["columns"]], numeric=[*depth_columns, *plan["numeric"]])
     for point in points:
-        for column in colour_columns:
+        for column in plan["colour_columns"]:
             point[column] = _category(point[column])
-    _limit("strip-log", "points", len(points), max_points, "rows", "max_points")
     if max_points is not None:
         points = baselode.tool_ui.limits.merge_strip_log_points(
-            points, max_points, categorical=sorted(categorical),
+            points, max_points, categorical=sorted(plan["categorical"]),
         )
-    _check_tracks(built, baselode.tool_ui.limits.strip_log_column_types(points))
+    return points
 
-    payload = _base(result_id, title, template, height, show_mode_bar)
-    hole = {"id": str(hole_id), "points": points}
-    if metadata:
-        hole["metadata"] = {str(key): json_value(value) for key, value in metadata.items()}
-    payload["hole"] = hole
-    payload["tracks"] = built
+
+def _strip_log_options(payload, plan, property_meta, depth_range, default_depth_range,
+                       allow_property_selection, allow_chart_type_selection, show_legend):
+    """Set the options a single- and multi-hole strip log share."""
+    payload["tracks"] = plan["tracks"]
     if property_meta:
         payload["propertyMeta"] = {
             str(column): {key: value for key, value in dict(meta).items() if value is not None}
@@ -664,4 +631,211 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, *,
     _set(payload, "allowPropertySelection", allow_property_selection, bool)
     _set(payload, "allowChartTypeSelection", allow_chart_type_selection, bool)
     _set(payload, "showLegend", show_legend, bool)
+
+
+def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, *,
+                      property_meta=None, depth_range=None, default_depth_range=None,
+                      allow_property_selection=None, allow_chart_type_selection=None,
+                      show_legend=None, template=None, height=None, show_mode_bar=None,
+                      metadata=None, result_id=None, max_points=None):
+    """Return a ``baselode_strip_log`` payload for one drillhole.
+
+    Parameters
+    ----------
+    intervals : pandas.DataFrame
+        Downhole rows with ``from`` and ``to`` (metres) or a single
+        ``depth`` (kept too, for rows missing a bound), plus one column per
+        property.  Rows for other holes are
+        dropped when ``hole_id`` is given.
+    hole_id : str, optional
+        Hole to draw.  Needed when ``intervals`` holds more than one hole
+        in its ``hole_id`` column.
+    tracks : list, optional
+        Tracks left to right.  Each is a column name or a dict of track
+        options, in snake_case or the payload's camelCase
+        (``{"property": "cu_ppm", "chart_type": "bar", "log_scale": True}``).
+        ``display_type`` defaults to categorical for the ``categorical`` and
+        ``point-log`` chart types, else numeric for columns holding numbers
+        and categorical otherwise.  A categorical track with no value on a
+        row where ``to`` > ``from`` is drawn as a point log.
+        ``property_options`` always starts with the track's own property.  Defaults to one track per numeric or
+        categorical column with data, in column order.
+    title : str, optional
+        Heading text.
+    property_meta : dict, optional
+        Column to ``{"label", "unit", "sourceAttribute"}``.
+    depth_range, default_depth_range : tuple of float, optional
+        ``(top, bottom)`` in metres: a window the caller sets, or the first
+        window the user can zoom from.
+    allow_property_selection, allow_chart_type_selection, show_legend : bool, optional
+        On every track: a property picker; a settings button for the chart
+        type and display options (colour, steps and fill, log scale,
+        patterns, start at 0), shown unless set to ``False``; the legend.
+    template, height, show_mode_bar, result_id : optional
+        As for ``scatter_plot_payload``.
+    metadata : dict, optional
+        Extra facts about the hole, such as project or collar coordinates.
+    max_points : int, optional
+        Merge neighbouring rows so at most this many remain, never across
+        an unsampled gap (see ``baselode.tool_ui.limits.merge_strip_log_points``,
+        which raises ``ValueError`` when the gaps leave more runs than this).  Without it,
+        more rows than the recommended size (1,000) give a
+        ``ToolUiSizeWarning``.
+
+    Returns
+    -------
+    dict
+
+    Raises
+    ------
+    ValueError
+        When there are no depth columns, the hole is ambiguous or missing, a
+        track names a missing column, or a track plots a depth, coordinate
+        or id column (the widget cannot; copy it to another name first).
+    """
+    _require_frame(intervals)
+    frame = intervals
+    hole_column = baselode.datamodel.HOLE_ID
+    if hole_column in frame.columns:
+        if hole_id is not None:
+            frame = frame[frame[hole_column].notna() & (frame[hole_column].astype(str) == str(hole_id))]
+            if frame.empty:
+                raise ValueError(f"no rows for hole {hole_id!r}")
+        else:
+            holes = frame[hole_column].dropna().astype(str).unique()
+            if len(holes) != 1:
+                raise ValueError(
+                    f"intervals hold {len(holes)} holes; pass hole_id to choose one"
+                )
+            hole_id = holes[0]
+            # Rows with no hole id belong to no hole: leave them out.
+            frame = frame[frame[hole_column].notna() & (frame[hole_column].astype(str) == hole_id)]
+    if hole_id is None:
+        raise ValueError("pass hole_id: intervals have no hole_id column")
+
+    plan = _strip_log_plan(frame, tracks)
+    _limit("strip-log", "points", len(frame), max_points, "rows", "max_points")
+    points = _strip_log_points(frame, plan, max_points)
+    _check_tracks(plan["tracks"], baselode.tool_ui.limits.strip_log_column_types(points))
+
+    payload = _base(result_id, title, template, height, show_mode_bar)
+    hole = {"id": str(hole_id), "points": points}
+    if metadata:
+        hole["metadata"] = {str(key): json_value(value) for key, value in metadata.items()}
+    payload["hole"] = hole
+    _strip_log_options(payload, plan, property_meta, depth_range, default_depth_range,
+                       allow_property_selection, allow_chart_type_selection, show_legend)
+    return json_value(payload)
+
+
+def strip_log_grid_payload(intervals, hole_ids=None, tracks=None, title=None, *,
+                           hole_labels=None, metadata=None, property_meta=None,
+                           depth_range=None, default_depth_range=None,
+                           allow_property_selection=None, allow_chart_type_selection=None,
+                           show_legend=None, template=None, height=None, show_mode_bar=None,
+                           result_id=None, max_points=None):
+    """Return a ``baselode_strip_log_grid`` payload: several holes side by side.
+
+    Every hole is drawn with the same tracks against one depth axis, so the
+    widget suits comparing or correlating holes.
+
+    Parameters
+    ----------
+    intervals : pandas.DataFrame
+        Downhole rows with a ``hole_id`` column, ``from`` and ``to``
+        (metres) or a single ``depth``, plus one column per property.
+    hole_ids : list of str, optional
+        Holes to draw, left to right.  Defaults to every hole, in the order
+        each first appears.
+    tracks : list, optional
+        As for ``strip_log_payload``; chosen from the rows of every hole.
+    title : str, optional
+        Heading text.
+    hole_labels : dict, optional
+        Hole id to column heading.
+    metadata : dict, optional
+        Hole id to a dict of extra facts about that hole.
+    property_meta, depth_range, default_depth_range, allow_property_selection, allow_chart_type_selection, show_legend : optional
+        As for ``strip_log_payload``; they apply to every hole.
+    template, height, show_mode_bar, result_id : optional
+        As for ``scatter_plot_payload``.
+    max_points : int, optional
+        Rows across all holes: each hole's neighbouring rows are merged so it
+        keeps at most an equal share.  Without it, more rows or holes than
+        recommended (3,000 rows, 10 holes) give a ``ToolUiSizeWarning``.
+
+    Returns
+    -------
+    dict
+
+    Raises
+    ------
+    ValueError
+        When there is no ``hole_id`` column, a hole has no rows, or for the
+        reasons ``strip_log_payload`` gives.
+    """
+    _require_frame(intervals)
+    hole_column = baselode.datamodel.HOLE_ID
+    if hole_column not in intervals.columns:
+        raise ValueError(f"intervals need a {hole_column} column")
+    hole_text = intervals[hole_column].astype(str)
+    present = intervals[hole_column].notna() & (hole_text.str.strip() != "")
+    if hole_ids is None:
+        hole_ids = list(dict.fromkeys(hole_text[present]))
+        if not hole_ids:
+            raise ValueError("intervals hold no rows with a hole id")
+    else:
+        hole_ids = [str(hole) for hole in hole_ids]
+        if not hole_ids:
+            raise ValueError("pass at least one hole id")
+        if any(not hole.strip() for hole in hole_ids):
+            raise ValueError("hole ids must not be empty")
+        repeated = sorted({hole for hole in hole_ids if hole_ids.count(hole) > 1})
+        if repeated:
+            raise ValueError(f"hole {repeated[0]!r} is listed more than once")
+    frames = {}
+    for hole in hole_ids:
+        rows = intervals[present & (hole_text == hole)]
+        if rows.empty:
+            raise ValueError(f"no rows for hole {hole!r}")
+        frames[hole] = rows
+
+    if max_points is not None:
+        if isinstance(max_points, bool) or not isinstance(max_points, (int, np.integer)) or max_points < 1:
+            raise ValueError("max_points must be a whole number of at least 1")
+        if max_points < len(hole_ids):
+            raise ValueError(
+                f"max_points={max_points} is less than the {len(hole_ids)} holes; "
+                "each hole needs at least one row"
+            )
+
+    combined = pd.concat(frames.values())
+    plan = _strip_log_plan(combined, tracks)
+    recommended_holes = baselode.tool_ui.limits.size_limits()["strip-log-grid"]["holes"]
+    if len(hole_ids) > recommended_holes:
+        warnings.warn(
+            f"{len(hole_ids)} holes is more than the {recommended_holes} recommended for a "
+            f"strip-log-grid payload; pass hole_ids with at most {recommended_holes} holes",
+            baselode.tool_ui.limits.ToolUiSizeWarning,
+            stacklevel=2,
+        )
+    _limit("strip-log-grid", "points", len(combined), max_points, "rows", "max_points")
+    share = None if max_points is None else int(max_points) // len(hole_ids)
+    holes = []
+    for hole in hole_ids:
+        entry = {"id": hole}
+        if hole_labels and hole in hole_labels:
+            entry["label"] = str(hole_labels[hole])
+        entry["points"] = _strip_log_points(frames[hole], plan, share)
+        if metadata and metadata.get(hole):
+            entry["metadata"] = {str(key): json_value(value) for key, value in metadata[hole].items()}
+        holes.append(entry)
+    # The widget reads column types from every hole's rows together.
+    every_point = [point for entry in holes for point in entry["points"]]
+    _check_tracks(plan["tracks"], baselode.tool_ui.limits.strip_log_column_types(every_point))
+
+    payload = _base(result_id, title, template, height, show_mode_bar)
+    payload["holes"] = holes
+    _strip_log_options(payload, plan, property_meta, depth_range, default_depth_range,
+                       allow_property_selection, allow_chart_type_selection, show_legend)
     return json_value(payload)

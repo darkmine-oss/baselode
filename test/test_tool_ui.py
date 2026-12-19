@@ -70,6 +70,10 @@ def built_payloads():
     table = samples()
     return [
         ("strip-log", builders.strip_log_payload(frame, hole_id="DH1", title="DH1", result_id="s1")),
+        ("strip-log-grid", builders.strip_log_grid_payload(
+            frame, tracks=["cu_ppm", "lithology"], hole_labels={"DH2": "DH2 (east)"},
+            metadata={"DH1": {"project": "Demo"}}, default_depth_range=(0, 9), result_id="g1",
+        )),
         ("strip-log", builders.strip_log_payload(
             frame[frame.hole_id == "DH1"],
             tracks=["cu_ppm", {"property": "au_ppm", "chart_type": "bar", "log_scale": True},
@@ -129,6 +133,9 @@ VALID = [
 ]
 
 INVALID = [
+    ("strip-log-grid", {"id": "x", "holes": [], "tracks": [{"property": "cu"}]}, "holes"),
+    ("strip-log-grid", {"id": "x", "holes": [{"id": "A", "points": []}, {"id": "A", "points": []}],
+                        "tracks": [{"property": "cu"}]}, "holes[1].id"),
     ("strip-log", {"id": "x", "hole": {"id": "DH1", "points": []}, "tracks": []}, "tracks"),
     ("strip-log", {"id": "x", "hole": {"id": "DH1", "points": []},
                    "tracks": [{"property": "cu", "chartType": "pie"}]}, "tracks[0].chartType"),
@@ -185,7 +192,7 @@ INVALID = [
 
 def test_widget_kinds_and_names():
     assert definitions.widget_kinds() == [
-        "strip-log", "3d-scene", "geophysics-raster", "scatter-plot",
+        "strip-log", "strip-log-grid", "3d-scene", "geophysics-raster", "scatter-plot",
         "histogram-plot", "box-plot", "violin-plot", "ternary-plot",
     ]
     assert definitions.tool_name("strip-log") == "baselode_strip_log"
@@ -518,3 +525,51 @@ def test_strip_log_payload_has_no_subtitle():
     # signature (subtitle fifth) fails rather than shifting its values.
     with pytest.raises(TypeError):
         builders.strip_log_payload(intervals(), "DH1", None, "DH1", None, {"cu_ppm": {"unit": "ppm"}})
+
+
+def test_strip_log_grid_builder_draws_each_hole_with_shared_tracks():
+    payload = builders.strip_log_grid_payload(intervals(), hole_ids=["DH2", "DH1"], result_id="g1")
+    assert [hole["id"] for hole in payload["holes"]] == ["DH2", "DH1"]
+    assert [len(hole["points"]) for hole in payload["holes"]] == [1, 3]
+    assert [track["property"] for track in payload["tracks"]] == ["cu_ppm", "au_ppm", "lithology", "count"]
+    assert payload["holes"][0]["points"][0]["au_ppm"] == 0.2
+
+
+def test_strip_log_grid_builder_shares_max_points_between_holes():
+    frame = pd.DataFrame({
+        "hole_id": ["A"] * 6 + ["B"] * 2,
+        "from": [0, 1, 2, 3, 4, 5, 0, 1],
+        "to": [1, 2, 3, 4, 5, 6, 1, 2],
+        "cu": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+    })
+    payload = builders.strip_log_grid_payload(frame, max_points=4)
+    assert [len(hole["points"]) for hole in payload["holes"]] == [2, 2]
+
+
+
+def test_strip_log_grid_builder_errors():
+    frame = intervals()
+    with pytest.raises(ValueError, match="hole_id column"):
+        builders.strip_log_grid_payload(frame.drop(columns=["hole_id"]))
+    with pytest.raises(ValueError, match="no rows for hole 'DH7'"):
+        builders.strip_log_grid_payload(frame, hole_ids=["DH1", "DH7"])
+    with pytest.raises(ValueError, match="more than once"):
+        builders.strip_log_grid_payload(frame, hole_ids=["DH1", "DH1"])
+    with pytest.raises(ValueError, match="must not be empty"):
+        builders.strip_log_grid_payload(frame, hole_ids=["DH1", ""])
+    blank = frame.assign(hole_id=["DH1", "DH1", "DH1", " "])
+    assert [hole["id"] for hole in builders.strip_log_grid_payload(blank)["holes"]] == ["DH1"]
+    with pytest.raises(ValueError, match="copy them"):
+        builders.strip_log_grid_payload(frame, tracks=["easting"])
+    with pytest.raises(ValueError, match="less than the 2 holes"):
+        builders.strip_log_grid_payload(frame, max_points=1)
+    with pytest.raises(ValueError, match="at least 1"):
+        builders.strip_log_grid_payload(frame, max_points=0)
+
+
+def test_strip_log_grid_builder_warns_about_too_many_holes(monkeypatch):
+    limits = baselode.tool_ui.limits.size_limits()
+    limits["strip-log-grid"] = {**limits["strip-log-grid"], "holes": 1}
+    monkeypatch.setattr(baselode.tool_ui.limits, "size_limits", lambda: limits)
+    with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="hole_ids with at most 1 holes"):
+        builders.strip_log_grid_payload(intervals())

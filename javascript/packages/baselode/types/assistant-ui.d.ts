@@ -71,6 +71,7 @@ export interface BaselodeAssistantUiToolkitOptions {
 
 export const BASELODE_TOOL_UI_KINDS: Readonly<{
   STRIP_LOG: 'strip-log';
+  STRIP_LOG_GRID: 'strip-log-grid';
   SCENE_3D: '3d-scene';
   GEOPHYSICS_RASTER: 'geophysics-raster';
   SCATTER_PLOT: 'scatter-plot';

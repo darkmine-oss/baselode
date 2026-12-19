@@ -10,6 +10,7 @@ import {
 import { BaselodeBoxPlotToolUI } from './BaselodeBoxPlotToolUI.jsx';
 import { BaselodeHistogramPlotToolUI } from './BaselodeHistogramPlotToolUI.jsx';
 import { BaselodeScatterPlotToolUI } from './BaselodeScatterPlotToolUI.jsx';
+import { BaselodeStripLogGridToolUI } from './BaselodeStripLogGridToolUI.jsx';
 import { BaselodeStripLogToolUI } from './BaselodeStripLogToolUI.jsx';
 import { BaselodeTernaryPlotToolUI } from './BaselodeTernaryPlotToolUI.jsx';
 import { BaselodeViolinPlotToolUI } from './BaselodeViolinPlotToolUI.jsx';
@@ -34,6 +35,10 @@ export const BASELODE_TOOL_UI_CONTRACTS = Object.freeze({
   [BASELODE_TOOL_UI_KINDS.STRIP_LOG]: contract(
     BASELODE_TOOL_UI_KINDS.STRIP_LOG,
     BaselodeStripLogToolUI,
+  ),
+  [BASELODE_TOOL_UI_KINDS.STRIP_LOG_GRID]: contract(
+    BASELODE_TOOL_UI_KINDS.STRIP_LOG_GRID,
+    BaselodeStripLogGridToolUI,
   ),
   [BASELODE_TOOL_UI_KINDS.SCENE_3D]: contract(
     BASELODE_TOOL_UI_KINDS.SCENE_3D,

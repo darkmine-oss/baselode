@@ -229,6 +229,23 @@ def _scene_issues(payload, issues):
             })
 
 
+def _strip_log_grid_issues(payload, issues):
+    holes = payload.get("holes")
+    if not isinstance(holes, list):
+        return
+    seen = set()
+    for index, hole in enumerate(holes):
+        hole_id = hole.get("id") if isinstance(hole, dict) else None
+        if not isinstance(hole_id, str):
+            continue
+        if hole_id in seen:
+            issues.append({
+                "path": f"holes[{index}].id",
+                "message": f"Hole id {hole_id} is repeated; each hole needs its own id.",
+            })
+        seen.add(hole_id)
+
+
 def validate_tool_ui_payload(kind, payload):
     """Return the problems the widget would reject a payload for.
 
@@ -237,7 +254,8 @@ def validate_tool_ui_payload(kind, payload):
     and the rules the schema cannot express: raster band shapes and
     increasing stretch limits; for the 3D scene, colour intervals for the
     selected property, strip logs on a drillhole of the scene with two or
-    more depths with values and one value per depth, and overlay bounds the scene can read.
+    more depths with values and one value per depth, and overlay bounds the scene can read;
+    for the multi-hole strip log, hole ids used once each.
 
     Parameters
     ----------
@@ -278,6 +296,8 @@ def validate_tool_ui_payload(kind, payload):
         _raster_issues(payload, issues)
     if kind == "3d-scene" and isinstance(payload, dict):
         _scene_issues(payload, issues)
+    if kind == "strip-log-grid" and isinstance(payload, dict):
+        _strip_log_grid_issues(payload, issues)
     return issues
 
 

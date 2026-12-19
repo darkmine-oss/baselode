@@ -120,9 +120,10 @@ const themeCopies = readdirSync(resolve(root, 'dist'))
 assert.equal(themeCopies.length, 1, `Tool UI host theme is bundled in ${themeCopies.join(', ')}`);
 
 const contracts = await import(pathToFileURL(resolve(root, 'dist/tool-ui-contracts.js')));
-assert.equal(Object.keys(contracts.BASELODE_TOOL_UI_SCHEMA_CONTRACTS).length, 8);
+const kindCount = Object.keys(contracts.BASELODE_TOOL_UI_KINDS).length;
+assert.equal(Object.keys(contracts.BASELODE_TOOL_UI_SCHEMA_CONTRACTS).length, kindCount);
 const toolDefinitions = contracts.getBaselodeToolDefinitions();
-assert.equal(toolDefinitions.length, 8);
+assert.equal(toolDefinitions.length, kindCount);
 assert(toolDefinitions.every((d) => d.description && d.inputSchema.type === 'object'));
 assert.equal(contracts.BASELODE_TOOL_UI_SIZE_LIMITS['strip-log'].points, 1000);
 assert.equal(contracts.sampleBaselodeToolUiRows([1, 2, 3], 2).length, 2);

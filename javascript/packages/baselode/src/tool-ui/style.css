@@ -368,25 +368,6 @@
 }
 
 .baselode-tool-strip-log__chips-title,
-.baselode-tool-strip-log__legend-note {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  color: var(--baselode-tool-ink-soft);
-  font-weight: 600;
-}
-
-.baselode-tool-strip-log__legend-note {
-  margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-/* A note under a chart's assay chips. */
-.baselode-tool-strip-log__chips + .baselode-tool-strip-log__legend-note {
-  margin-top: 4px;
-}
-
 .baselode-tool-strip-log__chip {
   display: inline-flex;
   align-items: center;
@@ -440,14 +421,6 @@
 
 /* The widget's shared key: one group per category column, under the
    header. */
-.baselode-tool-strip-log__key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 24px;
-  padding: 10px 18px;
-  border-bottom: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
-}
-
 @media (max-width: 640px) {
   .baselode-tool-strip-log__header,
   .baselode-tool-strip-log__tracks {
@@ -597,3 +570,46 @@
 .baselode-geophysics-raster__controls input, .baselode-geophysics-raster__controls select { box-sizing: border-box; width: 100%; min-height: 28px; }
 .baselode-geophysics-raster__checkbox { align-content: end; grid-template-columns: auto 1fr !important; align-items: center; }
 .baselode-geophysics-raster__checkbox input { width: auto !important; }
+
+/* Multi-hole strip log: one column per hole, scrolling sideways when the
+   holes do not fit; each hole's tracks keep a readable width. */
+.baselode-tool-strip-log-grid__holes {
+  display: flex;
+  overflow-x: auto;
+}
+
+.baselode-tool-strip-log-grid__hole {
+  flex: 1 0 calc(var(--baselode-tool-strip-log-grid-tracks, 1) * 160px);
+  min-width: 0;
+  border-right: 2px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+}
+
+.baselode-tool-strip-log-grid__hole:last-child {
+  border-right: 0;
+}
+
+.baselode-tool-strip-log-grid__hole-title {
+  margin: 0;
+  padding: 8px 12px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  /* One line in every hole, so the plots start at the same height. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Tracks stay side by side on narrow screens too: the holes scroll sideways. */
+.baselode-tool-strip-log-grid__hole .baselode-tool-strip-log__tracks {
+  display: grid;
+  grid-template-columns: repeat(var(--baselode-tool-strip-log-grid-tracks, 1), minmax(140px, 1fr));
+}
+
+.baselode-tool-strip-log-grid__hole .baselode-tool-strip-log__track {
+  border-right: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  border-bottom: 0;
+}
+
+.baselode-tool-strip-log-grid__hole .baselode-tool-strip-log__track:last-child {
+  border-right: 0;
+}

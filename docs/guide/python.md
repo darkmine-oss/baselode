@@ -976,8 +976,8 @@ These payloads can be serialised to JSON and consumed by the JavaScript `Baselod
 
 ### Chat Tool UI
 
-The JavaScript package draws eight widgets in chat apps: a strip log, a 3D
-scene, a geophysics raster and five charts (see the JavaScript guide's Tool UI
+The JavaScript package draws nine widgets in chat apps: single- and
+multi-hole strip logs, a 3D scene, a geophysics raster and five charts (see the JavaScript guide's Tool UI
 section). A Python backend can give a model the widgets as tools, build their
 payloads from DataFrames and check a payload before sending it.
 
@@ -1013,6 +1013,11 @@ log = tool_ui_builders.strip_log_payload(
 scatter = tool_ui_builders.scatter_plot_payload(samples, 'cu_ppm', 'au_ppm', color_by='zone', log_x=True)
 ```
 
+`strip_log_grid_payload(intervals, hole_ids=None, tracks=None, ...)` builds the
+multi-hole strip log from rows with a `hole_id` column: every hole, or the
+holes listed, left to right, with tracks chosen from all of their rows.
+`hole_labels` and `metadata` are dicts keyed by hole id.
+
 `strip_log_payload` needs `from` and `to`, or `depth`, and refuses to plot
 depth, coordinate and id columns, which the widget cannot draw. Without
 `tracks` it adds one track per numeric or categorical column with data.
@@ -1041,7 +1046,8 @@ JavaScript guide's "Payload versions" section describes the policy.
 
 Keep payloads small: they go into the chat transcript and usually back into
 the model's context. `baselode.tool_ui.limits.size_limits()` gives the
-recommended largest sizes: 1,000 strip-log rows, 2,000 chart rows, 40,000
+recommended largest sizes: 1,000 strip-log rows, 10 holes and 3,000 rows for
+the multi-hole strip log, 2,000 chart rows, 40,000
 raster cells per band and, for the 3D scene, 200 holes and 20,000 trace
 points. They are guidance, not checks. Builders warn with a
 `ToolUiSizeWarning` when a payload is larger, and thin it when asked:

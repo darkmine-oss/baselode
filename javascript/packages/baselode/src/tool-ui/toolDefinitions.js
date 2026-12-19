@@ -18,6 +18,9 @@ export const BASELODE_TOOL_UI_DESCRIPTIONS = Object.freeze({
   [K.STRIP_LOG]: 'Show a downhole strip log for one drillhole: tracks of assays, geophysical '
     + 'logs or lithology codes side by side against depth. Use it to show how values change '
     + 'down a hole. Put the hole\'s rows in hole.points and add one track per property.',
+  [K.STRIP_LOG_GRID]: 'Show strip logs for several drillholes side by side, with the same '
+    + 'tracks against one depth axis. Use it to compare or correlate holes, such as lithology '
+    + 'and grade across a section. Put each hole\'s rows in holes[].points and add one track per property.',
   [K.SCENE_3D]: 'Show an interactive 3D scene of drillhole traces, with optional structural '
     + 'discs, a block model and map images laid flat. Use it for the spatial layout of holes '
     + 'and models. Coordinates are projected map metres with z up.',

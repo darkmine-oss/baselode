@@ -20,8 +20,10 @@ import {
   BASELODE_DARK_TEMPLATE,
 } from '../viz/baselodeDarkTemplate.js';
 import {
+  MULTI_SERIES_COLORWAY,
   buildIntervalPoints,
   buildPlotConfig,
+  seriesColour,
 } from '../viz/drillholeViz.js';
 import { buildPointLogConfig } from '../viz/structuralViz.js';
 import {
@@ -47,7 +49,7 @@ import {
   useToolUiTemplate,
 } from './theme.js';
 
-function normalizeDepthRange(range) {
+export function normalizeDepthRange(range) {
   if (!Array.isArray(range) || range.length !== 2) return null;
   const start = Number(range[0]);
   const end = Number(range[1]);
@@ -130,6 +132,19 @@ function buildAssaySeries(hole, candidates, limit = Infinity) {
     if (points.length) built.push({ property, points });
   }
   return built;
+}
+
+// The assay names a multi-hole track draws, chosen from every hole's rows as
+// buildAssaySeries would. It uses the cached per-column check, so ten holes
+// sharing the rows do not each rebuild every hole's intervals; each hole
+// builds intervals only from its own rows.
+function chooseAssayNames(rows, candidates, limit = Infinity) {
+  const chosen = [];
+  for (const property of new Set(candidates)) {
+    if (chosen.length >= limit) break;
+    if (isDrawableColumn(rows, property)) chosen.push({ property });
+  }
+  return chosen;
 }
 
 // Chart types a track can draw: two-curve needs two distinct columns with
@@ -284,7 +299,7 @@ const DOWNLOAD_WITH_LEGEND = {
   }],
 };
 
-function StripLogTrack({
+export function StripLogTrack({
   hole,
   track,
   requestedAtStart,
@@ -296,13 +311,16 @@ function StripLogTrack({
   depthRange,
   categoryColours,
   legendColumn,
-  sharedHidden,
-  onLegendChange,
+  columnsHole,
   onTrackChange,
   onIntervalClick,
   onDepthRangeChange,
+  onDepthRangeReset,
 }) {
   const ref = useRef(null);
+  // The rows a multi-assay track picks its assays from: this hole, or in a
+  // multi-hole strip log every hole, so matching tracks draw the same assays.
+  const choiceHole = columnsHole ?? hole;
   const plotLifecycleRef = useRef(null);
   if (!plotLifecycleRef.current) {
     plotLifecycleRef.current = createPlotlyDrawLifecycle();
@@ -328,8 +346,8 @@ function StripLogTrack({
   // any columns it was asked to draw.
   // Only multi-property charts draw from this list, so other tracks skip it.
   const assayOptions = useMemo(
-    () => (isMulti ? assayChoices(track, classified, hole, requestedAtStart) : []),
-    [classified, hole, isMulti, requestedAtStart, track.multiProps, track.propertyOptions]
+    () => (isMulti ? assayChoices(track, classified, choiceHole, requestedAtStart) : []),
+    [choiceHole, classified, isMulti, requestedAtStart, track.multiProps, track.propertyOptions]
   );
   // Two-curve draws exactly two assays; the other multi charts up to three
   // by default.
@@ -346,12 +364,41 @@ function StripLogTrack({
       ? track.multiProps.filter((property) => numericCols.includes(property))
       : [];
     const seed = [...(assayOptions.includes(track.property) ? [track.property] : []), ...assayOptions];
+    const choose = choiceHole === hole ? buildAssaySeries : chooseAssayNames;
     if (requested.length && chartType === 'two-curve') {
-      return buildAssaySeries(hole, [...requested, ...seed], 2);
+      return choose(choiceHole, [...requested, ...seed], 2);
     }
-    if (requested.length) return buildAssaySeries(hole, requested);
-    return buildAssaySeries(hole, seed, assayLimit);
-  }, [assayLimit, assayOptions, chartType, hole, isMulti, numericCols, track.multiProps, track.property]);
+    if (requested.length) return choose(choiceHole, requested);
+    return choose(choiceHole, seed, assayLimit);
+  }, [assayLimit, assayOptions, chartType, choiceHole, hole, isMulti, numericCols, track.multiProps, track.property]);
+  // The series this hole draws: the chosen assays, leaving out any it has no
+  // rows for. The settings menu works on the chosen assays, so a change made
+  // in one hole keeps the others' assays.
+  // Each assay keeps the colour of its place among the chosen assays, so it
+  // has one colour in every hole.
+  const drawnSeries = useMemo(() => {
+    if (!series || choiceHole === hole) return series;
+    return series
+      .map(({ property }, index) => ({
+        property,
+        color: chartType === 'composition'
+          ? MULTI_SERIES_COLORWAY[index % MULTI_SERIES_COLORWAY.length]
+          : seriesColour(property, index),
+        points: buildIntervalPoints(hole, property, false),
+      }))
+      .filter(({ points: drawn }) => drawn.length);
+  }, [chartType, choiceHole, hole, series]);
+  // In a multi-hole strip log a hole draws what it has: one of a two-curve
+  // track's assays as a single curve, and categories recorded only at single
+  // depths as a point log, instead of an empty track.
+  // A hole with none of a multi-assay track's assays draws nothing, never
+  // the track's own property in their place.
+  const lacksAssays = choiceHole !== hole && isMulti && Boolean(series?.length) && drawnSeries?.length === 0;
+  let drawnChartType = chartType;
+  if (choiceHole !== hole && chartType === 'categorical' && isCategorical
+    && points.length && points.every((point) => point.from === point.to)) {
+    drawnChartType = 'point-log';
+  }
 
   // Colour-by: join the numeric track to a separate categorical column's
   // intervals at their mid-depths. Only for single numeric tracks.
@@ -364,13 +411,18 @@ function StripLogTrack({
     if (!column) return null;
     const segments = buildIntervalPoints(hole, column, true);
     // The widget's shared colours, so a category matches the other tracks.
-    return segments.length ? { property: column, segments, colourMap: categoryColours?.colourMap } : null;
-  }, [hole, isMulti, isCategorical, categoricalCols, track.colorBy, categoryColours]);
+    // In a multi-hole strip log a hole without the column still colours by
+    // it, so its samples show as uncategorised like unmatched ones elsewhere.
+    return segments.length || choiceHole !== hole
+      ? { property: column, segments, colourMap: categoryColours?.colourMap, keepEmpty: true }
+      : null;
+  }, [choiceHole, hole, isMulti, isCategorical, categoricalCols, track.colorBy, categoryColours]);
 
   const plotConfig = useMemo(() => {
+    if (lacksAssays) return { data: [], layout: {} };
     // Point log renders the categorical interval points (category in `val`,
     // mid-depth in `z`) via the structural builder instead of bands.
-    const nextConfig = chartType === 'point-log' && isCategorical
+    const nextConfig = drawnChartType === 'point-log' && isCategorical
       ? buildPointLogConfig({
           rows: points,
           depthKey: 'z',
@@ -383,18 +435,20 @@ function StripLogTrack({
           points,
           isCategorical,
           property: track.label || track.property,
-          chartType,
+          chartType: drawnChartType,
           colourMap: categoryColours?.colourMap ?? track.colourMap,
           template: resolvePlotTemplate(template),
           meta,
           colorBy,
           graded,
-          series,
+          series: drawnSeries,
           metaByProperty: propertyMeta,
           logScale: track.logScale === true,
           stepped: track.stepped === true,
           fillArea: track.fillArea === true,
           startFromZero: track.startFromZero === true,
+          // A hole with one of a two-curve track's assays draws it alone.
+          singleCurve: choiceHole !== hole,
           // Hatch categorical bands with the built-in lithology patterns on opt-in.
           patternMap: isCategorical && track.usePatterns === true ? 'lithology' : undefined,
         });
@@ -404,7 +458,7 @@ function StripLogTrack({
       // Legends are drawn by the widget in one style, not inside the chart.
       layout: applyDepthRange({ ...layout, showlegend: false }, depthRange),
     };
-  }, [categoryColours, chartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  }, [categoryColours, chartType, choiceHole, drawnChartType, lacksAssays, colorBy, hole, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, drawnSeries, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
   // The categories this track drew, read from its traces: a colour-by
   // chart's include any uncategorised points.
   const categoryLegend = useMemo(() => {
@@ -419,31 +473,24 @@ function StripLogTrack({
     );
     return legend ?? null;
   }, [categoryColours, isCategorical, legendColumn, plotConfig.data, track.showLegend]);
-  const trackKey = track.id || track.property;
-  const onLegendChangeRef = useLatest(onLegendChange);
-  useEffect(() => {
-    onLegendChangeRef.current?.(trackKey, categoryLegend);
-  }, [categoryLegend, onLegendChangeRef, trackKey]);
-  useEffect(() => () => onLegendChangeRef.current?.(trackKey, null), [onLegendChangeRef, trackKey]);
-  // Categories go in the strip log's key; a chart's own series (assays)
-  // stay with their track.
-  const legendItems = useMemo(
-    () => (isMulti && track.showLegend !== false ? seriesLegendItems(plotConfig.data) : []),
-    [isMulti, plotConfig.data, track.showLegend]
-  );
-  // Assays switched off from this track's chips. They belong to the chart
-  // the track shows now: a new property or chart type starts with every
-  // assay shown. Categories are hidden from the strip log's key.
-  const legendScope = [track.property, chartType].join('\u0000');
+  // One legend per plot, under it: a chart's own series (assays) or the
+  // categories it drew.
+  const legendItems = useMemo(() => {
+    if (track.showLegend === false) return [];
+    if (isMulti) return seriesLegendItems(plotConfig.data);
+    return categoryLegend?.items ?? [];
+  }, [categoryLegend, isMulti, plotConfig.data, track.showLegend]);
+  // Entries switched off from this track's chips. They belong to the legend
+  // the track shows now: a new property, chart or colour column starts with
+  // everything shown.
+  const legendScope = [legendColumn, track.property, chartType].join('\u0000');
   const [ownHidden, setOwnHidden] = useState(() => ({ scope: legendScope, keys: new Set() }));
   const ownKeys = ownHidden.scope === legendScope ? ownHidden.keys : null;
   // Cleared on a change, so returning to a chart also shows every assay.
   useEffect(() => {
     setOwnHidden((current) => (current.scope === legendScope ? current : { scope: legendScope, keys: new Set() }));
   }, [legendScope]);
-  // A track drawing a key column follows the key, whether or not it adds
-  // entries to it.
-  const hidden = legendColumn && !isMulti ? sharedHidden : ownKeys;
+  const hidden = ownKeys;
   const toggleOwn = useCallback((item) => {
     setOwnHidden((current) => {
       const next = new Set(current.scope === legendScope ? current.keys : []);
@@ -463,16 +510,15 @@ function StripLogTrack({
       return { ...trace, meta: { ...(trace.meta || {}), baselodeLegendInExport: true } };
     });
   }, [chartType, hidden, isCategorical, plotConfig.data]);
-  // A colour-by track says which column its colours follow, as the key may
-  // hold more than one.
-  const colourNote = !isMulti && !isCategorical && categoryLegend
+  // A colour-by legend names its column, which the track's dropdown does not.
+  const legendTitle = legendItems.length && !isMulti && !isCategorical && categoryLegend
     ? formatPropertyLabel(legendColumn, propertyMeta?.[legendColumn])
     : null;
   const chartOptions = useMemo(
     () => (track.allowChartTypeSelection
-      ? trackChartOptions(track.displayType, track, classified, hole, requestedAtStart)
+      ? trackChartOptions(track.displayType, track, classified, choiceHole, requestedAtStart)
       : getChartOptions(track.displayType)),
-    [classified, hole, requestedAtStart, track.allowChartTypeSelection, track.displayType, track.multiProps, track.propertyOptions]
+    [choiceHole, classified, requestedAtStart, track.allowChartTypeSelection, track.displayType, track.multiProps, track.propertyOptions]
   );
   const colorByOptions = useMemo(
     () => categoricalCols.filter((column) => column !== track.property && !META_COLUMNS.has(column)),
@@ -527,6 +573,7 @@ function StripLogTrack({
 
   const onIntervalClickRef = useLatest(onIntervalClick);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
+  const onDepthRangeResetRef = useLatest(onDepthRangeReset);
   const hasIntervalClick = Boolean(onIntervalClick);
   const hasDepthRangeChange = Boolean(onDepthRangeChange);
 
@@ -559,10 +606,10 @@ function StripLogTrack({
       } else if (chartType === 'composition') {
         [value, , from, to] = cd;
         property = point.data?.name || track.property;
-      } else if (chartType === 'two-curve' || chartType === 'point-log') {
+      } else if (drawnChartType === 'two-curve' || drawnChartType === 'point-log') {
         from = point.y;
         to = point.y;
-        if (chartType === 'two-curve') property = point.data?.name || track.property;
+        if (drawnChartType === 'two-curve') property = point.data?.name || track.property;
       }
       handleIntervalClick({
         trackId: track.id || track.property,
@@ -577,6 +624,11 @@ function StripLogTrack({
     const handleRelayout = (update) => {
       const nextRange = extractDepthRange(update);
       const handleDepthRangeChange = onDepthRangeChangeRef.current;
+      if (!nextRange && update?.['yaxis.autorange'] === true) {
+        // Autoscale on one track resets the window for every track.
+        onDepthRangeResetRef.current?.({ trackId: track.id || track.property });
+        return;
+      }
       if (nextRange && handleDepthRangeChange) {
         handleDepthRangeChange({
           trackId: track.id || track.property,
@@ -633,6 +685,7 @@ function StripLogTrack({
     trackLabel,
     isCategorical,
     isStackedAssay,
+    drawnChartType,
     chartType,
   ]);
 
@@ -711,19 +764,16 @@ function StripLogTrack({
         ref={ref}
       />
 
-      {legendItems.length > 0 || colourNote ? (
+      {legendItems.length > 0 ? (
         <div className="baselode-tool-strip-log__legend">
-          {legendItems.length > 0 && (
-            <LegendChips items={legendItems} hidden={hidden} onToggle={toggleOwn} />
-          )}
-          {colourNote && <p className="baselode-tool-strip-log__legend-note">Coloured by {colourNote}</p>}
+          <LegendChips title={legendTitle} items={legendItems} hidden={hidden} onToggle={toggleOwn} />
         </div>
       ) : <div className="baselode-tool-strip-log__legend" aria-hidden="true" />}
     </section>
   );
 }
 
-function LegendChips({ title, items, hidden, onToggle }) {
+export function LegendChips({ title, items, hidden, onToggle }) {
   return (
     <ul className="baselode-tool-strip-log__chips" aria-label={title ? `${title} legend` : 'Legend'}>
       {title && <li className="baselode-tool-strip-log__chips-title">{title}</li>}
@@ -750,28 +800,27 @@ function LegendChips({ title, items, hidden, onToggle }) {
   );
 }
 
-export function BaselodeStripLogToolUI({
-  id,
-  title,
+/**
+ * The state one strip log keeps: track configs and their changes, the depth
+ * window, shared category colours and the shared key's toggles. `hole` is
+ * the hole whose columns the tracks choose from (for a multi-hole strip
+ * log, every hole's rows together).
+ */
+export function useStripLogState({
   hole,
   tracks,
-  height = 420,
-  template: templateProp,
-  showModeBar = false,
   propertyOptions,
   propertyMeta,
-  deriveMetaFromRows = false,
-  allowPropertySelection = false,
+  deriveMetaFromRows,
+  allowPropertySelection,
   allowChartTypeSelection,
   showLegend,
   depthRange,
   defaultDepthRange,
   onPropertyChange,
   onTrackChange,
-  onIntervalClick,
   onDepthRangeChange,
 }) {
-  const [rootRef, template] = useToolUiTemplate(templateProp);
   const classified = useMemo(
     () => classifyColumns(hole?.points || []),
     [hole]
@@ -835,6 +884,17 @@ export function BaselodeStripLogToolUI({
     }
   }, [controlledDepthRange?.[0], controlledDepthRange?.[1]]);
 
+  // A new initial window (new data) replaces the current one.
+  const defaultWindow = normalizeDepthRange(defaultDepthRange);
+  const firstDefault = useRef(true);
+  useEffect(() => {
+    if (firstDefault.current) {
+      firstDefault.current = false;
+      return;
+    }
+    if (!normalizeDepthRange(depthRange)) setLocalDepthRange(normalizeDepthRange(defaultDepthRange));
+  }, [defaultWindow?.[0], defaultWindow?.[1]]);
+
   const resolvedDepthRange = controlledDepthRange ?? localDepthRange;
   // One colour per category across the widget, whichever track draws it.
   // Each column's entry keeps its identity while its colours are unchanged,
@@ -851,44 +911,31 @@ export function BaselodeStripLogToolUI({
     return next;
   }, [classified, hole, trackState]);
   const legendColumns = trackState.map((track) => legendColumnForTrack(track, classified.categoricalCols));
-  // The category legends the tracks drew, for the shared key.
-  const [drawnLegends, setDrawnLegends] = useState(() => new Map());
-  const handleLegendChange = useCallback((trackKey, legend) => {
-    setDrawnLegends((current) => {
-      if (JSON.stringify(current.get(trackKey) ?? null) === JSON.stringify(legend ?? null)) return current;
-      const next = new Map(current);
-      if (legend) next.set(trackKey, legend);
-      else next.delete(trackKey);
-      return next;
-    });
-  }, []);
-  // Categories switched off in the shared key, per column; they hide in
-  // every track that draws the column.
-  const [sharedHidden, setSharedHidden] = useState(() => new Map());
-  const toggleShared = useCallback((column, item) => {
-    setSharedHidden((current) => {
-      const next = new Map(current);
-      const keys = new Set(next.get(column) ?? []);
-      const key = legendKey(item);
-      if (keys.has(key)) keys.delete(key); else keys.add(key);
-      next.set(column, keys);
-      return next;
-    });
-  }, []);
-  // One key for the strip log: each category column's categories once.
-  const sharedKey = mergeCategoryLegends(
-    trackState.map((track) => drawnLegends.get(track.id || track.property)),
-    sharedColours
-  );
   const controlledDepthRangeRef = useLatest(controlledDepthRange);
+  const defaultDepthRangeRef = useLatest(defaultDepthRange);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
   // Stable, so passing it to every track does not redraw them on each render.
+  // A render after a zoom of a controlled window. Every track then redraws on
+  // the parent's window: the new one if it accepted the zoom (its update lands
+  // in the same render), or the old one if it did not, so a zoomed track
+  // never stays out of line with the others.
+  const [, setZoomRender] = useState(0);
   const handleDepthRangeChange = useCallback((event) => {
     if (!controlledDepthRangeRef.current && event?.depthRange) {
       setLocalDepthRange(event.depthRange);
+    } else if (controlledDepthRangeRef.current) {
+      setZoomRender((count) => count + 1);
     }
     onDepthRangeChangeRef.current?.(event);
   }, [controlledDepthRangeRef, onDepthRangeChangeRef]);
+  // Autoscale: every track goes back to the initial window (a new array, so
+  // a track already showing it redraws too), or to its own extent if none.
+  const handleDepthRangeReset = useCallback((event) => {
+    // The initial window, also when the parent controls the current one.
+    const initial = normalizeDepthRange(defaultDepthRangeRef.current) ?? controlledDepthRangeRef.current;
+    setLocalDepthRange(initial ? [...initial] : null);
+    if (initial) onDepthRangeChangeRef.current?.({ ...event, depthRange: [...initial] });
+  }, [controlledDepthRangeRef, defaultDepthRangeRef, onDepthRangeChangeRef]);
 
   function handleTrackChange(nextTrack) {
     const nextState = trackState.map((track) => {
@@ -936,6 +983,69 @@ export function BaselodeStripLogToolUI({
     setTrackState(nextState);
   }
 
+
+  return {
+    classified,
+    resolvedPropertyMeta,
+    trackState,
+    requestedAssays,
+    resolvedDepthRange,
+    sharedColours,
+    legendColumns,
+    handleDepthRangeChange,
+    handleDepthRangeReset,
+    handleTrackChange,
+  };
+}
+
+export function BaselodeStripLogToolUI({
+  id,
+  title,
+  hole,
+  tracks,
+  height = 420,
+  template: templateProp,
+  showModeBar = false,
+  propertyOptions,
+  propertyMeta,
+  deriveMetaFromRows = false,
+  allowPropertySelection = false,
+  allowChartTypeSelection,
+  showLegend,
+  depthRange,
+  defaultDepthRange,
+  onPropertyChange,
+  onTrackChange,
+  onIntervalClick,
+  onDepthRangeChange,
+}) {
+  const [rootRef, template] = useToolUiTemplate(templateProp);
+  const {
+    classified,
+    resolvedPropertyMeta,
+    trackState,
+    requestedAssays,
+    resolvedDepthRange,
+    sharedColours,
+    legendColumns,
+    handleDepthRangeChange,
+    handleDepthRangeReset,
+    handleTrackChange,
+  } = useStripLogState({
+    hole,
+    tracks,
+    propertyOptions,
+    propertyMeta,
+    deriveMetaFromRows,
+    allowPropertySelection,
+    allowChartTypeSelection,
+    showLegend,
+    depthRange,
+    defaultDepthRange,
+    onPropertyChange,
+    onTrackChange,
+    onDepthRangeChange,
+  });
   return (
     <article
       ref={rootRef}
@@ -949,19 +1059,6 @@ export function BaselodeStripLogToolUI({
           <h3 className="baselode-tool__title">{title || 'Strip log'}</h3>
         </div>
       </header>
-      {sharedKey.length > 0 && (
-        <div className="baselode-tool-strip-log__key">
-          {sharedKey.map((group) => (
-            <LegendChips
-              key={group.column}
-              title={formatPropertyLabel(group.column, resolvedPropertyMeta?.[group.column])}
-              items={group.items}
-              hidden={sharedHidden.get(group.column)}
-              onToggle={(item) => toggleShared(group.column, item)}
-            />
-          ))}
-        </div>
-      )}
       <div className="baselode-tool-strip-log__tracks" style={{ '--baselode-tool-strip-log-height': `${height}px` }}>
         {trackState.map((track, index) => (
           <StripLogTrack
@@ -977,11 +1074,10 @@ export function BaselodeStripLogToolUI({
             depthRange={resolvedDepthRange}
             categoryColours={legendColumns[index] ? sharedColours.get(legendColumns[index]) : undefined}
             legendColumn={legendColumns[index]}
-            sharedHidden={legendColumns[index] ? sharedHidden.get(legendColumns[index]) : undefined}
-            onLegendChange={handleLegendChange}
             onTrackChange={handleTrackChange}
             onIntervalClick={onIntervalClick}
             onDepthRangeChange={handleDepthRangeChange}
+            onDepthRangeReset={handleDepthRangeReset}
           />
         ))}
       </div>

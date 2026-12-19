@@ -112,7 +112,8 @@ export function describeBaselodeToolUiEvent(event) {
     case 'interval-click': {
       const range = payload.from != null && payload.to != null
         ? ` from ${metres(payload.from)} to ${metres(payload.to)}` : '';
-      return `The user clicked the ${text(payload.property) ?? 'strip-log'} interval${range}${
+      const hole = payload.holeId != null && text(payload.holeId) ? ` on hole ${text(payload.holeId)}` : '';
+      return `The user clicked the ${text(payload.property) ?? 'strip-log'} interval${hole}${range}${
         payload.value != null && text(payload.value) ? ` (value ${text(payload.value)})` : ''}.`;
     }
     case 'depth-range-change': {

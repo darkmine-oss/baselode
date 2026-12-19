@@ -355,6 +355,8 @@ describe('describeBaselodeToolUiEvent', () => {
       .toBe('The user clicked a block-model block (at (512345.68, 2, 3), au 0.00812, tonnes 123456.7).');
     expect(describe_('interval-click', { property: 'lith', from: 1, to: 2.5, value: 'BIF' }))
       .toBe('The user clicked the lith interval from 1 m to 2.5 m (value BIF).');
+    expect(describe_('interval-click', { property: 'lith', from: 1, to: 2.5, value: 'BIF', holeId: 'DH2' }))
+      .toBe('The user clicked the lith interval on hole DH2 from 1 m to 2.5 m (value BIF).');
     expect(describe_('depth-range-change', { depthRange: [10, 20] }))
       .toBe('The user zoomed the strip log to 10 m–20 m.');
     expect(describe_('property-change', { property: 'cu' })).toBe('The user switched a strip-log track to cu.');
