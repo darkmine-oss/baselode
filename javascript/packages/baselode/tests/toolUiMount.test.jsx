@@ -146,6 +146,23 @@ describe('mountBaselodeToolUi', () => {
     expect(text(roots[0])).toContain('invalid visualisation contract');
   });
 
+  it('clears point selections when the rows change', () => {
+    const widget = mountBaselodeToolUi(element, 'scatter-plot', SCATTER);
+    const revision = () => Plotly.react.mock.calls.at(-1)[2].selectionrevision;
+    const first = revision();
+    widget.update({ ...SCATTER, rows: [ROWS[1], ROWS[0]] });
+    expect(revision()).not.toBe(first);
+  });
+
+  it('treats reordered columns as changed data', () => {
+    const widget = mountBaselodeToolUi(element, 'scatter-plot', { ...SCATTER, rows: [{ au: 1, cu: 2 }] });
+    const rows = roots[0].renderer.root.findByType(BaselodeScatterPlotToolUI).props.rows;
+    widget.update({ ...SCATTER, rows: [{ cu: 2, au: 1 }] });
+    const next = roots[0].renderer.root.findByType(BaselodeScatterPlotToolUI).props.rows;
+    expect(next).not.toBe(rows);
+    expect(Object.keys(next[0])).toEqual(['cu', 'au']);
+  });
+
   it('tells NaN from null in accepted row values', () => {
     const widget = mountBaselodeToolUi(element, 'scatter-plot', { ...SCATTER, rows: [{ au: 1, cu: 2, type: null }] });
     widget.update({ ...SCATTER, rows: [{ au: 1, cu: 2, type: Number.NaN }] });

@@ -9,8 +9,9 @@
 
 import { Component, useMemo, useRef } from 'react';
 
-// Structural equality of parsed data: arrays and plain objects by content,
-// everything else by Object.is (so NaN, null and -0 stay distinct).
+// Structural equality of parsed data: arrays and plain objects by content
+// and key order (strip logs list columns in key order), everything else by
+// Object.is (so NaN, null and -0 stay distinct).
 function sameData(a, b) {
   if (Object.is(a, b)) return true;
   if (Array.isArray(a)) {
@@ -19,8 +20,9 @@ function sameData(a, b) {
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(b)) return false;
   if (Object.getPrototypeOf(a) !== Object.prototype || Object.getPrototypeOf(b) !== Object.prototype) return false;
   const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length
-    && keys.every((key) => Object.hasOwn(b, key) && sameData(a[key], b[key]));
+  const otherKeys = Object.keys(b);
+  return keys.length === otherKeys.length
+    && keys.every((key, i) => otherKeys[i] === key && sameData(a[key], b[key]));
 }
 import { useHostColorScheme } from './hostTheme.js';
 import {
