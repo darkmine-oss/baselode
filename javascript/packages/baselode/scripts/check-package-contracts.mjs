@@ -213,6 +213,17 @@ for (const [runtime, types] of Object.values(publishedEntries)) {
 }
 assert(files.has('dist/style.css'));
 assert(files.has('src/tool-ui/style.css'));
+
+// Consumers import only the published Tool UI stylesheet, so it repeats the
+// geophysics raster viewer's rules; fail when the two drift apart.
+const toolUiCss = readFileSync(join(root, 'src/tool-ui/style.css'), 'utf8');
+const rasterRules = readFileSync(join(root, 'src/viz/GeophysicsRasterViewer.css'), 'utf8')
+  .split('\n')
+  .filter((line) => line.startsWith('.'));
+assert(rasterRules.length > 5, 'GeophysicsRasterViewer.css rules not found');
+for (const rule of rasterRules) {
+  assert(toolUiCss.includes(rule), `src/tool-ui/style.css is missing a raster viewer rule: ${rule}`);
+}
 assert(files.has('README.md'));
 
 assert.equal(geophysics.describeGeophysicsIgrf().model.model, 'IGRF14');

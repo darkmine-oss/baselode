@@ -43,8 +43,14 @@ The Conda environment is described in `environment.yml`.
 **Python**
 
 ```sh
-python -m pytest test -q
+python -m pytest test -q -n auto   # -n auto runs in parallel (pytest-xdist)
 ```
+
+After editing shared JSON under `python/src/baselode/geophysics/` or
+`python/src/baselode/baselode_style.json`, run
+`python scripts/sync_shared_json.py`; after changing the data model, run
+`python -m baselode.datamodel.regen_schemas`. The Python tests fail while
+either generated copy is stale.
 
 **JavaScript**
 
@@ -58,6 +64,11 @@ The library and the React demo share one npm workspace with one lockfile
 (`package.json` and `package-lock.json` at the repo root). `npm ci` from either
 folder installs into the root `node_modules`. The docs site keeps its own
 lockfile in `docs/`.
+
+**Strip-log visual coverage** is not part of pull-request CI. Run it by hand
+from the Actions tab (the "Strip-log visual coverage" workflow) after changing
+strip-log rendering, or locally with `npm run test:visual:smoke` in
+`demo-viewer-react/app`.
 
 Both suites run in CI on every pull request and must pass before merging.
 

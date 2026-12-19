@@ -115,7 +115,22 @@ def write(path, text):
 
 
 def main(argv=None):
+    """Write the schema file, or with ``--check`` report whether it is current.
+
+    Returns 0, or 1 when ``--check`` finds the committed file out of date.
+    """
+    args = sys.argv[1:] if argv is None else argv
     text = render()
+    if "--check" in args:
+        committed = JS_OUT_PATH.read_text(encoding="utf-8") if JS_OUT_PATH.exists() else None
+        if committed == text:
+            print(f"{JS_OUT_PATH.relative_to(_REPO_ROOT)} is up to date")
+            return 0
+        print(
+            f"{JS_OUT_PATH.relative_to(_REPO_ROOT)} is out of date: "
+            "run `python -m baselode.datamodel.regen_schemas` and commit the result"
+        )
+        return 1
     write(JS_OUT_PATH, text)
     print(f"wrote {JS_OUT_PATH.relative_to(_REPO_ROOT)} ({len(text)} bytes)")
     return 0

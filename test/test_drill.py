@@ -260,23 +260,15 @@ def test_plot_functions_use_baselode_template_by_default():
 
     df = pd.DataFrame({"from": [0, 10], "to": [10, 20], "grade": [1.0, 2.0], "lith": ["A", "B"]})
 
-    # Numeric trace
-    num_fig = view.plot_numeric_trace(view.compute_interval_points(df, "grade"), "grade")
-    assert num_fig.layout.template is not None
-    assert num_fig.layout.template.layout.paper_bgcolor == "#ffffff"
-
-    # Categorical trace
-    cat_fig = view.plot_categorical_trace(view.compute_interval_points(df, "lith"), "lith")
-    assert cat_fig.layout.template is not None
-    assert cat_fig.layout.template.layout.paper_bgcolor == "#ffffff"
-
-    # Drillhole trace (delegates)
-    dh_fig = view.plot_drillhole_trace(df, value_col="grade")
-    assert dh_fig.layout.template is not None
-
-    # Strip log
-    strip_fig = view.plot_strip_log(df, label_col="lith")
-    assert strip_fig.layout.template is not None
+    baselode_template = pio.templates[BASELODE_TEMPLATE_NAME].to_plotly_json()
+    figures = [
+        view.plot_numeric_trace(view.compute_interval_points(df, "grade"), "grade"),
+        view.plot_categorical_trace(view.compute_interval_points(df, "lith"), "lith"),
+        view.plot_drillhole_trace(df, value_col="grade"),
+        view.plot_strip_log(df, label_col="lith"),
+    ]
+    for fig in figures:
+        assert fig.layout.template.to_plotly_json() == baselode_template
 
 
 def test_plot_functions_accept_template_override():

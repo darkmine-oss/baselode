@@ -154,8 +154,6 @@ def test_bad_observation_contracts(change):
 
 
 def test_shared_schema_descriptor_and_reference():
-    for name in ("geophysics_observations.schema.json", "geophysics_observation_qc.json"):
-        assert json.loads((ROOT / "python/src/baselode/geophysics" / name).read_text()) == json.loads((ROOT / "javascript/packages/baselode/src/data" / name).read_text())
     schema = baselode.geophysics.observation_schema(); schema.clear()
     assert baselode.geophysics.observation_schema()["properties"]
     reference = json.loads((ROOT / "test/data/geophysics_observations_reference.json").read_text())

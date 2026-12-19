@@ -36,8 +36,6 @@ def test_discovery_contract_and_packaged_json_are_shared():
     assert baselode.geophysics.describe_operation("low_pass")["parameters"]["properties"]
     with pytest.raises(ValueError):
         baselode.geophysics.describe_operation("__import__")
-    for name in ("geophysics_operations.json", "geophysics_workflow.schema.json", "magnetic_grid_recipe.json"):
-        assert json.loads((ROOT / "python/src/baselode/geophysics" / name).read_text()) == json.loads((ROOT / "javascript/packages/baselode/src/data" / name).read_text())
 
 
 def test_recipe_replays_and_survives_export_without_changing_inputs(tmp_path):

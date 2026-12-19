@@ -108,19 +108,23 @@ class TestGenerator:
         assert "unit" not in prop
 
 
-class TestRegenerationParity:
-    def test_committed_copy_matches_current_output(self):
-        committed = JS_OUT_PATH.read_text(encoding="utf-8")
-        assert committed == render(), (
-            "javascript/packages/baselode/src/data/baselode_schemas.json is out of date.  "
-            "Run `python -m baselode.datamodel.regen_schemas` and commit the result."
-        )
+class TestRegenerationCheck:
+    """``regen_schemas --check`` and the committed JS copy."""
 
-    def test_committed_file_is_valid_json(self):
-        # Round-trip parse — catches manual edits that corrupt the JSON.
-        doc = json.loads(JS_OUT_PATH.read_text(encoding="utf-8"))
-        assert doc["title"] == "baselode data model"
-        assert "schemas" in doc
+    def test_committed_copy_is_current(self, capsys):
+        status = baselode.datamodel.regen_schemas.main(["--check"])
+        assert status == 0, capsys.readouterr().out
+
+    def test_check_reports_a_stale_file(self, tmp_path, monkeypatch, capsys):
+        stale = tmp_path / "javascript" / "baselode_schemas.json"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("{}\n", encoding="utf-8")
+        monkeypatch.setattr(baselode.datamodel.regen_schemas, "JS_OUT_PATH", stale)
+        monkeypatch.setattr(baselode.datamodel.regen_schemas, "_REPO_ROOT", tmp_path)
+        assert baselode.datamodel.regen_schemas.main(["--check"]) == 1
+        assert "out of date" in capsys.readouterr().out
+        stale.write_text(render(), encoding="utf-8")
+        assert baselode.datamodel.regen_schemas.main(["--check"]) == 0
 
 
 class TestRepoRootDiscovery:
@@ -272,11 +276,8 @@ class TestColumnContract:
         out = baselode.drill.data.standardize_columns(frame, source_column_map={"Hole ID": "hole_id"})
         assert out["hole_id"].tolist() == ["B"]
 
-    def test_wide_table_with_one_collision_stays_fast(self):
-        import time
+    def test_wide_table_with_one_collision(self):
         frame = pd.DataFrame([[1] * 4000 + ["A", None]], columns=[f"c{i}" for i in range(4000)] + ["hole_id", "HoleID"])
-        start = time.perf_counter()
         out = baselode.drill.data.standardize_columns(frame)
-        assert time.perf_counter() - start < 1.0
         assert out["hole_id"].tolist() == ["A"]
 

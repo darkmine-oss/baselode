@@ -179,8 +179,6 @@ def test_context_empty_and_resource_guards():
 
 
 def test_shared_descriptor_and_numerical_reference():
-    name = "geophysics_gridding.json"
-    assert json.loads((ROOT / "python/src/baselode/geophysics" / name).read_text()) == json.loads((ROOT / "javascript/packages/baselode/src/data" / name).read_text())
     reference = json.loads((ROOT / "test/data/geophysics_gridding_reference.json").read_text())
     result = baselode.geophysics.grid_observations(reference["input"], reference["options"])
     for key, expected in reference["artifacts"].items():

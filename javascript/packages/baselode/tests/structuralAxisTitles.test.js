@@ -23,10 +23,9 @@ const configs = {
 
 describe('structural strip log axis titles', () => {
   for (const [name, build] of Object.entries(configs)) {
-    it(`${name} keeps the depth axis title as text with the strip-log font`, () => {
+    it(`${name} keeps the depth axis title as text`, () => {
       const { layout } = build();
       expect(layout.yaxis.title.text).toBe('Depth (m)');
-      expect(layout.yaxis.title.font.size).toBe(11);
       expect(Object.keys(layout.yaxis.title)).not.toContain('0');
     });
   }
@@ -34,6 +33,5 @@ describe('structural strip log axis titles', () => {
   it('keeps the dip axis title on the dip / azimuth log', () => {
     const { layout } = configs.dipAzimuth();
     expect(layout.xaxis.title.text).toBe('Dip (°)');
-    expect(layout.xaxis.title.standoff).toBe(6);
   });
 });

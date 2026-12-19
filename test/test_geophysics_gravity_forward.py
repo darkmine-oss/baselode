@@ -71,7 +71,6 @@ def test_contract_example_sign_units_replay_and_snapshot_isolation():
     r['model']['gravitational_constant'] = 0; descriptor['resources'].clear()
     assert calculate(p)['fields'][0]['g_down'] == pytest.approx(6.6743)
     assert baselode.geophysics.describe_gravity_forward()['resources']['max_sources'] == 128
-    assert (ROOT/'python/src/baselode/geophysics/geophysics_gravity_forward.json').read_bytes() == (ROOT/'javascript/packages/baselode/src/data/geophysics_gravity_forward.json').read_bytes()
 
 
 @pytest.mark.parametrize('distance', [201, 350, 1000])

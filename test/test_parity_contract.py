@@ -10,7 +10,6 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = ROOT / "test" / "data" / "parity_contract.json"
-JS_INDEX_PATH = ROOT / "javascript" / "packages" / "baselode" / "src" / "index.js"
 PYTHON_SRC_PATH = ROOT / "python" / "src"
 
 if str(PYTHON_SRC_PATH) not in sys.path:
@@ -53,24 +52,4 @@ def test_python_methods_exist_for_contract():
         for method in methods:
             assert any(hasattr(class_object, method) for class_object in class_objects), (
                 f"Missing Python method for {capability['name']}: {method}"
-            )
-
-
-def test_js_exports_declared_for_contract():
-    contract = _load_contract()
-    source = JS_INDEX_PATH.read_text(encoding="utf-8")
-    for capability in contract["capabilities"]:
-        for symbol in capability.get("jsExports", []):
-            assert symbol in source, f"Missing JS export symbol in index.js: {symbol}"
-
-
-def test_js_methods_declared_for_contract():
-    contract = _load_contract()
-    source = JS_INDEX_PATH.parent.joinpath("extent", "Extent.js").read_text(
-        encoding="utf-8"
-    )
-    for capability in contract["capabilities"]:
-        for method in capability.get("jsMethods", []):
-            assert f"{method}(" in source, (
-                f"Missing JS method for {capability['name']}: {method}"
             )

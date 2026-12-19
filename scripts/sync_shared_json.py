@@ -18,6 +18,7 @@ Edit the Python copy, then run::
 """
 
 import argparse
+import json
 import pathlib
 import shutil
 import sys
@@ -55,6 +56,28 @@ def stale_copies():
     return stale
 
 
+def _reject_constant(name):
+    raise ValueError(f"{name} is not valid JSON")
+
+
+def invalid_sources():
+    """Return the canonical files that are not valid JSON, with the error.
+
+    Returns
+    -------
+    list of str
+        ``"name: error"`` for each file that fails to parse.
+    """
+    invalid = []
+    for source in shared_files():
+        try:
+            # NaN and Infinity parse in Python but not in JavaScript.
+            json.loads(source.read_bytes(), parse_constant=_reject_constant)
+        except ValueError as error:
+            invalid.append(f"{source.name}: {error}")
+    return invalid
+
+
 def orphaned_copies():
     """Return the names of JS JSON files with no canonical copy.
 
@@ -76,6 +99,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="report differences without copying")
     args = parser.parse_args(argv)
+    invalid = invalid_sources()
+    for problem in invalid:
+        print(f"not valid JSON: {problem}")
+    if invalid:
+        return 1
     stale = stale_copies()
     orphaned = orphaned_copies()
     for name in orphaned:
