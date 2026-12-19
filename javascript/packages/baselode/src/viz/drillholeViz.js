@@ -67,6 +67,27 @@ export function commodityColourForProperty(property) {
 export const MULTI_SERIES_COLORWAY = BASELODE_STYLE.data_colours.multi_series;
 
 /**
+ * Colours given to categories (lithology bands and the like) that no colour
+ * map names, in order of first appearance.
+ */
+export const CATEGORY_PALETTE = Object.freeze([
+  '#1f77b4', // blue
+  '#ff7f0e', // orange
+  '#2ca02c', // green
+  '#d62728', // red
+  '#9467bd', // purple
+  '#17becf', // cyan
+  '#bcbd22', // olive
+  '#e377c2', // pink
+  '#8c564b', // brown
+  '#393b79', // indigo
+  '#e6550d', // deep orange
+  '#31a354', // deep green
+  '#756bb1', // violet
+  '#636363', // dark gray
+]);
+
+/**
  * Pick a stable colour for an assay series: its commodity colour when the
  * column name encodes one (e.g. "Au_ppm" → gold), else a colorway entry.
  * @param {string} property
@@ -377,22 +398,7 @@ function buildCategoricalConfig(points, property, colourMap, template, meta, pat
   const resolvedCmap = resolveColourMap(colourMap);
   const resolvedPmap = resolvePatternMap(patternMap);
 
-  const fallbackPalette = [
-    '#1f77b4', // blue
-    '#ff7f0e', // orange
-    '#2ca02c', // green
-    '#d62728', // red
-    '#9467bd', // purple
-    '#17becf', // cyan
-    '#bcbd22', // olive
-    '#e377c2', // pink
-    '#8c564b', // brown
-    '#393b79', // indigo
-    '#e6550d', // deep orange
-    '#31a354', // deep green
-    '#756bb1', // violet
-    '#636363', // dark gray
-  ];
+  const fallbackPalette = CATEGORY_PALETTE;
   const uniqueCategories = [...new Set(safe.map((point) => point.category))];
 
   function pickColour(cat, idx) {

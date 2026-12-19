@@ -192,6 +192,38 @@ function ChatHelpers() {
         </ChatMessage>
 
         <ChatMessage role="user">
+          Colour the Au bars by lithology and compare the two legend layouts.
+        </ChatMessage>
+
+        <ChatMessage role="assistant">
+          <p>
+            Each category keeps one colour across the tracks. The first strip
+            log puts a legend under each track; the second shows one key for
+            the whole widget.
+          </p>
+          {['track', 'shared'].map((placement) => (
+            <div className="chat-tool" key={placement}>
+              <BaselodeStripLogToolUI
+                id={`chat-strip-log-legend-${placement}`}
+                title={placement === 'shared' ? 'One shared key' : 'Legend per track'}
+                subtitle="9 intervals · ASSAY"
+                hole={ASSAY_HOLE}
+                propertyOptions={['Au', 'Cu', 'lithology']}
+                propertyMeta={ASSAY_PROPERTY_META}
+                allowPropertySelection
+                allowChartTypeSelection
+                legendPlacement={placement}
+                tracks={[
+                  { id: 'grade', property: 'Au', displayType: 'numeric', chartType: 'bar', colorBy: 'lithology' },
+                  { id: 'lith', property: 'lithology', displayType: 'categorical', chartType: 'categorical' },
+                  { id: 'assays', property: 'Au', displayType: 'numeric', chartType: 'multi-line', multiProps: ['Au', 'Cu'] },
+                ]}
+              />
+            </div>
+          ))}
+        </ChatMessage>
+
+        <ChatMessage role="user">
           What about BLDD-CHAT-002? The rows already carry their units.
         </ChatMessage>
 
