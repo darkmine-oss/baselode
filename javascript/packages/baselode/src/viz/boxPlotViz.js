@@ -8,6 +8,7 @@ import {
   collectNumericValues,
   groupRowsBy,
   translucentColour,
+  rowIndexCustomdata,
 } from './analyticsViz.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
 
@@ -39,6 +40,7 @@ export function buildBoxPlotConfig(rows, options = {}) {
     title = '',
     yTitle,
     template = BASELODE_TEMPLATE,
+    rowIndex = null,
   } = options;
 
   if (!prop) {
@@ -54,11 +56,12 @@ export function buildBoxPlotConfig(rows, options = {}) {
   if (groupBy) {
     const groups = groupRowsBy(rows, groupBy);
     for (const group of groups) {
-      const { values } = collectNumericValues(group.rows, prop);
+      const { values, sourceRows } = collectNumericValues(group.rows, prop);
       if (!values.length) continue;
       data.push({
         type: 'box',
         y: values,
+        ...rowIndexCustomdata(sourceRows, rowIndex),
         name: group.key,
         boxpoints: showOutliers ? 'outliers' : false,
         marker: { color: resolveColour(group.key) },
@@ -67,11 +70,12 @@ export function buildBoxPlotConfig(rows, options = {}) {
       });
     }
   } else {
-    const { values } = collectNumericValues(rows, prop);
+    const { values, sourceRows } = collectNumericValues(rows, prop);
     if (values.length) {
       data.push({
         type: 'box',
         y: values,
+        ...rowIndexCustomdata(sourceRows, rowIndex),
         name: prop,
         boxpoints: showOutliers ? 'outliers' : false,
         marker: { color: markerColor },

@@ -2,7 +2,11 @@ import type { Toolkit } from '@assistant-ui/react';
 import { createElement } from 'react';
 import {
   BASELODE_TOOL_UI_CONTRACTS,
+  BASELODE_TOOL_UI_EVENT_TYPES,
+  Baselode3DSceneToolUI,
+  BaselodeHistogramPlotToolUI,
   BaselodeScatterPlotToolUI,
+  describeBaselodeToolUiEvent,
   type BaselodeScatterPlotResult,
   type BaselodeToolUiKind,
 } from 'baselode/tool-ui';
@@ -90,6 +94,12 @@ const toolkit: Toolkit = createBaselodeAssistantUiToolkit({
 toolkit.plot_assays.render;
 
 createBaselodeAssistantToolRenderer('scatter-plot', { payloadSource: 'result' });
+createBaselodeAssistantUiToolkit({
+  callbacks: {
+    '3d-scene': { onHoleClick: (event) => event.holeId, onBlockClick: (event) => event.block.x },
+    'scatter-plot': { onSelectionChange: (event) => event.rowIndexes.length },
+  },
+});
 createBaselodeAssistantUiToolkit({ theme: 'dark' });
 createBaselodeAssistantToolRenderer('box-plot', { theme: 'auto' });
 // @ts-expect-error themes are 'auto', 'light' or 'dark'
@@ -116,3 +126,9 @@ const badScene: Baselode3DSceneResult = { id: 's', drillholes: { holes: [{ id: '
 void scene;
 void structure;
 void badScene;
+
+const describedEvent: string | null = describeBaselodeToolUiEvent({ type: BASELODE_TOOL_UI_EVENT_TYPES.onHoleClick, payload: { holeId: 'DH1' } });
+<BaselodeScatterPlotToolUI id="s" rows={[]} xProp="au" yProp="cu" onPointClick={(event) => event.rows[0]} />;
+<Baselode3DSceneToolUI id="scene" onStructureClick={(event) => event.hole_id} />;
+// @ts-expect-error rowIndexes are numbers
+<BaselodeHistogramPlotToolUI id="h" rows={[]} prop="au" onSelectionChange={(event: { rowIndexes: string[] }) => event} />;

@@ -7,6 +7,7 @@ import {
   buildCategoricalColourResolver,
   collectNumericValues,
   groupRowsBy,
+  rowIndexCustomdata,
 } from './analyticsViz.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
 
@@ -51,6 +52,7 @@ export function buildHistogramPlotConfig(rows, options = {}) {
     title = '',
     xTitle,
     template = BASELODE_TEMPLATE,
+    rowIndex = null,
   } = options;
 
   const xLog = typeof log === 'object' && log !== null ? Boolean(log.x) : false;
@@ -76,9 +78,9 @@ export function buildHistogramPlotConfig(rows, options = {}) {
     let globalMin = Infinity;
     let globalMax = -Infinity;
     for (const group of groups) {
-      const { values } = collectNumericValues(group.rows, prop);
+      const { values, sourceRows } = collectNumericValues(group.rows, prop);
       if (!values.length) continue;
-      perGroup.push({ key: group.key, values });
+      perGroup.push({ key: group.key, values, sourceRows });
       for (const value of values) {
         if (value < globalMin) globalMin = value;
         if (value > globalMax) globalMax = value;
@@ -103,6 +105,7 @@ export function buildHistogramPlotConfig(rows, options = {}) {
       data.push({
         type: 'histogram',
         x: group.values,
+        ...rowIndexCustomdata(group.sourceRows, rowIndex),
         name: group.key,
         opacity: traceOpacity,
         marker: { color: resolveColour(group.key) },
@@ -110,11 +113,12 @@ export function buildHistogramPlotConfig(rows, options = {}) {
       });
     }
   } else {
-    const { values } = collectNumericValues(rows, prop);
+    const { values, sourceRows } = collectNumericValues(rows, prop);
     if (values.length) {
       data.push({
         type: 'histogram',
         x: values,
+        ...rowIndexCustomdata(sourceRows, rowIndex),
         name: prop,
         opacity: 1,
         marker: { color: markerColor },

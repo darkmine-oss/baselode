@@ -11,6 +11,14 @@ export type {
   BaselodeToolUiSampleOptions,
   BaselodeToolUiSizeLimits,
   BaselodeToolUiHostTheme,
+  BaselodeHoleClickEvent,
+  BaselodeStructureClickEvent,
+  BaselodeBlockClickEvent,
+  Baselode3DSceneCallbacks,
+  BaselodePointClickEvent,
+  BaselodeSelectionChangeEvent,
+  BaselodeChartCallbacks,
+  BaselodeToolUiEventType,
   BaselodeToolUiKind,
   BaselodeToolUiParseResult,
   BaselodeToolUiResultMap,
@@ -19,6 +27,8 @@ export type {
 
 export {
   BaselodeToolUiThemeProvider,
+  BASELODE_TOOL_UI_EVENT_TYPES,
+  describeBaselodeToolUiEvent,
   BASELODE_TOOL_UI_CONTRACTS,
   BASELODE_TOOL_UI_DESCRIPTIONS,
   BASELODE_TOOL_UI_KINDS,

@@ -881,8 +881,8 @@ const baselodeToolkit = createBaselodeAssistantUiToolkit({
     'scatter-plot': 'plot_assays',
   },
   onEvent(event) {
-    // Strip-log property, track, interval, and depth-range interactions arrive
-    // here with kind, toolName, toolCallId, type, and payload.
+    // Every widget interaction arrives here with kind, toolName, toolCallId,
+    // type and payload (see "Tool UI events" below).
     console.log(event);
   },
 });
@@ -962,6 +962,34 @@ framework other than assistant-ui.
 In that registry the 3D scene and geophysics raster components load on first render, so an app that only renders 2D plot results never downloads three.js. They suspend inside their own `Suspense` boundary and reserve their `height` while loading. Import `Baselode3DSceneToolUI` or `BaselodeGeophysicsRasterToolUI` directly to load them up front.
 
 Import the registry from `baselode/tool-ui/registry` when an app renders results only through it. That entry leaves out the direct component exports, so three.js is fetched only when a 3D result is rendered, provided the app keeps dynamic imports as separate chunks: native ES modules, or a bundler with code splitting (Vite and Rollup by default; esbuild with `splitting: true`). A single-file bundle inlines three.js. `baselode/tool-ui` re-exports `Baselode3DSceneToolUI`, which some bundlers and unbundled loaders fetch eagerly.
+
+#### Tool UI events
+
+Widgets report what the user does through callback props, listed in each registry record's `callbacks`. The assistant-ui toolkit passes every one to `onEvent` as `{ type, kind, toolName, toolCallId, payload }`, and to a per-kind callback in its `callbacks` option.
+
+| Widget | Callback | Event type | Payload |
+|---|---|---|---|
+| Strip log | `onPropertyChange` | `property-change` | `{ trackId, property, displayType, chartType }` |
+| Strip log | `onTrackChange` | `track-change` | the updated track |
+| Strip log | `onIntervalClick` | `interval-click` | `{ trackId, property, value, from, to }` |
+| Strip log | `onDepthRangeChange` | `depth-range-change` | `{ trackId, depthRange }` |
+| Geophysics raster | `onViewChange` | `view-change` | `{ palette, reversePalette, stretch, clipRange, hillshade }` |
+| 3D scene | `onHoleClick` | `hole-click` | `{ holeId, project, md, point }`; `md` is the measured depth at the clicked point, or null |
+| 3D scene | `onStructureClick` | `structure-click` | `{ hole_id, depth, structure_type, dip, azimuth, comments }` |
+| 3D scene | `onBlockClick` | `block-click` | `{ block }`, the block row as drawn |
+| Scatter, histogram, box, violin, ternary | `onPointClick` | `point-click` | `{ rowIndexes, rows, trace }`; `trace` is null when the click covers several series |
+| Scatter, histogram, box, violin, ternary | `onSelectionChange` | `selection-change` | `{ rowIndexes, rows }`, empty when the selection is cleared |
+
+Chart events name rows by their index in the result's `rows`, and include the rows themselves. Clicking a histogram bar reports every row in the bar, and with the Baselode templates' unified hover, every row of every group stacked in that bin. Clicking a box or violin body reports every row of that group. Box and lasso selection use the Plotly mode bar's select tools, which the Baselode templates hide: a chart shows them when its host listens for selections (an `onSelectionChange` callback, or the toolkit's `onEvent`), and the result needs `showModeBar: true` for the mode bar to appear at all.
+
+`describeBaselodeToolUiEvent(event)` (from `baselode/tool-ui`, `baselode/tool-ui/registry`, `baselode/tool-ui/contracts` and `baselode/assistant-ui`) turns an event into a short sentence for a follow-up message to the model, such as "The user clicked drillhole DH1 at 42.5 m measured depth.", or returns null for events it can't describe:
+
+```js
+onEvent(event) {
+  const message = describeBaselodeToolUiEvent(event);
+  if (message) sendFollowUp(message); // your app decides when to tell the model
+},
+```
 
 Numeric tracks accept `bar`, `markers`, `line`, `markers+line`, `heat-strip`
 and the multi-property `multi-line`, `multi-stacked`, `two-curve` and

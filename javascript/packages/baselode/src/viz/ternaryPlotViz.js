@@ -7,6 +7,7 @@ import {
   asNumeric,
   buildCategoricalColourResolver,
   groupRowsBy,
+  rowIndexCustomdata,
 } from './analyticsViz.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
 
@@ -45,6 +46,7 @@ export function buildTernaryPlotConfig(rows, options = {}) {
     markerOpacity = 0.7,
     title = '',
     template = BASELODE_TEMPLATE,
+    rowIndex = null,
   } = options;
 
   if (!aProp || !bProp || !cProp) {
@@ -61,6 +63,7 @@ export function buildTernaryPlotConfig(rows, options = {}) {
     const bValues = [];
     const cValues = [];
     const hoverTexts = [];
+    const sourceRows = [];
     for (const row of groupRows) {
       if (!row) continue;
       const a = asNumeric(row[aProp]);
@@ -75,6 +78,7 @@ export function buildTernaryPlotConfig(rows, options = {}) {
       bValues.push(b);
       cValues.push(c);
       hoverTexts.push(name);
+      sourceRows.push(row);
     }
     if (!aValues.length) return null;
     return {
@@ -84,6 +88,7 @@ export function buildTernaryPlotConfig(rows, options = {}) {
       b: bValues,
       c: cValues,
       text: hoverTexts,
+      ...rowIndexCustomdata(sourceRows, rowIndex),
       name,
       hovertemplate: (
         `${aProp}: %{a}<br>${bProp}: %{b}<br>${cProp}: %{c}<br>`

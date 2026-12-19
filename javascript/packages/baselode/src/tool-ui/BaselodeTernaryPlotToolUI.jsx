@@ -5,6 +5,7 @@
 
 import { useMemo } from 'react';
 import { buildTernaryPlotConfig } from '../viz/ternaryPlotViz.js';
+import { useChartRowEvents } from './chartEvents.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
 import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
@@ -22,7 +23,10 @@ export function BaselodeTernaryPlotToolUI({
   template,
   height = 520,
   showModeBar = false,
+  onPointClick,
+  onSelectionChange,
 }) {
+  const { rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildTernaryPlotConfig(rows, {
@@ -35,8 +39,9 @@ export function BaselodeTernaryPlotToolUI({
       markerSize,
       markerOpacity,
       template: resolvePlotTemplate(resolvedTemplate),
+      rowIndex,
     }),
-    [rows, aProp, bProp, cProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, resolvedTemplate],
+    [rows, aProp, bProp, cProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, resolvedTemplate, rowIndex],
   );
 
   return (
@@ -49,6 +54,8 @@ export function BaselodeTernaryPlotToolUI({
       layout={layout}
       height={height}
       showModeBar={showModeBar}
+      events={events}
+      selectable={selectable}
     />
   );
 }

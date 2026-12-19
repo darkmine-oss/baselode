@@ -5,6 +5,8 @@ import type {
 } from '@assistant-ui/react';
 import type { ComponentType, ReactNode } from 'react';
 import type {
+  Baselode3DSceneCallbacks,
+  BaselodeChartCallbacks,
   BaselodeGeophysicsRasterCallbacks,
   BaselodeStripLogCallbacks,
   BaselodeToolUiHostTheme,
@@ -12,7 +14,11 @@ import type {
   BaselodeToolUiResultMap,
 } from 'baselode/tool-ui';
 
-export { BaselodeToolUiThemeProvider } from 'baselode/tool-ui';
+export {
+  BASELODE_TOOL_UI_EVENT_TYPES,
+  BaselodeToolUiThemeProvider,
+  describeBaselodeToolUiEvent,
+} from 'baselode/tool-ui';
 
 export type BaselodeAssistantToolStateName =
   | 'running'
@@ -31,7 +37,18 @@ export interface BaselodeAssistantToolStateInfo {
 }
 
 export interface BaselodeAssistantToolEvent<K extends BaselodeToolUiKind = BaselodeToolUiKind> {
-  type: 'property-change' | 'track-change' | 'interval-click' | 'depth-range-change' | string;
+  type:
+    | 'property-change'
+    | 'track-change'
+    | 'interval-click'
+    | 'depth-range-change'
+    | 'view-change'
+    | 'hole-click'
+    | 'structure-click'
+    | 'block-click'
+    | 'point-click'
+    | 'selection-change'
+    | string;
   kind: K;
   toolName: string;
   toolCallId: string;
@@ -42,7 +59,13 @@ export interface BaselodeAssistantUiToolkitOptions {
   toolNames?: Partial<Record<BaselodeToolUiKind, string>>;
   payloadSource?: 'result' | 'args';
   display?: 'inline' | 'standalone';
-  callbacks?: Partial<Record<BaselodeToolUiKind, BaselodeStripLogCallbacks | BaselodeGeophysicsRasterCallbacks>>;
+  callbacks?: Partial<Record<
+    BaselodeToolUiKind,
+    | BaselodeStripLogCallbacks
+    | BaselodeGeophysicsRasterCallbacks
+    | Baselode3DSceneCallbacks
+    | BaselodeChartCallbacks
+  >>;
   onEvent?: (event: BaselodeAssistantToolEvent) => void;
   onRenderError?: (error: unknown, info: unknown) => void;
   renderState?: (state: BaselodeAssistantToolStateInfo) => ReactNode;

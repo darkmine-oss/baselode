@@ -2,7 +2,9 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+import { useCallback, useState } from 'react';
 import {
+  describeBaselodeToolUiEvent,
   BaselodeStripLogToolUI,
   Baselode3DSceneToolUI,
   BaselodeScatterPlotToolUI,
@@ -112,7 +114,31 @@ function ChatMessage({ role, children }) {
   );
 }
 
+const MAX_EVENTS = 5;
+
+/**
+ * Callback props that log each interaction as the sentence an app would send
+ * back to the model (describeBaselodeToolUiEvent).
+ */
+function useEventLog() {
+  const [events, setEvents] = useState([]);
+  const handler = useCallback((type, kind) => (payload) => {
+    const text = describeBaselodeToolUiEvent({ type, kind, payload });
+    if (!text) return;
+    setEvents((current) => [{ id: `${Date.now()}-${Math.random()}`, text }, ...current].slice(0, MAX_EVENTS));
+  }, []);
+  return { events, handler };
+}
+
+function chartEvents(handler, kind) {
+  return {
+    onPointClick: handler('point-click', kind),
+    onSelectionChange: handler('selection-change', kind),
+  };
+}
+
 function ChatHelpers() {
+  const { events, handler } = useEventLog();
   return (
     <div className="chat-helpers-container">
       <div className="chat-helpers-header">
@@ -136,6 +162,7 @@ function ChatHelpers() {
           </p>
           <div className="chat-tool">
             <BaselodeStripLogToolUI
+              onIntervalClick={handler('interval-click', 'strip-log')}
               id="chat-strip-log-assay"
               title="Assay strip log"
               subtitle="9 intervals · ASSAY"
@@ -165,6 +192,7 @@ function ChatHelpers() {
           </p>
           <div className="chat-tool">
             <BaselodeStripLogToolUI
+              onIntervalClick={handler('interval-click', 'strip-log')}
               id="chat-strip-log-derived"
               title="Strip log"
               subtitle="5 intervals · ASSAY"
@@ -192,6 +220,9 @@ function ChatHelpers() {
               height={460}
               drillholes={{ holes: SCENE_HOLES }}
               camera={{ fitToBounds: true }}
+              onHoleClick={handler('hole-click', '3d-scene')}
+              onStructureClick={handler('structure-click', '3d-scene')}
+              onBlockClick={handler('block-click', '3d-scene')}
             />
           </div>
         </ChatMessage>
@@ -219,6 +250,7 @@ function ChatHelpers() {
               log={{ x: true, y: true }}
               height={380}
               showModeBar
+              {...chartEvents(handler, 'scatter-plot')}
             />
           </div>
         </ChatMessage>
@@ -240,6 +272,7 @@ function ChatHelpers() {
               bins={15}
               height={320}
               showModeBar
+              {...chartEvents(handler, 'histogram-plot')}
             />
           </div>
           <div className="chat-tool">
@@ -251,6 +284,7 @@ function ChatHelpers() {
               log
               height={320}
               showModeBar
+              {...chartEvents(handler, 'box-plot')}
             />
           </div>
         </ChatMessage>
@@ -271,6 +305,7 @@ function ChatHelpers() {
               log
               height={340}
               showModeBar
+              {...chartEvents(handler, 'violin-plot')}
             />
           </div>
         </ChatMessage>
@@ -292,10 +327,25 @@ function ChatHelpers() {
               colorBy="surface_sample_type"
               height={460}
               showModeBar
+              {...chartEvents(handler, 'ternary-plot')}
             />
           </div>
         </ChatMessage>
       </div>
+
+      <aside className="chat-events" aria-live="polite">
+        <h2 className="chat-events__title">What the app would tell the model</h2>
+        {events.length ? (
+          <ol className="chat-events__list">
+            {events.map((event) => <li key={event.id}>{event.text}</li>)}
+          </ol>
+        ) : (
+          <p className="chat-events__empty">
+            Click a drillhole in the 3D scene, a point or bar in a chart, or a
+            strip-log interval. The scatter plot's mode bar has box and lasso select.
+          </p>
+        )}
+      </aside>
     </div>
   );
 }

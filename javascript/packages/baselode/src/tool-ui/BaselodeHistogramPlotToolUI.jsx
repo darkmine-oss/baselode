@@ -5,6 +5,7 @@
 
 import { useMemo } from 'react';
 import { buildHistogramPlotConfig } from '../viz/histogramViz.js';
+import { useChartRowEvents } from './chartEvents.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
 import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
@@ -21,7 +22,10 @@ export function BaselodeHistogramPlotToolUI({
   template,
   height = 420,
   showModeBar = false,
+  onPointClick,
+  onSelectionChange,
 }) {
+  const { rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildHistogramPlotConfig(rows, {
@@ -33,8 +37,9 @@ export function BaselodeHistogramPlotToolUI({
       opacity,
       log,
       template: resolvePlotTemplate(resolvedTemplate),
+      rowIndex,
     }),
-    [rows, prop, groupBy, colourMap, markerColor, bins, opacity, log, resolvedTemplate],
+    [rows, prop, groupBy, colourMap, markerColor, bins, opacity, log, resolvedTemplate, rowIndex],
   );
 
   return (
@@ -47,6 +52,8 @@ export function BaselodeHistogramPlotToolUI({
       layout={layout}
       height={height}
       showModeBar={showModeBar}
+      events={events}
+      selectable={selectable}
     />
   );
 }

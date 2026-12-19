@@ -395,10 +395,99 @@ export interface BaselodeToolUiResultMap {
   'ternary-plot': BaselodeTernaryPlotResult;
 }
 
+/** A drillhole clicked in the 3D scene. */
+export interface BaselodeHoleClickEvent {
+  holeId: BaselodeSceneHoleId;
+  project: string | null;
+  /** Measured depth at the clicked point, when known. */
+  md: number | null;
+  point: { x: number; y: number; z: number };
+}
+
+/** A structural disc clicked in the 3D scene. */
+export interface BaselodeStructureClickEvent {
+  hole_id: BaselodeSceneHoleId;
+  depth?: number | null;
+  structure_type?: string | null;
+  dip?: number | null;
+  azimuth?: number | null;
+  comments?: string | null;
+  [key: string]: unknown;
+}
+
+/** A block clicked in the 3D scene: the block row as drawn. */
+export interface BaselodeBlockClickEvent {
+  block: BaselodeSceneBlock;
+}
+
+export interface Baselode3DSceneCallbacks {
+  onHoleClick?: (event: BaselodeHoleClickEvent) => void;
+  onStructureClick?: (event: BaselodeStructureClickEvent) => void;
+  onBlockClick?: (event: BaselodeBlockClickEvent) => void;
+}
+
+export type Baselode3DSceneToolUiProps = Baselode3DSceneResult & Baselode3DSceneCallbacks;
+
+/** Rows clicked in a chart, by index into the result's `rows`. */
+export interface BaselodePointClickEvent {
+  rowIndexes: number[];
+  rows: BaselodeJsonObject[];
+  /** The clicked series (group) name. */
+  trace: string | null;
+}
+
+/** Rows selected with the mode bar's box or lasso tool; empty when cleared. */
+export interface BaselodeSelectionChangeEvent {
+  rowIndexes: number[];
+  rows: BaselodeJsonObject[];
+}
+
+export interface BaselodeChartCallbacks {
+  onPointClick?: (event: BaselodePointClickEvent) => void;
+  onSelectionChange?: (event: BaselodeSelectionChangeEvent) => void;
+}
+
+export type BaselodeScatterPlotToolUiProps = BaselodeScatterPlotResult & BaselodeChartCallbacks;
+export type BaselodeHistogramPlotToolUiProps = BaselodeHistogramPlotResult & BaselodeChartCallbacks;
+export type BaselodeBoxPlotToolUiProps = BaselodeBoxPlotResult & BaselodeChartCallbacks;
+export type BaselodeViolinPlotToolUiProps = BaselodeViolinPlotResult & BaselodeChartCallbacks;
+export type BaselodeTernaryPlotToolUiProps = BaselodeTernaryPlotResult & BaselodeChartCallbacks;
+
 export interface BaselodeToolUiPropsMap extends BaselodeToolUiResultMap {
   'strip-log': BaselodeStripLogToolUiProps;
+  '3d-scene': Baselode3DSceneToolUiProps;
   'geophysics-raster': BaselodeGeophysicsRasterToolUiProps;
+  'scatter-plot': BaselodeScatterPlotToolUiProps;
+  'histogram-plot': BaselodeHistogramPlotToolUiProps;
+  'box-plot': BaselodeBoxPlotToolUiProps;
+  'violin-plot': BaselodeViolinPlotToolUiProps;
+  'ternary-plot': BaselodeTernaryPlotToolUiProps;
 }
+
+/** The `onEvent` type each Tool UI callback is reported as. */
+export const BASELODE_TOOL_UI_EVENT_TYPES: Readonly<{
+  onPropertyChange: 'property-change';
+  onTrackChange: 'track-change';
+  onIntervalClick: 'interval-click';
+  onDepthRangeChange: 'depth-range-change';
+  onViewChange: 'view-change';
+  onHoleClick: 'hole-click';
+  onStructureClick: 'structure-click';
+  onBlockClick: 'block-click';
+  onPointClick: 'point-click';
+  onSelectionChange: 'selection-change';
+}>;
+
+export type BaselodeToolUiEventType =
+  (typeof BASELODE_TOOL_UI_EVENT_TYPES)[keyof typeof BASELODE_TOOL_UI_EVENT_TYPES];
+
+/**
+ * A short sentence describing a Tool UI event, for a follow-up message to the
+ * model, or null for an event it cannot describe.
+ */
+export function describeBaselodeToolUiEvent(
+  event: { type: string; kind?: string; payload?: unknown } | null | undefined,
+): string | null;
 
 export interface BaselodeToolUiValidationIssue {
   readonly path: ReadonlyArray<PropertyKey>;
@@ -566,13 +655,13 @@ export function mergeBaselodeStripLogPoints(
 ): BaselodeJsonObject[];
 
 export const BaselodeStripLogToolUI: ComponentType<BaselodeStripLogToolUiProps>;
-export const Baselode3DSceneToolUI: ComponentType<Baselode3DSceneResult>;
+export const Baselode3DSceneToolUI: ComponentType<Baselode3DSceneToolUiProps>;
 export const BaselodeGeophysicsRasterToolUI: ComponentType<BaselodeGeophysicsRasterToolUiProps>;
-export const BaselodeScatterPlotToolUI: ComponentType<BaselodeScatterPlotResult>;
-export const BaselodeHistogramPlotToolUI: ComponentType<BaselodeHistogramPlotResult>;
-export const BaselodeBoxPlotToolUI: ComponentType<BaselodeBoxPlotResult>;
-export const BaselodeViolinPlotToolUI: ComponentType<BaselodeViolinPlotResult>;
-export const BaselodeTernaryPlotToolUI: ComponentType<BaselodeTernaryPlotResult>;
+export const BaselodeScatterPlotToolUI: ComponentType<BaselodeScatterPlotToolUiProps>;
+export const BaselodeHistogramPlotToolUI: ComponentType<BaselodeHistogramPlotToolUiProps>;
+export const BaselodeBoxPlotToolUI: ComponentType<BaselodeBoxPlotToolUiProps>;
+export const BaselodeViolinPlotToolUI: ComponentType<BaselodeViolinPlotToolUiProps>;
+export const BaselodeTernaryPlotToolUI: ComponentType<BaselodeTernaryPlotToolUiProps>;
 export const PlotlyChart: ComponentType<{
   data: BaselodeJsonObject[];
   layout: BaselodeJsonObject;
