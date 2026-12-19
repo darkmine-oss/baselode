@@ -96,9 +96,11 @@ export function ToolUiPlotFrame({
   clickable = false,
 }) {
   const shownLayout = useMemo(() => {
-    if (!selectable && !clickable) return layout;
     return {
       ...layout,
+      // Keep the user's zoom and pan when the chart redraws for new data or
+      // a theme change; a different result mounts a new chart.
+      uirevision: layout?.uirevision ?? 'baselode-tool-ui',
       ...(selectable ? { modebar: { ...layout?.modebar, remove: SELECTABLE_MODEBAR_REMOVE } } : {}),
       ...(clickable ? { hovermode: 'closest' } : {}),
     };

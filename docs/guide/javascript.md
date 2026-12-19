@@ -994,8 +994,10 @@ toolkit does: an invalid or empty result shows the same state card, listing
 the problems, rather than throwing. It throws only for a missing element,
 an unknown kind or an unknown option. Events have the same shape as the
 toolkit's `onEvent`. A result with a different `id` starts the widget
-afresh; `update` with the same `id` keeps the user's zoom and selections
-where the new data allows.
+afresh. `update` with the same content changes nothing the user set;
+changed content redraws as any new result does (charts keep their zoom,
+while a strip log resets its tracks and a 3D scene reframes). Use
+`setOptions` for theme or handler changes.
 
 The entry adds about 55 kB gzipped of Baselode code, shared with
 `baselode/tool-ui/registry` and `baselode/assistant-ui`. The 3D scene and

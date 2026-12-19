@@ -108,6 +108,8 @@ describe('mountBaselodeToolUi', () => {
     expect(root.renderer.root.findByType(BaselodeToolUiThemeProvider).props.theme).toBe('dark');
     // A remount would tear the chart down (and lose widget state).
     expect(Plotly.purge).not.toHaveBeenCalled();
+    // Plotly keeps the user's zoom across the redraw.
+    expect(Plotly.react.mock.calls.at(-1)[2].uirevision).toBe('baselode-tool-ui');
     widget.unmount();
     await settle();
     expect(Plotly.purge).toHaveBeenCalled();
@@ -125,6 +127,13 @@ describe('mountBaselodeToolUi', () => {
     await settle();
     // The old widget was unmounted, taking its zoom and selections with it.
     expect(Plotly.purge).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the drawn data objects when update sends the same content', () => {
+    const widget = mountBaselodeToolUi(element, 'scatter-plot', SCATTER);
+    const rows = roots[0].renderer.root.findByType(BaselodeScatterPlotToolUI).props.rows;
+    widget.update(JSON.parse(JSON.stringify(SCATTER)));
+    expect(roots[0].renderer.root.findByType(BaselodeScatterPlotToolUI).props.rows).toBe(rows);
   });
 
   it('re-reads a result changed in place when update is called', () => {

@@ -8,6 +8,14 @@
 // onEvent. Shared by the assistant-ui toolkit and mountBaselodeToolUi.
 
 import { Component, useMemo, useRef } from 'react';
+
+function jsonText(value) {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return undefined;
+  }
+}
 import { useHostColorScheme } from './hostTheme.js';
 import {
   BASELODE_TOOL_UI_CONTRACTS,
@@ -139,10 +147,19 @@ export function BaselodeToolUiResultView({
 }) {
   const contract = BASELODE_TOOL_UI_CONTRACTS[kind];
   const present = payload !== undefined && payload !== null;
-  const parsed = useMemo(
-    () => (present ? parseBaselodeToolUiResult(kind, payload) : null),
-    [kind, payload, present, revision],
-  );
+  // Widgets treat new data objects as new content (the strip log resets its
+  // tracks, the 3D scene reframes), so a redraw with the same content keeps
+  // the last parse and its objects.
+  const lastParse = useRef(null);
+  const parsed = useMemo(() => {
+    if (!present) return null;
+    const text = jsonText(payload);
+    const last = lastParse.current;
+    if (last && last.kind === kind && text !== undefined && last.text === text) return last.parsed;
+    const next = parseBaselodeToolUiResult(kind, payload);
+    lastParse.current = { kind, text, parsed: next };
+    return next;
+  }, [kind, payload, present, revision]);
   if (!present) {
     return renderState({ state: 'empty', issues: [], part });
   }
