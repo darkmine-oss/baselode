@@ -84,6 +84,7 @@ const SELECTABLE_MODEBAR_REMOVE = ['autoScale2d'];
  */
 export function ToolUiPlotFrame({
   rootRef,
+  uiRevision,
   kind,
   template,
   title,
@@ -98,13 +99,13 @@ export function ToolUiPlotFrame({
   const shownLayout = useMemo(() => {
     return {
       ...layout,
-      // Keep the user's zoom and pan when the chart redraws for new data or
-      // a theme change; a different result mounts a new chart.
-      uirevision: layout?.uirevision ?? 'baselode-tool-ui',
+      // Keep the user's zoom and pan while the result id stays the same (new
+      // data, a theme change); a different id resets them.
+      uirevision: layout?.uirevision ?? uiRevision ?? 'baselode-tool-ui',
       ...(selectable ? { modebar: { ...layout?.modebar, remove: SELECTABLE_MODEBAR_REMOVE } } : {}),
       ...(clickable ? { hovermode: 'closest' } : {}),
     };
-  }, [layout, selectable, clickable]);
+  }, [layout, selectable, clickable, uiRevision]);
   const titleRef = useRef(title);
   titleRef.current = title;
   const titled = Boolean(title);

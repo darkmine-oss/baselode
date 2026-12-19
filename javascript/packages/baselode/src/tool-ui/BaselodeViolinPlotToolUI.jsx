@@ -10,6 +10,7 @@ import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
 import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeViolinPlotToolUI({
+  id,
   rows = [],
   prop,
   groupBy,
@@ -44,6 +45,7 @@ export function BaselodeViolinPlotToolUI({
 
   return (
     <ToolUiPlotFrame
+      uiRevision={id}
       rootRef={rootRef}
       kind="violin"
       template={resolvedTemplate}

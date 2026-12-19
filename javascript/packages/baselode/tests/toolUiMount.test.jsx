@@ -109,7 +109,7 @@ describe('mountBaselodeToolUi', () => {
     // A remount would tear the chart down (and lose widget state).
     expect(Plotly.purge).not.toHaveBeenCalled();
     // Plotly keeps the user's zoom across the redraw.
-    expect(Plotly.react.mock.calls.at(-1)[2].uirevision).toBe('baselode-tool-ui');
+    expect(Plotly.react.mock.calls.at(-1)[2].uirevision).toBe('xy');
     widget.unmount();
     await settle();
     expect(Plotly.purge).toHaveBeenCalled();
@@ -134,6 +134,16 @@ describe('mountBaselodeToolUi', () => {
     const rows = roots[0].renderer.root.findByType(BaselodeScatterPlotToolUI).props.rows;
     widget.update(JSON.parse(JSON.stringify(SCATTER)));
     expect(roots[0].renderer.root.findByType(BaselodeScatterPlotToolUI).props.rows).toBe(rows);
+  });
+
+  it('validates every update, even one that serialises like the last', () => {
+    const raster = (cell) => ({
+      id: 'r', raster: { data: [[[1, cell], [2, 3]]], transform: [0, 1, 0, 0, 0, -1] },
+    });
+    const widget = mountBaselodeToolUi(element, 'geophysics-raster', raster(null));
+    expect(text(roots[0])).not.toContain('invalid visualisation contract');
+    widget.update(raster(Number.NaN)); // JSON writes NaN as null
+    expect(text(roots[0])).toContain('invalid visualisation contract');
   });
 
   it('re-reads a result changed in place when update is called', () => {

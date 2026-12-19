@@ -10,6 +10,7 @@ import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
 import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeBoxPlotToolUI({
+  id,
   rows = [],
   prop,
   groupBy,
@@ -42,6 +43,7 @@ export function BaselodeBoxPlotToolUI({
 
   return (
     <ToolUiPlotFrame
+      uiRevision={id}
       rootRef={rootRef}
       kind="box"
       template={resolvedTemplate}

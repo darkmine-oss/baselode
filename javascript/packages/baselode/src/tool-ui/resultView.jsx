@@ -148,15 +148,15 @@ export function BaselodeToolUiResultView({
   const contract = BASELODE_TOOL_UI_CONTRACTS[kind];
   const present = payload !== undefined && payload !== null;
   // Widgets treat new data objects as new content (the strip log resets its
-  // tracks, the 3D scene reframes), so a redraw with the same content keeps
-  // the last parse and its objects.
+  // tracks, the 3D scene reframes), so when a redraw validates to the same
+  // data as last time, keep the last parse and its objects.
   const lastParse = useRef(null);
   const parsed = useMemo(() => {
     if (!present) return null;
-    const text = jsonText(payload);
-    const last = lastParse.current;
-    if (last && last.kind === kind && text !== undefined && last.text === text) return last.parsed;
     const next = parseBaselodeToolUiResult(kind, payload);
+    const text = next.success ? jsonText(next.data) : undefined;
+    const last = lastParse.current;
+    if (text !== undefined && last?.kind === kind && last.text === text) return last.parsed;
     lastParse.current = { kind, text, parsed: next };
     return next;
   }, [kind, payload, present, revision]);
