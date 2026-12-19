@@ -288,6 +288,24 @@ describe('BaselodeStripLogGridToolUI holes missing assays', () => {
     expect(colourOf(b, 'co')).toBe(colourOf(a, 'co'));
   });
 
+  it('draws a lone two-curve assay as that curve: its colour, name and floored sentinels', async () => {
+    await draw([
+      { id: 'A', points: [{ from: 0, to: 2, au: 0.1, zz: 1 }, { from: 2, to: 4, au: 0.2, zz: 2 }] },
+      { id: 'B', points: [{ from: 0, to: 2, zz: -2 }, { from: 2, to: 4, zz: 3 }] },
+    ], { id: 'pair', property: 'au', chartType: 'two-curve', multiProps: ['au', 'zz'] });
+    const [a, b] = latestDraws();
+    const curve = (draw) => draw.data.find((trace) => trace.name === 'zz');
+    expect(curve(b).line.color).toBe(curve(a).line.color);
+    expect(Math.min(...curve(b).x)).toBe(0);
+  });
+
+  it('uses the shared extent when the result window is unusable', async () => {
+    await act(async () => {
+      create(<BaselodeStripLogGridToolUI id="logs" holes={holes} tracks={tracks} defaultDepthRange={[10, 10]} />, { createNodeMock: nodeMock });
+    });
+    for (const { layout } of latestDraws()) expect(layout.yaxis.range).toEqual([5, 0]);
+  });
+
   it('shows a lone two-curve assay with a single sample', async () => {
     await draw([
       { id: 'A', points: [{ from: 0, to: 2, au: 0.1, cu: 1 }] },

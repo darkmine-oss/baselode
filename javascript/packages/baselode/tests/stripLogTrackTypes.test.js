@@ -755,6 +755,15 @@ describe('buildPlotConfig — two-curve chart type via series', () => {
     expect(layout.xaxis.type).toBe('log');
   });
 
+  it('draws one usable series as a single curve when asked', () => {
+    const { data, layout } = buildPlotConfig({
+      points: [], isCategorical: false, property: 'density',
+      chartType: 'two-curve', series: seriesFor(['density', 'missing']), singleCurve: true, logScale: true,
+    });
+    expect(data.map((trace) => trace.name)).toEqual(['density']);
+    expect(layout.xaxis.type).toBe('log');
+  });
+
   it('returns a theme-correct empty track with fewer than two usable series', () => {
     for (const series of [undefined, [], seriesFor(['density']), seriesFor(['density', 'missing'])]) {
       const empty = buildPlotConfig({

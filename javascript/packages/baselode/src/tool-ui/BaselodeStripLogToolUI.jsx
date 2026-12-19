@@ -49,7 +49,7 @@ import {
   useToolUiTemplate,
 } from './theme.js';
 
-function normalizeDepthRange(range) {
+export function normalizeDepthRange(range) {
   if (!Array.isArray(range) || range.length !== 2) return null;
   const start = Number(range[0]);
   const end = Number(range[1]);
@@ -383,14 +383,8 @@ export function StripLogTrack({
   // A hole with none of a multi-assay track's assays draws nothing, never
   // the track's own property in their place.
   const lacksAssays = choiceHole !== hole && isMulti && Boolean(series?.length) && drawnSeries?.length === 0;
-  const loneAssay = choiceHole !== hole && chartType === 'two-curve' && drawnSeries?.length === 1
-    ? drawnSeries[0]
-    : null;
   let drawnChartType = chartType;
-  if (loneAssay) {
-    // Markers too, so a single sample shows.
-    drawnChartType = 'markers+line';
-  } else if (choiceHole !== hole && chartType === 'categorical' && isCategorical
+  if (choiceHole !== hole && chartType === 'categorical' && isCategorical
     && points.length && points.every((point) => point.from === point.to)) {
     drawnChartType = 'point-log';
   }
@@ -423,14 +417,13 @@ export function StripLogTrack({
           template: resolvePlotTemplate(template),
         })
       : buildPlotConfig({
-          // A lone two-curve assay draws as one curve on the track's scale.
-          points: loneAssay ? loneAssay.points : points,
+          points,
           isCategorical,
-          property: loneAssay ? loneAssay.property : track.label || track.property,
+          property: track.label || track.property,
           chartType: drawnChartType,
           colourMap: categoryColours?.colourMap ?? track.colourMap,
           template: resolvePlotTemplate(template),
-          meta: loneAssay ? propertyMeta?.[loneAssay.property] : meta,
+          meta,
           colorBy,
           graded,
           series: drawnSeries,
@@ -439,6 +432,8 @@ export function StripLogTrack({
           stepped: track.stepped === true,
           fillArea: track.fillArea === true,
           startFromZero: track.startFromZero === true,
+          // A hole with one of a two-curve track's assays draws it alone.
+          singleCurve: choiceHole !== hole,
           // Hatch categorical bands with the built-in lithology patterns on opt-in.
           patternMap: isCategorical && track.usePatterns === true ? 'lithology' : undefined,
         });
@@ -448,7 +443,7 @@ export function StripLogTrack({
       // Legends are drawn by the widget in one style, not inside the chart.
       layout: applyDepthRange({ ...layout, showlegend: false }, depthRange),
     };
-  }, [categoryColours, chartType, drawnChartType, lacksAssays, loneAssay, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, drawnSeries, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  }, [categoryColours, chartType, choiceHole, drawnChartType, lacksAssays, colorBy, hole, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, drawnSeries, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
   // The categories this track drew, read from its traces: a colour-by
   // chart's include any uncategorised points.
   const categoryLegend = useMemo(() => {
@@ -599,7 +594,7 @@ export function StripLogTrack({
       let from = cd[0];
       let to = cd[1];
       let value = isCategorical ? point.data?.name : point.x;
-      let property = loneAssay ? loneAssay.property : track.property;
+      let property = track.property;
       if (isStackedAssay) {
         [value, from, to] = cd;
         property = point.data?.name || track.property;
@@ -685,7 +680,6 @@ export function StripLogTrack({
     trackLabel,
     isCategorical,
     isStackedAssay,
-    loneAssay,
     drawnChartType,
     chartType,
   ]);

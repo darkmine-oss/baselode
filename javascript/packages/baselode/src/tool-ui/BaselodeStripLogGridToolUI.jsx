@@ -12,7 +12,12 @@ import { useCallback, useMemo } from 'react';
 import { formatPropertyLabel } from '../data/propertyLabels.js';
 import { stripLogDepthExtent } from './sizeLimits.js';
 import { mergeCategoryLegends } from './stripLogLegend.js';
-import { LegendChips, StripLogTrack, useStripLogState } from './BaselodeStripLogToolUI.jsx';
+import {
+  LegendChips,
+  StripLogTrack,
+  normalizeDepthRange,
+  useStripLogState,
+} from './BaselodeStripLogToolUI.jsx';
 import { getToolUiThemeName, useToolUiTemplate } from './theme.js';
 
 const legendReportKey = (holeId, track) => `${holeId}\u0000${track.id || track.property}`;
@@ -48,7 +53,9 @@ export function BaselodeStripLogGridToolUI({
   // all the holes, from the collar, so a depth sits at the same height in
   // each.
   const sharedDepthRange = useMemo(() => {
-    if (depthRange || defaultDepthRange) return defaultDepthRange;
+    // A usable window from the result decides; an unusable one ([10, 10])
+    // falls back to the shared extent.
+    if (normalizeDepthRange(depthRange) || normalizeDepthRange(defaultDepthRange)) return defaultDepthRange;
     const extent = stripLogDepthExtent(allRows.points);
     return extent ? [Math.min(0, extent[0]), extent[1]] : undefined;
   }, [allRows, defaultDepthRange, depthRange]);

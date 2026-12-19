@@ -1073,11 +1073,14 @@ export function buildMultiAssayConfig({ series = [], mode = 'multi-line', templa
  *   ignored otherwise.
  * @param {Object|string|null} [options.patternMap] - Optional hatch-pattern map for categorical
  *   bands (object or built-in name, e.g. `'lithology'`).
+ * @param {boolean} [options.singleCurve=false] - `two-curve` with one usable series: draw it
+ *   as one curve (its colour, name and log scale, sentinels floored at 0) instead of an
+ *   empty track.
  * @returns {{data: Array, layout: Object}} Complete Plotly configuration
  */
 export function buildPlotConfig({
   points, isCategorical, property, chartType, colourMap, template, meta, colorBy, series, metaByProperty,
-  logScale, patternMap, fillArea, stepped, graded, startFromZero,
+  logScale, patternMap, fillArea, stepped, graded, startFromZero, singleCurve = false,
 }) {
   const seriesPoints = (entries) => entries.flatMap((entry) => entry?.points || []);
   // Multi-assay path: render several assays in one track when a series is supplied.
@@ -1093,6 +1096,16 @@ export function buildPlotConfig({
   if (chartType === 'two-curve') {
     const usable = (Array.isArray(series) ? series : [])
       .filter((entry) => entry?.property && entry.points?.length);
+    if (usable.length === 1 && singleCurve) {
+      const [only] = usable;
+      return applyDepthAxisRange(buildSingleCurveFromPoints({
+        property: only.property,
+        points: only.points,
+        color: only.color,
+        logScale: logScale === true,
+        template,
+      }), only.points, startFromZero);
+    }
     if (usable.length < 2) return emptyStripLogConfig(template);
     const [seriesA, seriesB] = usable;
     return applyDepthAxisRange(buildTwoCurveFillFromPoints({
@@ -1262,6 +1275,36 @@ export function buildTwoCurveFillConfig({
  * `two-curve` chart type in {@link buildPlotConfig} (multi-assay `series`).
  * @private
  */
+/**
+ * One curve of a two-curve track, drawn as the two-curve renderer draws its
+ * curves (sentinels floored at 0), with markers so a lone sample shows.
+ * @private
+ */
+function buildSingleCurveFromPoints({ property, points, color, logScale = false, template } = {}) {
+  const floored = points
+    .map((point) => ({ ...point, val: Math.max(point.val, 0) }))
+    .sort((first, second) => first.z - second.z);
+  const data = [{
+    type: 'scatter',
+    mode: 'lines+markers',
+    x: floored.map((point) => point.val),
+    y: floored.map((point) => point.z),
+    line: { color: color || seriesColour(property, 0), width: 2 },
+    marker: { color: color || seriesColour(property, 0), size: 5 },
+    name: property,
+    showlegend: true,
+    hovertemplate: `${property}: %{x}<br>depth: %{y:.3f}<extra></extra>`,
+  }];
+  const layout = {
+    xaxis: { title: { text: property }, zeroline: false, ...(logScale ? { type: 'log' } : {}) },
+    yaxis: { title: { text: 'Depth (m)' }, autorange: 'reversed', zeroline: false },
+    showlegend: true,
+    legend: { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 9 } },
+    template: template !== undefined ? template : BASELODE_TEMPLATE,
+  };
+  return { data, layout: applyStriplogLayoutDefaults(layout) };
+}
+
 function buildTwoCurveFillFromPoints({
   propertyA, propertyB, pointsA, pointsB, colorA, colorB, logScale = false, title, template,
 } = {}) {
