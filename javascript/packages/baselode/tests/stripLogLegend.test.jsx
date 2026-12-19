@@ -105,14 +105,16 @@ describe('strip-log shared category colours', () => {
   it('merges drawn legends per column in the shared order, extras last', () => {
     const shared = buildSharedCategoryColours(hole, tracks, ['lith']);
     const grey = { label: 'Uncategorised', color: '#999999' };
+    const [sh, bif] = shared.get('lith').items;
     expect(mergeCategoryLegends([
-      { column: 'lith', items: [{ label: 'BIF', color: 'b' }, grey] },
+      { column: 'lith', items: [bif, grey] },
       null,
-      { column: 'lith', items: [{ label: 'SH', color: 's' }, { label: 'BIF', color: 'b' }] },
-    ], shared)).toEqual([{ column: 'lith', items: [{ label: 'SH', color: 's' }, { label: 'BIF', color: 'b' }, grey] }]);
-    // A category named like the no-data entry keeps its own swatch.
-    const named = { label: 'Uncategorised', color: '#2ca02c' };
-    expect(mergeCategoryLegends([{ column: 'lith', items: [named, grey] }], shared)[0].items).toEqual([named, grey]);
+      { column: 'lith', items: [sh, bif] },
+    ], shared)).toEqual([{ column: 'lith', items: [sh, bif, grey] }]);
+    // A no-data entry named like a category keeps its own swatch, after the categories.
+    const greySh = { label: 'SH', color: '#999999' };
+    expect(mergeCategoryLegends([{ column: 'lith', items: [greySh, bif, sh] }], shared)[0].items)
+      .toEqual([sh, bif, greySh]);
   });
 
   it('gives each category one palette colour, and a track colour map wins', () => {
@@ -209,6 +211,40 @@ describe('strip-log Tool UI legends', () => {
     });
     const key = renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' });
     expect(chipLabels(key)).toEqual(['SH', 'Uncategorised']);
+  });
+
+  it('keeps a same-named category and no-data runs apart on a colour-by line', async () => {
+    const named = {
+      id: 'DH4',
+      points: [
+        { from: 0, to: 2, au: 0.1, lith: 'Uncategorised' },
+        { from: 2, to: 4, au: 0.4, lith: '' },
+        { from: 4, to: 6, au: 0.3, lith: 'SH' },
+      ],
+    };
+    let renderer;
+    await act(async () => {
+      renderer = create(
+        <BaselodeStripLogToolUI hole={named} tracks={[{ id: 'l', property: 'au', chartType: 'line', colorBy: 'lith' }]} />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    const chips = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__chip' });
+    expect(chips.map(text)).toEqual(['Uncategorised', 'SH', 'Uncategorised']);
+    const swatches = chips.map((chip) => chip.findByProps({ className: 'baselode-tool-strip-log__chip-swatch' }).props.style.backgroundColor);
+    expect(new Set(swatches).size).toBe(3);
+  });
+
+  it('says which column a colour-by track follows when the key is shared', async () => {
+    const renderer = await mount({
+      legendPlacement: 'shared',
+      tracks: [tracks[0], { id: 'g2', property: 'cu', chartType: 'markers', colorBy: 'alt' }],
+    });
+    const notes = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__legend-note' }).map(text);
+    expect(notes).toEqual(['Coloured by lith', 'Coloured by alt']);
+    const titles = renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' })
+      .findAllByProps({ className: 'baselode-tool-strip-log__chips-title' }).map(text);
+    expect(titles).toEqual(['lith', 'alt']);
   });
 
   it('lists only categories a band track drew', async () => {

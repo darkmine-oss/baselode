@@ -40,5 +40,9 @@ describe('Tool UI stylesheet', () => {
     expect(chip).not.toMatch(/white-space:\s*nowrap/);
     expect(chip).toMatch(/overflow-wrap:\s*anywhere/);
     expect(chip).toMatch(/max-width:\s*100%/);
+    const titleAt = css.indexOf('.baselode-tool-strip-log__chips-title,');
+    const title = css.slice(titleAt, css.indexOf('}', titleAt));
+    expect(title).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(title).toMatch(/min-width:\s*0/);
   });
 });

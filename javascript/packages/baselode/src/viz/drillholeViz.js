@@ -697,8 +697,11 @@ function buildCategoryColouredNumericConfig(points, property, chartType, colorBy
       for (let i = start; i <= end; i += 1) runIdxs.push(i);
       if (end + 1 < points.length) runIdxs.push(end + 1); // bridge to the next run
       const name = nameForCat(categories[start]);
-      const showlegend = !seenLegend.has(name);
-      seenLegend.add(name);
+      // By category, not display name: a category named "Uncategorised" and
+      // the no-data runs each get a legend entry.
+      const legendKey = categories[start] == null ? null : String(categories[start]);
+      const showlegend = !seenLegend.has(legendKey);
+      seenLegend.add(legendKey);
       data.push({
         x: runIdxs.map((i) => points[i].val),
         y: runIdxs.map((i) => points[i].z),

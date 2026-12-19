@@ -368,9 +368,12 @@ function StripLogTrack({
     return categoryLegend?.items ?? [];
   }, [categoryLegend, isMulti, legendPlacement, plotConfig.data, track.showLegend]);
   // A colour-by legend names its column, which the track's dropdown does not.
-  const legendTitle = !isMulti && !isCategorical && legendColumn && legendItems.length
+  // With a shared key the track still says which column its colours follow.
+  const colourColumnLabel = !isMulti && !isCategorical && categoryLegend
     ? formatPropertyLabel(legendColumn, propertyMeta?.[legendColumn])
     : null;
+  const legendTitle = legendItems.length ? colourColumnLabel : null;
+  const colourNote = legendPlacement === 'shared' ? colourColumnLabel : null;
   const chartOptions = useMemo(
     () => (track.allowChartTypeSelection
       ? trackChartOptions(track.displayType, track, classified, hole, requestedAtStart)
@@ -613,9 +616,10 @@ function StripLogTrack({
         ref={ref}
       />
 
-      {legendItems.length > 0 ? (
+      {legendItems.length > 0 || colourNote ? (
         <div className="baselode-tool-strip-log__legend">
-          <LegendChips title={legendTitle} items={legendItems} />
+          {legendItems.length > 0 && <LegendChips title={legendTitle} items={legendItems} />}
+          {colourNote && <p className="baselode-tool-strip-log__legend-note">Coloured by {colourNote}</p>}
         </div>
       ) : <div className="baselode-tool-strip-log__legend" aria-hidden="true" />}
     </section>

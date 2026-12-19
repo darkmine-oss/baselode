@@ -123,11 +123,15 @@ export function mergeCategoryLegends(legends = [], sharedColours = new Map()) {
     });
   });
   return [...byColumn].map(([column, seen]) => {
-    const rank = new Map((sharedColours.get(column)?.items ?? []).map((item, index) => [item.label, index]));
+    // A shared category is known by its name and colour; anything else
+    // (no-data points) follows the column's categories.
+    const rank = new Map((sharedColours.get(column)?.items ?? [])
+      .map((item, index) => [`${item.label}\u0000${item.color}`, index]));
+    const keyOf = (item) => `${item.label}\u0000${item.color}`;
     const items = [...seen.values()];
-    const known = items.filter((item) => rank.has(item.label))
-      .sort((a, b) => rank.get(a.label) - rank.get(b.label));
-    const extra = items.filter((item) => !rank.has(item.label));
+    const known = items.filter((item) => rank.has(keyOf(item)))
+      .sort((a, b) => rank.get(keyOf(a)) - rank.get(keyOf(b)));
+    const extra = items.filter((item) => !rank.has(keyOf(item)));
     return { column, items: [...known, ...extra] };
   });
 }

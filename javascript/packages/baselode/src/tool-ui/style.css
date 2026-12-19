@@ -372,9 +372,24 @@
   line-height: 18px;
 }
 
-.baselode-tool-strip-log__chips-title {
+.baselode-tool-strip-log__chips-title,
+.baselode-tool-strip-log__legend-note {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: var(--baselode-tool-ink-soft);
   font-weight: 600;
+}
+
+.baselode-tool-strip-log__legend-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* A note under a chart's assay chips. */
+.baselode-tool-strip-log__chips + .baselode-tool-strip-log__legend-note {
+  margin-top: 4px;
 }
 
 .baselode-tool-strip-log__chip {
