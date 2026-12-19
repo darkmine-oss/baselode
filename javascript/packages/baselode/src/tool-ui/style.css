@@ -381,7 +381,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  white-space: nowrap;
+  /* A long name wraps inside the track, breaking even an unbroken word. */
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .baselode-tool-strip-log__chip-swatch {

@@ -11,9 +11,10 @@ import {
   buildSharedCategoryColours,
   categoriesByDepth,
   legendColumnForTrack,
+  mergeCategoryLegends,
   seriesLegendItems,
 } from '../src/tool-ui/stripLogLegend.js';
-import { CATEGORY_PALETTE } from '../src/viz/drillholeViz.js';
+import { CATEGORY_PALETTE, numericChartUsesColorBy } from '../src/viz/drillholeViz.js';
 
 vi.mock('plotly.js-dist-min', () => ({
   default: {
@@ -87,6 +88,30 @@ describe('strip-log shared category colours', () => {
     expect(legendColumnForTrack({ property: 'au', chartType: 'bar', colorBy: 'missing' }, cols)).toBeNull();
   });
 
+  it('draws no category key for charts that ignore colour-by', () => {
+    const cols = ['lith'];
+    expect(numericChartUsesColorBy('heat-strip')).toBe(false);
+    expect(numericChartUsesColorBy('line', { stepped: true })).toBe(false);
+    expect(numericChartUsesColorBy('markers', { graded: true })).toBe(false);
+    expect(numericChartUsesColorBy('bar', { stepped: true })).toBe(true);
+    for (const track of [
+      { property: 'au', chartType: 'heat-strip', colorBy: 'lith' },
+      { property: 'au', chartType: 'line', fillArea: true, colorBy: 'lith' },
+      { property: 'au', chartType: 'step-line', colorBy: 'lith' },
+    ]) expect(legendColumnForTrack(track, cols)).toBeNull();
+    expect(legendColumnForTrack({ property: 'au', chartType: 'line', colorBy: 'lith' }, cols)).toBe('lith');
+  });
+
+  it('merges drawn legends per column in the shared order, extras last', () => {
+    const shared = buildSharedCategoryColours(hole, tracks, ['lith']);
+    const grey = { label: 'Uncategorised', color: '#999999' };
+    expect(mergeCategoryLegends([
+      { column: 'lith', items: [{ label: 'BIF', color: 'b' }, grey] },
+      null,
+      { column: 'lith', items: [{ label: 'SH', color: 's' }, { label: 'BIF', color: 'b' }] },
+    ], shared)).toEqual([{ column: 'lith', items: [{ label: 'SH', color: 's' }, { label: 'BIF', color: 'b' }, grey] }]);
+  });
+
   it('gives each category one palette colour, and a track colour map wins', () => {
     const plain = buildSharedCategoryColours(hole, tracks, ['lith']).get('lith');
     expect(plain.items).toEqual([
@@ -153,6 +178,26 @@ describe('strip-log Tool UI legends', () => {
       .flatMap((legend) => legend.findAllByProps({ className: 'baselode-tool-strip-log__chips' }));
     expect(trackLists).toHaveLength(1);
     expect(chipLabels(trackLists[0])).toEqual(['au', 'cu']);
+  });
+
+  it('lists uncategorised points and only the categories a colour-by chart drew', async () => {
+    const gappy = {
+      id: 'DH2',
+      points: [
+        { from: 0, to: 2, au: 0.1, lith: 'SH' },
+        { from: 2, to: 4, au: 0.4, lith: '' },
+        { from: 10, to: 12, lith: 'BIF' },
+      ],
+    };
+    let renderer;
+    await act(async () => {
+      renderer = create(
+        <BaselodeStripLogToolUI hole={gappy} legendPlacement="shared" tracks={[tracks[0]]} />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    const key = renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' });
+    expect(chipLabels(key)).toEqual(['SH', 'Uncategorised']);
   });
 
   it('leaves out a track whose legend is switched off', async () => {

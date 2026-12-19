@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { DISPLAY_CATEGORICAL, isMultiPropertyChartType } from '../data/columnMeta.js';
-import { buildIntervalPoints, CATEGORY_PALETTE } from '../viz/drillholeViz.js';
+import { DISPLAY_CATEGORICAL, GRADED_COLOR_BY, isMultiPropertyChartType } from '../data/columnMeta.js';
+import { buildIntervalPoints, CATEGORY_PALETTE, numericChartUsesColorBy } from '../viz/drillholeViz.js';
 import { getColour, resolveColourMap } from '../viz/colourMap.js';
 
 const MISSING_CATEGORY = /^(nan|null|none)$/i;
@@ -57,7 +57,9 @@ export function legendColumnForTrack(track, categoricalCols = []) {
   }
   if (isMultiPropertyChartType(chartType)) return null;
   const column = track?.colorBy;
-  if (!column || column === track.property || !categoricalCols.includes(column)) return null;
+  if (!column || column === GRADED_COLOR_BY || column === track.property || !categoricalCols.includes(column)) return null;
+  // Charts that keep their own colouring ignore colour-by, so draw no key.
+  if (!numericChartUsesColorBy(chartType, { stepped: track.stepped, fillArea: track.fillArea })) return null;
   return column;
 }
 
@@ -96,6 +98,31 @@ export function buildSharedCategoryColours(hole, tracks = [], categoricalCols = 
     });
   });
   return shared;
+}
+
+/**
+ * One key per category column from the legends the tracks drew: each
+ * column's categories once, in the shared order, then anything only a chart
+ * drew (such as uncategorised points).
+ *
+ * @param {{column: string, items: {label: string, color: string}[]}[]} legends - In track order.
+ * @param {Map} sharedColours - From {@link buildSharedCategoryColours}.
+ * @returns {{column: string, items: {label: string, color: string}[]}[]}
+ */
+export function mergeCategoryLegends(legends = [], sharedColours = new Map()) {
+  const byColumn = new Map();
+  legends.forEach((legend) => {
+    if (!legend?.column || !legend.items?.length) return;
+    if (!byColumn.has(legend.column)) byColumn.set(legend.column, new Map());
+    const seen = byColumn.get(legend.column);
+    legend.items.forEach((item) => { if (!seen.has(item.label)) seen.set(item.label, item); });
+  });
+  return [...byColumn].map(([column, seen]) => {
+    const order = (sharedColours.get(column)?.items ?? []).map((item) => item.label);
+    const known = order.filter((label) => seen.has(label)).map((label) => seen.get(label));
+    const extra = [...seen.values()].filter((item) => !order.includes(item.label));
+    return { column, items: [...known, ...extra] };
+  });
 }
 
 /**

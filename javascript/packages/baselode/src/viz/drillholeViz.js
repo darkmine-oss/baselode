@@ -792,6 +792,23 @@ function buildCategoryColouredNumericConfig(points, property, chartType, colorBy
  *   line / filled-line / step-line; other chart types ignore it.
  * @returns {{data: Array, layout: Object}} Plotly data and layout configuration
  */
+/**
+ * Whether a single numeric chart draws its points in colour-by categories.
+ * Graded colour, heat strips and stepped or filled lines keep their own
+ * colouring, so a colour-by setting kept from another chart does not apply.
+ *
+ * @param {string} chartType
+ * @param {{stepped?: boolean, fillArea?: boolean, graded?: boolean}} [options]
+ * @returns {boolean}
+ */
+export function numericChartUsesColorBy(chartType, { stepped = false, fillArea = false, graded = false } = {}) {
+  if (chartType === 'filled-line' || chartType === 'step-line' || chartType === 'colored-line') return false;
+  if (chartType === 'heat-strip') return false;
+  if (chartType === 'line' && (stepped === true || fillArea === true)) return false;
+  if (graded === true && ['markers', 'markers+line'].includes(chartType)) return false;
+  return true;
+}
+
 function buildNumericConfig(points, property, chartType, color, template, meta, colorBy, options = {}) {
   if (!points.length) return emptyStripLogConfig(template);
 
@@ -821,8 +838,8 @@ function buildNumericConfig(points, property, chartType, color, template, meta, 
   // Colour-by only composes with the chart types the category-coloured
   // builder implements; stepped / filled lines keep their geometry and
   // heat-strip's colour already encodes the value, so those win.
-  const chartTypeOverridesColorBy = stepped || fillArea || resolvedType === 'heat-strip';
-  if (colorBy && !chartTypeOverridesColorBy && Array.isArray(colorBy.segments) && colorBy.segments.length) {
+  const colorByApplies = numericChartUsesColorBy(resolvedType, { stepped, fillArea });
+  if (colorBy && colorByApplies && Array.isArray(colorBy.segments) && colorBy.segments.length) {
     const colouredConfig = buildCategoryColouredNumericConfig(points, property, resolvedType, colorBy, template, meta);
     if (logScale && ['bar', 'markers', 'markers+line', 'line'].includes(resolvedType)) {
       colouredConfig.layout = {

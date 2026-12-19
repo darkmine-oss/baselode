@@ -27,6 +27,7 @@ import { buildPointLogConfig } from '../viz/structuralViz.js';
 import {
   buildSharedCategoryColours,
   legendColumnForTrack,
+  mergeCategoryLegends,
   seriesLegendItems,
 } from './stripLogLegend.js';
 import {
@@ -228,7 +229,9 @@ function StripLogTrack({
   showModeBar,
   depthRange,
   categoryColours,
+  legendColumn,
   legendPlacement,
+  onLegendChange,
   onTrackChange,
   onIntervalClick,
   onDepthRangeChange,
@@ -336,17 +339,36 @@ function StripLogTrack({
       layout: applyDepthRange({ ...layout, showlegend: false }, depthRange),
     };
   }, [categoryColours, chartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  // The categories this track drew: a colour-by chart's from its traces
+  // (only the categories its points fall in, and any uncategorised points);
+  // category bands and point logs list the column's categories.
+  const categoryLegend = useMemo(() => {
+    if (!legendColumn || track.showLegend === false) return null;
+    const drawn = isCategorical ? (categoryColours?.items ?? []) : seriesLegendItems(plotConfig.data);
+    // In the column's shared order, whatever order the chart drew them in.
+    const [legend] = mergeCategoryLegends(
+      [{ column: legendColumn, items: drawn }],
+      new Map(categoryColours ? [[legendColumn, categoryColours]] : [])
+    );
+    return legend ?? null;
+  }, [categoryColours, isCategorical, legendColumn, plotConfig.data, track.showLegend]);
+  const trackKey = track.id || track.property;
+  const onLegendChangeRef = useLatest(onLegendChange);
+  useEffect(() => {
+    onLegendChangeRef.current?.(trackKey, categoryLegend);
+  }, [categoryLegend, onLegendChangeRef, trackKey]);
+  useEffect(() => () => onLegendChangeRef.current?.(trackKey, null), [onLegendChangeRef, trackKey]);
   // Categories go in the shared key when there is one; a chart's own series
   // (assays) always stay with their track.
   const legendItems = useMemo(() => {
     if (track.showLegend === false) return [];
     if (isMulti) return seriesLegendItems(plotConfig.data);
-    if (legendPlacement === 'shared' || !categoryColours) return [];
-    return categoryColours.items;
-  }, [categoryColours, isMulti, legendPlacement, plotConfig.data, track.showLegend]);
+    if (legendPlacement === 'shared') return [];
+    return categoryLegend?.items ?? [];
+  }, [categoryLegend, isMulti, legendPlacement, plotConfig.data, track.showLegend]);
   // A colour-by legend names its column, which the track's dropdown does not.
-  const legendTitle = !isMulti && !isCategorical && colorBy && legendItems.length
-    ? formatPropertyLabel(colorBy.property, propertyMeta?.[colorBy.property])
+  const legendTitle = !isMulti && !isCategorical && legendColumn && legendItems.length
+    ? formatPropertyLabel(legendColumn, propertyMeta?.[legendColumn])
     : null;
   const chartOptions = useMemo(
     () => (track.allowChartTypeSelection
@@ -716,10 +738,22 @@ export function BaselodeStripLogToolUI({
     return next;
   }, [classified, hole, trackState]);
   const legendColumns = trackState.map((track) => legendColumnForTrack(track, classified.categoricalCols));
+  // The category legends the tracks drew, for the shared key.
+  const [drawnLegends, setDrawnLegends] = useState(() => new Map());
+  const handleLegendChange = useCallback((trackKey, legend) => {
+    setDrawnLegends((current) => {
+      if (JSON.stringify(current.get(trackKey) ?? null) === JSON.stringify(legend ?? null)) return current;
+      const next = new Map(current);
+      if (legend) next.set(trackKey, legend);
+      else next.delete(trackKey);
+      return next;
+    });
+  }, []);
   const sharedKey = legendPlacement === 'shared'
-    ? [...new Set(legendColumns.filter((column, index) => column && trackState[index].showLegend !== false))]
-      .map((column) => ({ column, items: sharedColours.get(column)?.items ?? [] }))
-      .filter((group) => group.items.length)
+    ? mergeCategoryLegends(
+        trackState.map((track) => drawnLegends.get(track.id || track.property)),
+        sharedColours
+      )
     : [];
   const controlledDepthRangeRef = useLatest(controlledDepthRange);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
@@ -816,7 +850,9 @@ export function BaselodeStripLogToolUI({
             showModeBar={showModeBar}
             depthRange={resolvedDepthRange}
             categoryColours={legendColumns[index] ? sharedColours.get(legendColumns[index]) : undefined}
+            legendColumn={legendColumns[index]}
             legendPlacement={legendPlacement}
+            onLegendChange={handleLegendChange}
             onTrackChange={handleTrackChange}
             onIntervalClick={onIntervalClick}
             onDepthRangeChange={handleDepthRangeChange}
