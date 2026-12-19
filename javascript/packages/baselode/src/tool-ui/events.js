@@ -29,6 +29,11 @@ function text(value) {
   return `${Math.abs(value) >= 1 ? +value.toFixed(2) : +value.toPrecision(4)}`;
 }
 
+// Identifiers are shown exactly as given, never rounded.
+function identifier(value) {
+  return value == null || value === '' ? null : String(value);
+}
+
 function metres(value) {
   const depth = Number(value);
   return value == null || value === '' || !Number.isFinite(depth) ? null : `${+depth.toFixed(2)} m`;
@@ -76,7 +81,7 @@ export function describeBaselodeToolUiEvent(event) {
   const payload = event?.payload || {};
   switch (event?.type) {
     case 'hole-click':
-      return `The user clicked drillhole ${text(payload.holeId) ?? '(unknown)'}${
+      return `The user clicked drillhole ${identifier(payload.holeId) ?? '(unknown)'}${
         payload.md != null && metres(payload.md) ? ` at ${metres(payload.md)} measured depth` : ''}.`;
     case 'structure-click': {
       const details = joinParts([
@@ -85,7 +90,7 @@ export function describeBaselodeToolUiEvent(event) {
         payload.dip != null && text(payload.dip) ? `dip ${text(payload.dip)}°` : null,
         payload.azimuth != null && text(payload.azimuth) ? `azimuth ${text(payload.azimuth)}°` : null,
       ]);
-      return `The user clicked a structural measurement on drillhole ${text(payload.hole_id) ?? '(unknown)'}${
+      return `The user clicked a structural measurement on drillhole ${identifier(payload.hole_id) ?? '(unknown)'}${
         details ? ` (${details})` : ''}.`;
     }
     case 'block-click': {

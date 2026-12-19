@@ -18,6 +18,7 @@ export type {
   BaselodePointClickEvent,
   BaselodeSelectionChangeEvent,
   BaselodeChartCallbacks,
+  BaselodeToolUiCallbacksMap,
   BaselodeToolUiEventType,
   BaselodeToolUiKind,
   BaselodeToolUiParseResult,

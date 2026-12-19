@@ -336,6 +336,9 @@ describe('describeBaselodeToolUiEvent', () => {
     expect(describe_('hole-click', { holeId: 'DH1', md: 42.456 }))
       .toBe('The user clicked drillhole DH1 at 42.46 m measured depth.');
     expect(describe_('hole-click', { holeId: 7, md: null })).toBe('The user clicked drillhole 7.');
+    expect(describe_('hole-click', { holeId: 12.345 })).toBe('The user clicked drillhole 12.345.');
+    expect(describe_('structure-click', { hole_id: 0.123456 }))
+      .toBe('The user clicked a structural measurement on drillhole 0.123456.');
     expect(describe_('structure-click', { hole_id: 'DH1', structure_type: 'joint', depth: 10, dip: 45, azimuth: 120 }))
       .toBe('The user clicked a structural measurement on drillhole DH1 (joint, at 10 m, dip 45°, azimuth 120°).');
     expect(describe_('block-click', { block: { x: 1, y: 2, z: 3, dx: 5, grade: 0.5, _internal: 1 } }))

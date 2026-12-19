@@ -49,6 +49,7 @@ export type {
   BaselodePointClickEvent,
   BaselodeSelectionChangeEvent,
   BaselodeChartCallbacks,
+  BaselodeToolUiCallbacksMap,
   BaselodeToolUiEventType,
 } from './tool-ui.js';
 

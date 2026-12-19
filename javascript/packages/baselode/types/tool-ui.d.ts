@@ -454,6 +454,18 @@ export type BaselodeBoxPlotToolUiProps = BaselodeBoxPlotResult & Pick<BaselodeCh
 export type BaselodeViolinPlotToolUiProps = BaselodeViolinPlotResult & Pick<BaselodeChartCallbacks, 'onPointClick'>;
 export type BaselodeTernaryPlotToolUiProps = BaselodeTernaryPlotResult & BaselodeChartCallbacks;
 
+/** The callbacks each widget kind supports, as its registry record lists them. */
+export interface BaselodeToolUiCallbacksMap {
+  'strip-log': BaselodeStripLogCallbacks;
+  '3d-scene': Baselode3DSceneCallbacks;
+  'geophysics-raster': BaselodeGeophysicsRasterCallbacks;
+  'scatter-plot': BaselodeChartCallbacks;
+  'histogram-plot': BaselodeChartCallbacks;
+  'box-plot': Pick<BaselodeChartCallbacks, 'onPointClick'>;
+  'violin-plot': Pick<BaselodeChartCallbacks, 'onPointClick'>;
+  'ternary-plot': BaselodeChartCallbacks;
+}
+
 export interface BaselodeToolUiPropsMap extends BaselodeToolUiResultMap {
   'strip-log': BaselodeStripLogToolUiProps;
   '3d-scene': Baselode3DSceneToolUiProps;

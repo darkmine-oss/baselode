@@ -98,6 +98,13 @@ createBaselodeAssistantUiToolkit({
   callbacks: {
     '3d-scene': { onHoleClick: (event) => event.holeId, onBlockClick: (event) => event.block.x },
     'scatter-plot': { onSelectionChange: (event) => event.rowIndexes.length },
+    'box-plot': { onPointClick: (event) => event.trace },
+  },
+});
+createBaselodeAssistantUiToolkit({
+  callbacks: {
+    // @ts-expect-error box plots report clicks only
+    'box-plot': { onSelectionChange: () => undefined },
   },
 });
 createBaselodeAssistantUiToolkit({ theme: 'dark' });

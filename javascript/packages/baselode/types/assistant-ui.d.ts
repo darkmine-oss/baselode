@@ -5,10 +5,7 @@ import type {
 } from '@assistant-ui/react';
 import type { ComponentType, ReactNode } from 'react';
 import type {
-  Baselode3DSceneCallbacks,
-  BaselodeChartCallbacks,
-  BaselodeGeophysicsRasterCallbacks,
-  BaselodeStripLogCallbacks,
+  BaselodeToolUiCallbacksMap,
   BaselodeToolUiHostTheme,
   BaselodeToolUiKind,
   BaselodeToolUiResultMap,
@@ -59,13 +56,8 @@ export interface BaselodeAssistantUiToolkitOptions {
   toolNames?: Partial<Record<BaselodeToolUiKind, string>>;
   payloadSource?: 'result' | 'args';
   display?: 'inline' | 'standalone';
-  callbacks?: Partial<Record<
-    BaselodeToolUiKind,
-    | BaselodeStripLogCallbacks
-    | BaselodeGeophysicsRasterCallbacks
-    | Baselode3DSceneCallbacks
-    | BaselodeChartCallbacks
-  >>;
+  /** Per-kind callbacks: each kind takes only the callbacks its widget supports. */
+  callbacks?: { [K in BaselodeToolUiKind]?: BaselodeToolUiCallbacksMap[K] };
   onEvent?: (event: BaselodeAssistantToolEvent) => void;
   onRenderError?: (error: unknown, info: unknown) => void;
   renderState?: (state: BaselodeAssistantToolStateInfo) => ReactNode;
