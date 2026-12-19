@@ -31,10 +31,10 @@ export function BaselodeScatterPlotToolUI({
   onPointClick,
   onSelectionChange,
 }) {
-  const { rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
+  const { chartRows, rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
-    () => buildScatterPlotConfig(rows, {
+    () => buildScatterPlotConfig(chartRows, {
       xProp,
       yProp,
       colorBy,
@@ -46,7 +46,7 @@ export function BaselodeScatterPlotToolUI({
       template: resolvePlotTemplate(resolvedTemplate),
       rowIndex,
     }),
-    [rows, xProp, yProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, log, resolvedTemplate, rowIndex],
+    [chartRows, xProp, yProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, log, resolvedTemplate, rowIndex],
   );
 
   return (

@@ -5,11 +5,26 @@
 import { useMemo, useRef } from 'react';
 
 /**
+ * Whether *point* stands for its whole trace rather than one plotted value:
+ * a box or violin body. Plotly flags a box body's statistics `hoverOnBox`,
+ * with a placeholder point number; a violin forwards no flag, so a violin
+ * point counts as one value only when its y is the trace's value at its
+ * point number (an outlier), and the body otherwise.
+ */
+function isTraceBody(point) {
+  if (point.hoverOnBox) return true;
+  if (point.data?.type !== 'violin') return false;
+  const values = point.data.y;
+  const number = Number.isInteger(point.pointNumber) ? point.pointNumber : point.pointIndex;
+  return !(Array.isArray(values) && Number.isInteger(number) && values[number] === point.y);
+}
+
+/**
  * The input-row indexes behind Plotly event *points*. The chart builders put
  * each point's row index in the trace's `customdata` (see `rowIndex`). A
  * histogram bar names its points in `pointNumbers`. A box or violin body
- * (Plotly flags its statistics `hoverOnBox`, with a placeholder point
- * number) or a point that names none stands for every row of its trace.
+ * (see isTraceBody) or a point that names none stands for every row of its
+ * trace.
  * Sorted, without duplicates.
  */
 export function rowIndexesFromPlotlyPoints(points) {
@@ -18,7 +33,7 @@ export function rowIndexesFromPlotlyPoints(points) {
     const customdata = point?.data?.customdata;
     if (!Array.isArray(customdata)) continue;
     let numbers;
-    if (point.hoverOnBox) numbers = customdata.map((_, index) => index);
+    if (isTraceBody(point)) numbers = customdata.map((_, index) => index);
     else if (Array.isArray(point.pointNumbers)) numbers = point.pointNumbers;
     else if (Number.isInteger(point.pointNumber)) numbers = [point.pointNumber];
     else if (Number.isInteger(point.pointIndex)) numbers = [point.pointIndex];
@@ -34,8 +49,10 @@ export function rowIndexesFromPlotlyPoints(points) {
 /**
  * Row identities for a Tool UI chart's click and selection callbacks.
  *
- * Returns `rowIndex` (row -> its index in *rows*, for the chart builder; null
- * without callbacks, so the figure is unchanged) and `events` (Plotly event
+ * Returns `chartRows` (the rows to build the chart from: *rows*, with a copy
+ * of any row object repeated in it, so each position keeps its own index),
+ * `rowIndex` (chart row -> its index in *rows*, for the chart builder; null
+ * without callbacks, so the figure is unchanged), `events` (Plotly event
  * handlers for `usePlotlyChart`), and `selectable` (true with a selection
  * callback, so the frame shows the mode bar's select tools). `onPointClick`
  * receives `{ rowIndexes, rows, trace }`, with `trace` null when the click
@@ -49,13 +66,15 @@ export function useChartRowEvents(rows, { onPointClick, onSelectionChange } = {}
   rowsRef.current = rows;
   const wanted = Boolean(onPointClick || onSelectionChange);
 
-  const rowIndex = useMemo(() => {
-    if (!wanted) return null;
+  const { chartRows, rowIndex } = useMemo(() => {
+    if (!wanted) return { chartRows: rows, rowIndex: null };
     const positions = new Map();
-    (rows || []).forEach((row, index) => {
-      if (row && typeof row === 'object' && !positions.has(row)) positions.set(row, index);
+    const copies = (rows || []).map((row, index) => {
+      const own = row && typeof row === 'object' && positions.has(row) ? { ...row } : row;
+      if (own && typeof own === 'object') positions.set(own, index);
+      return own;
     });
-    return (row) => positions.get(row);
+    return { chartRows: copies, rowIndex: (row) => positions.get(row) };
   }, [rows, wanted]);
 
   const events = useMemo(() => {
@@ -82,5 +101,5 @@ export function useChartRowEvents(rows, { onPointClick, onSelectionChange } = {}
     };
   }, [wanted]);
 
-  return { rowIndex, events, selectable: Boolean(onSelectionChange) };
+  return { chartRows, rowIndex, events, selectable: Boolean(onSelectionChange) };
 }

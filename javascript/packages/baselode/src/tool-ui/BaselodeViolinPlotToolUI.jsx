@@ -25,10 +25,10 @@ export function BaselodeViolinPlotToolUI({
   onPointClick,
   onSelectionChange,
 }) {
-  const { rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
+  const { chartRows, rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
-    () => buildViolinPlotConfig(rows, {
+    () => buildViolinPlotConfig(chartRows, {
       prop,
       groupBy,
       colourMap,
@@ -39,7 +39,7 @@ export function BaselodeViolinPlotToolUI({
       template: resolvePlotTemplate(resolvedTemplate),
       rowIndex,
     }),
-    [rows, prop, groupBy, colourMap, markerColor, showBox, showMeanLine, log, resolvedTemplate, rowIndex],
+    [chartRows, prop, groupBy, colourMap, markerColor, showBox, showMeanLine, log, resolvedTemplate, rowIndex],
   );
 
   return (

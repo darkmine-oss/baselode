@@ -26,10 +26,10 @@ export function BaselodeTernaryPlotToolUI({
   onPointClick,
   onSelectionChange,
 }) {
-  const { rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
+  const { chartRows, rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
-    () => buildTernaryPlotConfig(rows, {
+    () => buildTernaryPlotConfig(chartRows, {
       aProp,
       bProp,
       cProp,
@@ -41,7 +41,7 @@ export function BaselodeTernaryPlotToolUI({
       template: resolvePlotTemplate(resolvedTemplate),
       rowIndex,
     }),
-    [rows, aProp, bProp, cProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, resolvedTemplate, rowIndex],
+    [chartRows, aProp, bProp, cProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, resolvedTemplate, rowIndex],
   );
 
   return (

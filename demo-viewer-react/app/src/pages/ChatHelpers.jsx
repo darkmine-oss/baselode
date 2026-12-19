@@ -114,6 +114,21 @@ function ChatMessage({ role, children }) {
   );
 }
 
+// Props kept outside the component, so logging an event (which re-renders
+// the page) never hands the widgets new objects: the 3D scene would reload
+// and refit its camera, and charts would redraw.
+const SCENE_DRILLHOLES = { holes: SCENE_HOLES };
+const SCENE_CAMERA = { fitToBounds: true };
+const LOG_BOTH_AXES = { x: true, y: true };
+const ASSAY_PROPERTY_OPTIONS = ['Au', 'Cu', 'lithology'];
+const ASSAY_TRACKS = [
+  { id: 'grade', property: 'Au', displayType: 'numeric', chartType: 'markers+line' },
+  { id: 'lith', property: 'lithology', displayType: 'categorical', chartType: 'categorical', showLegend: true },
+];
+const DERIVED_TRACKS = [
+  { id: 'au', property: 'Au', displayType: 'numeric', chartType: 'bar' },
+];
+
 const MAX_EVENTS = 5;
 
 /**
@@ -167,14 +182,11 @@ function ChatHelpers() {
               title="Assay strip log"
               subtitle="9 intervals · ASSAY"
               hole={ASSAY_HOLE}
-              propertyOptions={['Au', 'Cu', 'lithology']}
+              propertyOptions={ASSAY_PROPERTY_OPTIONS}
               propertyMeta={ASSAY_PROPERTY_META}
               allowPropertySelection
               allowChartTypeSelection
-              tracks={[
-                { id: 'grade', property: 'Au', displayType: 'numeric', chartType: 'markers+line' },
-                { id: 'lith', property: 'lithology', displayType: 'categorical', chartType: 'categorical', showLegend: true },
-              ]}
+              tracks={ASSAY_TRACKS}
             />
           </div>
         </ChatMessage>
@@ -198,9 +210,7 @@ function ChatHelpers() {
               subtitle="5 intervals · ASSAY"
               hole={DERIVED_HOLE}
               deriveMetaFromRows
-              tracks={[
-                { id: 'au', property: 'Au', displayType: 'numeric', chartType: 'bar' },
-              ]}
+              tracks={DERIVED_TRACKS}
             />
           </div>
         </ChatMessage>
@@ -218,8 +228,8 @@ function ChatHelpers() {
               title="Drillhole scene"
               subtitle="3 holes"
               height={460}
-              drillholes={{ holes: SCENE_HOLES }}
-              camera={{ fitToBounds: true }}
+              drillholes={SCENE_DRILLHOLES}
+              camera={SCENE_CAMERA}
               onHoleClick={handler('hole-click', '3d-scene')}
               onStructureClick={handler('structure-click', '3d-scene')}
               onBlockClick={handler('block-click', '3d-scene')}
@@ -247,7 +257,7 @@ function ChatHelpers() {
               xProp="Au_ppm"
               yProp="Cu_ppm"
               colorBy="surface_sample_type"
-              log={{ x: true, y: true }}
+              log={LOG_BOTH_AXES}
               height={380}
               showModeBar
               {...chartEvents(handler, 'scatter-plot')}

@@ -81,6 +81,20 @@ describe('row indexes on chart points', () => {
       .map((trace) => trace.customdata)).toEqual([[0, 3], [2]]);
   });
 
+  it('keeps each position of a row object repeated in rows', async () => {
+    const container = plotContainer();
+    const onSelectionChange = vi.fn();
+    const sample = { au: 1, cu: 2 };
+    await renderChart(
+      <BaselodeScatterPlotToolUI rows={[sample, sample]} xProp="au" yProp="cu" onSelectionChange={onSelectionChange} />,
+      container,
+    );
+    const [, data] = Plotly.react.mock.calls.at(-1);
+    expect(data[0].customdata).toEqual([0, 1]);
+    container.emit('plotly_selected', { points: [{ data: data[0], pointNumber: 0 }, { data: data[0], pointNumber: 1 }] });
+    expect(onSelectionChange).toHaveBeenCalledWith({ rowIndexes: [0, 1], rows: [sample, sample] });
+  });
+
   it('leaves the figure unchanged without rowIndex', () => {
     const { data } = buildScatterPlotConfig(ROWS, { xProp: 'au', yProp: 'cu' });
     expect(data[0]).not.toHaveProperty('customdata');
@@ -99,6 +113,11 @@ describe('row indexes on chart points', () => {
     expect(rowIndexesFromPlotlyPoints([{ data: trace }])).toEqual([4, 7, 9]);
     // Plotly reports a box body's statistics with a placeholder point number.
     expect(rowIndexesFromPlotlyPoints([{ data: trace, pointNumber: 0, hoverOnBox: true }])).toEqual([4, 7, 9]);
+    // A violin forwards no flag: a point is an outlier only when its y is the
+    // trace's value at its point number; otherwise it is the violin body.
+    const violin = { type: 'violin', y: [0.1, 0.2, 5], customdata: [4, 7, 9] };
+    expect(rowIndexesFromPlotlyPoints([{ data: violin, pointNumber: 2, y: 5 }])).toEqual([9]);
+    expect(rowIndexesFromPlotlyPoints([{ data: violin, pointNumber: 0, y: 0.15 }])).toEqual([4, 7, 9]);
     expect(rowIndexesFromPlotlyPoints([{ data: {}, pointNumber: 0 }])).toEqual([]);
     expect(rowIndexesFromPlotlyPoints(undefined)).toEqual([]);
   });

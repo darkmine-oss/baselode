@@ -24,10 +24,10 @@ export function BaselodeBoxPlotToolUI({
   onPointClick,
   onSelectionChange,
 }) {
-  const { rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
+  const { chartRows, rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
-    () => buildBoxPlotConfig(rows, {
+    () => buildBoxPlotConfig(chartRows, {
       prop,
       groupBy,
       colourMap,
@@ -37,7 +37,7 @@ export function BaselodeBoxPlotToolUI({
       template: resolvePlotTemplate(resolvedTemplate),
       rowIndex,
     }),
-    [rows, prop, groupBy, colourMap, markerColor, showOutliers, log, resolvedTemplate, rowIndex],
+    [chartRows, prop, groupBy, colourMap, markerColor, showOutliers, log, resolvedTemplate, rowIndex],
   );
 
   return (

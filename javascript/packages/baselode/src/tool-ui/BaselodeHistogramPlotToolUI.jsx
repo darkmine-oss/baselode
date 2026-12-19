@@ -25,10 +25,10 @@ export function BaselodeHistogramPlotToolUI({
   onPointClick,
   onSelectionChange,
 }) {
-  const { rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
+  const { chartRows, rowIndex, events, selectable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
-    () => buildHistogramPlotConfig(rows, {
+    () => buildHistogramPlotConfig(chartRows, {
       prop,
       groupBy,
       colourMap,
@@ -39,7 +39,7 @@ export function BaselodeHistogramPlotToolUI({
       template: resolvePlotTemplate(resolvedTemplate),
       rowIndex,
     }),
-    [rows, prop, groupBy, colourMap, markerColor, bins, opacity, log, resolvedTemplate, rowIndex],
+    [chartRows, prop, groupBy, colourMap, markerColor, bins, opacity, log, resolvedTemplate, rowIndex],
   );
 
   return (
