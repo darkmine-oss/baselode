@@ -558,6 +558,10 @@ def test_strip_log_grid_builder_errors():
         builders.strip_log_grid_payload(frame, hole_ids=["DH1", "DH7"])
     with pytest.raises(ValueError, match="more than once"):
         builders.strip_log_grid_payload(frame, hole_ids=["DH1", "DH1"])
+    with pytest.raises(ValueError, match="must not be empty"):
+        builders.strip_log_grid_payload(frame, hole_ids=["DH1", ""])
+    blank = frame.assign(hole_id=["DH1", "DH1", "DH1", " "])
+    assert [hole["id"] for hole in builders.strip_log_grid_payload(blank)["holes"]] == ["DH1"]
     with pytest.raises(ValueError, match="copy them"):
         builders.strip_log_grid_payload(frame, tracks=["easting"])
     with pytest.raises(ValueError, match="less than the 2 holes"):

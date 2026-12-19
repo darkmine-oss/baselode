@@ -182,6 +182,71 @@ describe('BaselodeStripLogGridToolUI multi-assay tracks', () => {
   });
 });
 
+describe('BaselodeStripLogGridToolUI depth window', () => {
+  it('starts from the collar when every hole starts deeper', async () => {
+    const deep = holes.map((hole) => ({ ...hole, points: hole.points.map((p) => ({ ...p, from: p.from + 10, to: p.to + 10 })) }));
+    await act(async () => {
+      create(<BaselodeStripLogGridToolUI id="logs" holes={deep} tracks={tracks} />, { createNodeMock: nodeMock });
+    });
+    for (const { layout } of latestDraws()) expect(layout.yaxis.range).toEqual([15, 0]);
+  });
+
+  it('moves to the depths of new holes', async () => {
+    const renderer = await mount();
+    const deeper = [{ id: 'DH9', points: [{ from: 100, to: 150, au: 1, cu: 1, lith: 'BIF' }] }];
+    await act(async () => {
+      renderer.update(<BaselodeStripLogGridToolUI id="logs" holes={deeper} tracks={tracks} />);
+    });
+    for (const { layout } of latestDraws().slice(-2)) expect(layout.yaxis.range).toEqual([150, 0]);
+  });
+
+  it('puts every hole back on the shared window when one is autoscaled', async () => {
+    await mount();
+    const [first, second] = latestDraws();
+    await act(async () => {
+      first.target.handlers.plotly_relayout({ 'yaxis.range[0]': 3, 'yaxis.range[1]': 1 });
+    });
+    await act(async () => {
+      second.target.handlers.plotly_relayout({ 'yaxis.autorange': true });
+    });
+    for (const { layout } of latestDraws()) expect(layout.yaxis.range).toEqual([5, 0]);
+  });
+});
+
+describe('BaselodeStripLogGridToolUI holes with different data', () => {
+  it('draws categories a hole records only at single depths as a point log', async () => {
+    const mixed = [
+      { id: 'A', points: [{ from: 0, to: 2, lith: 'SH' }, { from: 2, to: 4, lith: 'BIF' }] },
+      { id: 'B', points: [{ depth: 1, lith: 'BIF' }, { depth: 3, lith: 'SH' }] },
+    ];
+    await act(async () => {
+      create(
+        <BaselodeStripLogGridToolUI id="mixed" holes={mixed} tracks={[{ id: 'lith', property: 'lith', chartType: 'categorical' }]} />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    const [a, b] = latestDraws();
+    expect(a.data.length).toBeGreaterThan(0);
+    expect(b.data.some((trace) => trace.type === 'scatter' && trace.y?.length)).toBe(true);
+  });
+
+  it('keeps an assay ticked in a hole that lacks it', async () => {
+    const assayHoles = [
+      { id: 'A', points: [{ from: 0, to: 2, au: 0.1, cu: 1 }] },
+      { id: 'B', points: [{ from: 0, to: 2, au: 0.3 }] },
+    ];
+    let renderer;
+    await act(async () => {
+      renderer = create(
+        <BaselodeStripLogGridToolUI id="assays" holes={assayHoles} allowPropertySelection tracks={[{ id: 'm', property: 'au', chartType: 'multi-line', multiProps: ['au', 'cu'] }]} />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    const menus = renderer.root.findAll((node) => node.props?.assays && Array.isArray(node.props.assays.selected));
+    expect(menus.map((menu) => menu.props.assays.selected)).toEqual([['au', 'cu'], ['au', 'cu']]);
+  });
+});
+
 describe('strip-log-grid results', () => {
   const result = { id: 'logs', holes, tracks };
 

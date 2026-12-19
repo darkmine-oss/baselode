@@ -45,11 +45,13 @@ export function BaselodeStripLogGridToolUI({
     [holes, id],
   );
   // Without a window from the result, every hole starts on the depths of
-  // all the holes, so a depth sits at the same height in each.
-  const sharedDepthRange = useMemo(
-    () => (depthRange || defaultDepthRange ? defaultDepthRange : stripLogDepthExtent(allRows.points) ?? undefined),
-    [allRows, defaultDepthRange, depthRange],
-  );
+  // all the holes, from the collar, so a depth sits at the same height in
+  // each.
+  const sharedDepthRange = useMemo(() => {
+    if (depthRange || defaultDepthRange) return defaultDepthRange;
+    const extent = stripLogDepthExtent(allRows.points);
+    return extent ? [Math.min(0, extent[0]), extent[1]] : undefined;
+  }, [allRows, defaultDepthRange, depthRange]);
   const {
     classified,
     resolvedPropertyMeta,
@@ -63,6 +65,7 @@ export function BaselodeStripLogGridToolUI({
     sharedHidden,
     toggleShared,
     handleDepthRangeChange,
+    handleDepthRangeReset,
     handleTrackChange,
   } = useStripLogState({
     hole: allRows,
@@ -94,6 +97,10 @@ export function BaselodeStripLogGridToolUI({
     hole.id,
     (event) => handleDepthRangeChange({ ...event, holeId: hole.id }),
   ])), [holes, handleDepthRangeChange]);
+  const depthRangeResetByHole = useMemo(() => new Map(holes.map((hole) => [
+    hole.id,
+    (event) => handleDepthRangeReset({ ...event, holeId: hole.id }),
+  ])), [holes, handleDepthRangeReset]);
   const holeLabel = useCallback((hole) => hole.label || hole.id, []);
 
   return (
@@ -153,6 +160,7 @@ export function BaselodeStripLogGridToolUI({
                   onTrackChange={handleTrackChange}
                   onIntervalClick={intervalClickByHole.get(hole.id)}
                   onDepthRangeChange={depthRangeChangeByHole.get(hole.id)}
+                  onDepthRangeReset={depthRangeResetByHole.get(hole.id)}
                 />
               ))}
             </div>

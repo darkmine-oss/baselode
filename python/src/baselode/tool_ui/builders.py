@@ -778,8 +778,8 @@ def strip_log_grid_payload(intervals, hole_ids=None, tracks=None, title=None, *,
     hole_column = baselode.datamodel.HOLE_ID
     if hole_column not in intervals.columns:
         raise ValueError(f"intervals need a {hole_column} column")
-    present = intervals[hole_column].notna()
     hole_text = intervals[hole_column].astype(str)
+    present = intervals[hole_column].notna() & (hole_text.str.strip() != "")
     if hole_ids is None:
         hole_ids = list(dict.fromkeys(hole_text[present]))
         if not hole_ids:
@@ -788,6 +788,8 @@ def strip_log_grid_payload(intervals, hole_ids=None, tracks=None, title=None, *,
         hole_ids = [str(hole) for hole in hole_ids]
         if not hole_ids:
             raise ValueError("pass at least one hole id")
+        if any(not hole.strip() for hole in hole_ids):
+            raise ValueError("hole ids must not be empty")
         repeated = sorted({hole for hole in hole_ids if hole_ids.count(hole) > 1})
         if repeated:
             raise ValueError(f"hole {repeated[0]!r} is listed more than once")

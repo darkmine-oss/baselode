@@ -303,6 +303,7 @@ export function StripLogTrack({
   onTrackChange,
   onIntervalClick,
   onDepthRangeChange,
+  onDepthRangeReset,
 }) {
   const ref = useRef(null);
   // The rows a multi-assay track picks its assays from: this hole, or in a
@@ -351,25 +352,31 @@ export function StripLogTrack({
       ? track.multiProps.filter((property) => numericCols.includes(property))
       : [];
     const seed = [...(assayOptions.includes(track.property) ? [track.property] : []), ...assayOptions];
-    let chosen;
     if (requested.length && chartType === 'two-curve') {
-      chosen = buildAssaySeries(choiceHole, [...requested, ...seed], 2);
-    } else if (requested.length) {
-      chosen = buildAssaySeries(choiceHole, requested);
-    } else {
-      chosen = buildAssaySeries(choiceHole, seed, assayLimit);
+      return buildAssaySeries(choiceHole, [...requested, ...seed], 2);
     }
-    if (choiceHole === hole) return chosen;
-    // This hole draws the assays chosen; one it has no rows for is left out.
-    return chosen
+    if (requested.length) return buildAssaySeries(choiceHole, requested);
+    return buildAssaySeries(choiceHole, seed, assayLimit);
+  }, [assayLimit, assayOptions, chartType, choiceHole, isMulti, numericCols, track.multiProps, track.property]);
+  // The series this hole draws: the chosen assays, leaving out any it has no
+  // rows for. The settings menu works on the chosen assays, so a change made
+  // in one hole keeps the others' assays.
+  const drawnSeries = useMemo(() => {
+    if (!series || choiceHole === hole) return series;
+    return series
       .map(({ property }) => ({ property, points: buildIntervalPoints(hole, property, false) }))
       .filter(({ points: drawn }) => drawn.length);
-  }, [assayLimit, assayOptions, chartType, choiceHole, hole, isMulti, numericCols, track.multiProps, track.property]);
-  // In a multi-hole strip log, a hole with only one of a two-curve track's
-  // assays draws that assay as a single curve instead of an empty track.
-  const drawnChartType = chartType === 'two-curve' && choiceHole !== hole && series?.length === 1
-    ? 'multi-line'
-    : chartType;
+  }, [choiceHole, hole, series]);
+  // In a multi-hole strip log a hole draws what it has: one of a two-curve
+  // track's assays as a single curve, and categories recorded only at single
+  // depths as a point log, instead of an empty track.
+  let drawnChartType = chartType;
+  if (choiceHole !== hole && chartType === 'two-curve' && drawnSeries?.length === 1) {
+    drawnChartType = 'multi-line';
+  } else if (choiceHole !== hole && chartType === 'categorical' && isCategorical
+    && points.length && points.every((point) => point.from === point.to)) {
+    drawnChartType = 'point-log';
+  }
   const drawnStackedAssay = isStackedAssay || drawnChartType === 'multi-line';
 
   // Colour-by: join the numeric track to a separate categorical column's
@@ -389,7 +396,7 @@ export function StripLogTrack({
   const plotConfig = useMemo(() => {
     // Point log renders the categorical interval points (category in `val`,
     // mid-depth in `z`) via the structural builder instead of bands.
-    const nextConfig = chartType === 'point-log' && isCategorical
+    const nextConfig = drawnChartType === 'point-log' && isCategorical
       ? buildPointLogConfig({
           rows: points,
           depthKey: 'z',
@@ -408,7 +415,7 @@ export function StripLogTrack({
           meta,
           colorBy,
           graded,
-          series,
+          series: drawnSeries,
           metaByProperty: propertyMeta,
           logScale: track.logScale === true,
           stepped: track.stepped === true,
@@ -423,7 +430,7 @@ export function StripLogTrack({
       // Legends are drawn by the widget in one style, not inside the chart.
       layout: applyDepthRange({ ...layout, showlegend: false }, depthRange),
     };
-  }, [categoryColours, chartType, drawnChartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  }, [categoryColours, chartType, drawnChartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, drawnSeries, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
   // The categories this track drew, read from its traces: a colour-by
   // chart's include any uncategorised points.
   const categoryLegend = useMemo(() => {
@@ -548,6 +555,7 @@ export function StripLogTrack({
 
   const onIntervalClickRef = useLatest(onIntervalClick);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
+  const onDepthRangeResetRef = useLatest(onDepthRangeReset);
   const hasIntervalClick = Boolean(onIntervalClick);
   const hasDepthRangeChange = Boolean(onDepthRangeChange);
 
@@ -580,7 +588,7 @@ export function StripLogTrack({
       } else if (chartType === 'composition') {
         [value, , from, to] = cd;
         property = point.data?.name || track.property;
-      } else if (drawnChartType === 'two-curve' || chartType === 'point-log') {
+      } else if (drawnChartType === 'two-curve' || drawnChartType === 'point-log') {
         from = point.y;
         to = point.y;
         if (drawnChartType === 'two-curve') property = point.data?.name || track.property;
@@ -598,6 +606,11 @@ export function StripLogTrack({
     const handleRelayout = (update) => {
       const nextRange = extractDepthRange(update);
       const handleDepthRangeChange = onDepthRangeChangeRef.current;
+      if (!nextRange && update?.['yaxis.autorange'] === true) {
+        // Autoscale on one track resets the window for every track.
+        onDepthRangeResetRef.current?.({ trackId: track.id || track.property });
+        return;
+      }
       if (nextRange && handleDepthRangeChange) {
         handleDepthRangeChange({
           trackId: track.id || track.property,
@@ -856,6 +869,17 @@ export function useStripLogState({
     }
   }, [controlledDepthRange?.[0], controlledDepthRange?.[1]]);
 
+  // A new initial window (new data) replaces the current one.
+  const defaultWindow = normalizeDepthRange(defaultDepthRange);
+  const firstDefault = useRef(true);
+  useEffect(() => {
+    if (firstDefault.current) {
+      firstDefault.current = false;
+      return;
+    }
+    if (!normalizeDepthRange(depthRange)) setLocalDepthRange(normalizeDepthRange(defaultDepthRange));
+  }, [defaultWindow?.[0], defaultWindow?.[1]]);
+
   const resolvedDepthRange = controlledDepthRange ?? localDepthRange;
   // One colour per category across the widget, whichever track draws it.
   // Each column's entry keeps its identity while its colours are unchanged,
@@ -897,6 +921,7 @@ export function useStripLogState({
     });
   }, []);
   const controlledDepthRangeRef = useLatest(controlledDepthRange);
+  const defaultDepthRangeRef = useLatest(defaultDepthRange);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
   // Stable, so passing it to every track does not redraw them on each render.
   const handleDepthRangeChange = useCallback((event) => {
@@ -905,6 +930,13 @@ export function useStripLogState({
     }
     onDepthRangeChangeRef.current?.(event);
   }, [controlledDepthRangeRef, onDepthRangeChangeRef]);
+  // Autoscale: every track goes back to the initial window (a new array, so
+  // a track already showing it redraws too), or to its own extent if none.
+  const handleDepthRangeReset = useCallback((event) => {
+    const initial = controlledDepthRangeRef.current ?? normalizeDepthRange(defaultDepthRangeRef.current);
+    setLocalDepthRange(initial ? [...initial] : null);
+    if (initial) onDepthRangeChangeRef.current?.({ ...event, depthRange: [...initial] });
+  }, [controlledDepthRangeRef, defaultDepthRangeRef, onDepthRangeChangeRef]);
 
   function handleTrackChange(nextTrack) {
     const nextState = trackState.map((track) => {
@@ -966,6 +998,7 @@ export function useStripLogState({
     sharedHidden,
     toggleShared,
     handleDepthRangeChange,
+    handleDepthRangeReset,
     handleTrackChange,
   };
 }
@@ -1005,6 +1038,7 @@ export function BaselodeStripLogToolUI({
     sharedHidden,
     toggleShared,
     handleDepthRangeChange,
+    handleDepthRangeReset,
     handleTrackChange,
   } = useStripLogState({
     hole,
@@ -1072,6 +1106,7 @@ export function BaselodeStripLogToolUI({
             onTrackChange={handleTrackChange}
             onIntervalClick={onIntervalClick}
             onDepthRangeChange={handleDepthRangeChange}
+            onDepthRangeReset={handleDepthRangeReset}
           />
         ))}
       </div>
