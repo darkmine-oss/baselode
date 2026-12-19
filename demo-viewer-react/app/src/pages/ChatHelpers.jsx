@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react';
 import {
   describeBaselodeToolUiEvent,
   BaselodeStripLogToolUI,
+  BaselodeStripLogGridToolUI,
   Baselode3DSceneToolUI,
   BaselodeScatterPlotToolUI,
   BaselodeHistogramPlotToolUI,
@@ -129,6 +130,31 @@ const DERIVED_TRACKS = [
   { id: 'au', property: 'Au', displayType: 'numeric', chartType: 'bar' },
 ];
 
+// Three holes along a section, for the multi-hole strip log: the mineralised
+// basalt sits deeper to the east, and BLDD-CHAT-012 was not assayed for Cu.
+const SECTION_LITHOLOGY = ['SAP', 'CLAY', 'BAS', 'BAS', 'GRN', 'GRN'];
+function sectionHole(id, depth, offset, withCu = true) {
+  const points = [];
+  for (let from = 0; from < depth; from += 6) {
+    const unit = SECTION_LITHOLOGY[Math.min(Math.floor((from + 4 - offset) / 20), SECTION_LITHOLOGY.length - 1)] ?? 'SAP';
+    const grade = unit === 'BAS' ? 0.8 + 1.2 * Math.abs(Math.sin(from / 7)) : 0.05 + 0.1 * Math.abs(Math.cos(from / 5));
+    const row = { from, to: Math.min(from + 6, depth), Au: Number(grade.toFixed(2)), lithology: from < offset ? 'SAP' : unit };
+    if (withCu) row.Cu = Math.round(grade * 520 + 40);
+    points.push(row);
+  }
+  return { id, points };
+}
+const SECTION_HOLES = [
+  sectionHole('BLDD-CHAT-010', 96, 0),
+  { ...sectionHole('BLDD-CHAT-011', 120, 14), label: 'BLDD-CHAT-011 (centre)' },
+  sectionHole('BLDD-CHAT-012', 132, 28, false),
+];
+const SECTION_TRACKS = [
+  { id: 'au', property: 'Au', displayType: 'numeric', chartType: 'bar', colorBy: 'lithology' },
+  { id: 'assays', property: 'Au', displayType: 'numeric', chartType: 'multi-line', multiProps: ['Au', 'Cu'] },
+  { id: 'lith', property: 'lithology', displayType: 'categorical', chartType: 'categorical' },
+];
+
 const MAX_EVENTS = 5;
 
 /**
@@ -237,6 +263,31 @@ function ChatHelpers() {
               hole={DERIVED_HOLE}
               deriveMetaFromRows
               tracks={DERIVED_TRACKS}
+            />
+          </div>
+        </ChatMessage>
+
+        <ChatMessage role="user">
+          Compare the three holes on the section side by side.
+        </ChatMessage>
+
+        <ChatMessage role="assistant">
+          <p>
+            Here are BLDD-CHAT-010 to 012 on one depth axis, with the same
+            tracks. Zoom any hole and they all follow; change a track and every
+            hole changes. BLDD-CHAT-012 was not assayed for Cu, so its assay
+            track shows Au alone.
+          </p>
+          <div className="chat-tool">
+            <BaselodeStripLogGridToolUI
+              onIntervalClick={handler('interval-click', 'strip-log-grid')}
+              onDepthRangeChange={handler('depth-range-change', 'strip-log-grid')}
+              id="chat-strip-log-grid"
+              title="Section A"
+              holes={SECTION_HOLES}
+              propertyMeta={ASSAY_PROPERTY_META}
+              allowPropertySelection
+              tracks={SECTION_TRACKS}
             />
           </div>
         </ChatMessage>
