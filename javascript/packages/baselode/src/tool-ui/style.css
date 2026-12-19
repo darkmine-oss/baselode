@@ -402,6 +402,39 @@
   overflow-wrap: anywhere;
 }
 
+.baselode-tool-strip-log__chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.baselode-tool-strip-log__chip-toggle:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.baselode-tool-strip-log__chip-toggle:focus-visible {
+  outline: 2px solid var(--baselode-tool-accent);
+  outline-offset: 1px;
+}
+
+/* A hidden entry, as Plotly's legend greys one out. */
+.baselode-tool-strip-log__chip-toggle.is-off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
 .baselode-tool-strip-log__chip-swatch {
   flex: 0 0 auto;
   width: 10px;

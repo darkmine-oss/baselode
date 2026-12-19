@@ -14,7 +14,7 @@ import {
   mergeCategoryLegends,
   seriesLegendItems,
 } from '../src/tool-ui/stripLogLegend.js';
-import { CATEGORY_PALETTE, numericChartUsesColorBy } from '../src/viz/drillholeViz.js';
+import { buildIntervalPoints, buildPlotConfig, CATEGORY_PALETTE, numericChartUsesColorBy } from '../src/viz/drillholeViz.js';
 
 vi.mock('plotly.js-dist-min', () => ({
   default: {
@@ -25,6 +25,8 @@ vi.mock('plotly.js-dist-min', () => ({
     }),
     relayout: vi.fn(() => Promise.resolve()),
     purge: vi.fn(),
+    downloadImage: vi.fn(() => Promise.resolve()),
+    Icons: { camera: {} },
   },
 }));
 
@@ -65,6 +67,8 @@ function drawnColours(name) {
   return [...latest.values()].map((data) => data.find((trace) => trace.name === name)?.marker?.color);
 }
 
+const toggles = (root) => root.findAll((node) => node.type === 'button'
+  && String(node.props.className || '').startsWith('baselode-tool-strip-log__chip-toggle'));
 const chipLabels = (list) => list.findAllByProps({ className: 'baselode-tool-strip-log__chip' }).map(text);
 
 const tracks = [
@@ -276,5 +280,60 @@ describe('strip-log Tool UI legends', () => {
     expect(groups.map(chipLabels)).toEqual([['SH', 'BIF']]);
     const hidden = await mount({ tracks: [{ ...tracks[1], showLegend: false }] });
     expect(hidden.root.findAllByProps({ className: 'baselode-tool-strip-log__chips' })).toHaveLength(0);
+  });
+
+  it('hides and shows a track\'s traces from its chips', async () => {
+    const renderer = await mount({ tracks: [{ id: 'm', property: 'au', chartType: 'multi-line', multiProps: ['au', 'cu'] }] });
+    const toggle = () => toggles(renderer.root)[1];
+    const visibility = () => Plotly.react.mock.lastCall[1].filter((trace) => trace.name).map((trace) => trace.visible ?? true);
+    expect(visibility()).toEqual([true, true]);
+    await act(async () => toggle().props.onClick());
+    expect(toggle().props['aria-pressed']).toBe(false);
+    expect(visibility()).toEqual([true, 'legendonly']);
+    await act(async () => toggle().props.onClick());
+    expect(visibility()).toEqual([true, true]);
+  });
+
+  it('hides a category in every track from the shared key', async () => {
+    const renderer = await mount({ legendPlacement: 'shared', tracks });
+    const bif = toggles(renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' }))[1];
+    expect(text(bif)).toBe('BIF');
+    await act(async () => bif.props.onClick());
+    const latest = new Map();
+    Plotly.react.mock.calls.forEach(([target, data]) => latest.set(target, data));
+    const states = [...latest.values()].map((data) => data.filter((trace) => trace.name === 'BIF').map((trace) => trace.visible));
+    expect(states).toEqual([['legendonly'], ['legendonly']]);
+  });
+
+  it('downloads the chart with Plotly\'s legend drawn in', async () => {
+    await mount({ showModeBar: true, tracks: [{ id: 'm', property: 'au', chartType: 'multi-line', multiProps: ['au', 'cu'] }] });
+    const [, data, layout, config] = Plotly.react.mock.lastCall;
+    expect(layout.showlegend).toBe(false);
+    expect(config.modeBarButtonsToRemove).toContain('toImage');
+    const button = config.modeBarButtonsToAdd.find((entry) => entry.name === 'downloadWithLegend');
+    await button.click({ data, layout, _fullLayout: { width: 300, height: 400 } });
+    const [figure, options] = Plotly.downloadImage.mock.lastCall;
+    expect(figure.layout.showlegend).toBe(true);
+    expect(figure.layout.margin.t).toBeGreaterThan(layout.margin.t);
+    expect(options).toMatchObject({ format: 'png', width: 300 });
+    expect(options.height).toBeGreaterThan(400);
+  });
+
+  it('groups no-data line runs apart from a category with the same name', () => {
+    const named = {
+      id: 'DH5',
+      points: [
+        { from: 0, to: 2, au: 0.1, lith: 'Uncategorised' },
+        { from: 2, to: 4, au: 0.4, lith: '' },
+      ],
+    };
+    const config = buildPlotConfig({
+      points: buildIntervalPoints(named, 'au', false),
+      property: 'au',
+      chartType: 'line',
+      colorBy: { property: 'lith', segments: buildIntervalPoints(named, 'lith', true) },
+    });
+    const groups = new Set(config.data.filter((trace) => trace.name === 'Uncategorised').map((trace) => trace.legendgroup));
+    expect(groups.size).toBe(2);
   });
 });

@@ -711,7 +711,9 @@ function buildCategoryColouredNumericConfig(points, property, chartType, colorBy
         mode: 'lines',
         line: { color: colourForCatOrNull(categories[start]), width: 2 },
         name,
-        legendgroup: name,
+        // Grouped by category, so no-data runs toggle apart from a category
+        // that shares their display name.
+        legendgroup: legendKey ?? '\u0000uncategorised',
         showlegend,
       });
       start = end + 1;
