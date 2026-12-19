@@ -252,7 +252,11 @@ const DOWNLOAD_WITH_LEGEND = {
       return Promise.resolve()
         .then(() => Plotly.downloadImage(
           {
-            data: graph.data,
+            // Category bands hide their legend entries on screen (the chips
+            // stand in); the image lists them.
+            data: (graph.data || []).map((trace) => (trace?.meta?.baselodeLegendInExport
+              ? { ...trace, showlegend: true }
+              : trace)),
             layout: {
               ...graph.layout,
               showlegend: true,
@@ -421,22 +425,34 @@ function StripLogTrack({
     if (legendPlacement === 'shared') return [];
     return categoryLegend?.items ?? [];
   }, [categoryLegend, isMulti, legendPlacement, plotConfig.data, track.showLegend]);
-  // Entries switched off from this track's chips, plus categories switched
-  // off in the shared key.
-  const [ownHidden, setOwnHidden] = useState(() => new Set());
-  const hidden = useMemo(() => {
-    if (!sharedHidden?.size || !categoryLegend) return ownHidden;
-    return new Set([...ownHidden, ...sharedHidden]);
-  }, [categoryLegend, ownHidden, sharedHidden]);
+  // Entries switched off from this track's chips. They belong to the legend
+  // the track shows now: a new property, chart, colour column or placement
+  // starts with everything shown. With a shared key, the key alone hides
+  // categories.
+  const legendScope = [legendPlacement, legendColumn, track.property, chartType].join('\u0000');
+  const [ownHidden, setOwnHidden] = useState(() => ({ scope: legendScope, keys: new Set() }));
+  const ownKeys = ownHidden.scope === legendScope ? ownHidden.keys : null;
+  const sharedControls = legendPlacement === 'shared' && Boolean(categoryLegend) && !isMulti;
+  const hidden = sharedControls ? sharedHidden : ownKeys;
   const toggleOwn = useCallback((item) => {
     setOwnHidden((current) => {
-      const next = new Set(current);
+      const next = new Set(current.scope === legendScope ? current.keys : []);
       const key = legendKey(item);
       if (next.has(key)) next.delete(key); else next.add(key);
-      return next;
+      return { scope: legendScope, keys: next };
     });
-  }, []);
-  const drawnData = useMemo(() => withHiddenTraces(plotConfig.data, hidden), [hidden, plotConfig.data]);
+  }, [legendScope]);
+  const drawnData = useMemo(() => {
+    const data = withHiddenTraces(plotConfig.data, hidden);
+    // Bands keep their legend entries hidden on screen; downloads show them.
+    if (!isCategorical) return data;
+    const seen = new Set();
+    return data.map((trace) => {
+      if (!trace?.name || trace.showlegend !== false || seen.has(trace.name)) return trace;
+      seen.add(trace.name);
+      return { ...trace, meta: { ...(trace.meta || {}), baselodeLegendInExport: true } };
+    });
+  }, [hidden, isCategorical, plotConfig.data]);
   // A colour-by legend names its column, which the track's dropdown does not.
   // With a shared key the track still says which column its colours follow.
   const colourColumnLabel = !isMulti && !isCategorical && categoryLegend

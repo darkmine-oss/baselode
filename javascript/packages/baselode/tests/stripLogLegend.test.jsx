@@ -336,4 +336,29 @@ describe('strip-log Tool UI legends', () => {
     const groups = new Set(config.data.filter((trace) => trace.name === 'Uncategorised').map((trace) => trace.legendgroup));
     expect(groups.size).toBe(2);
   });
+
+  it('starts a new legend with everything shown, and lets the shared key alone hide categories', async () => {
+    const renderer = await mount({ tracks: [tracks[1]] });
+    const bifVisible = () => Plotly.react.mock.lastCall[1].find((trace) => trace.name === 'BIF').visible ?? true;
+    await act(async () => toggles(renderer.root)[1].props.onClick());
+    expect(bifVisible()).toBe('legendonly');
+    await act(async () => renderer.update(
+      <BaselodeStripLogToolUI hole={hole} tracks={[tracks[1]]} legendPlacement="shared" />,
+    ));
+    expect(bifVisible()).toBe(true);
+    const keyToggle = toggles(renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' }))[1];
+    expect(keyToggle.props['aria-pressed']).toBe(true);
+    await act(async () => keyToggle.props.onClick());
+    expect(bifVisible()).toBe('legendonly');
+  });
+
+  it('lists category bands in a downloaded image', async () => {
+    await mount({ showModeBar: true, tracks: [tracks[1]] });
+    const [, data, layout, config] = Plotly.react.mock.lastCall;
+    expect(data.every((trace) => trace.showlegend === false)).toBe(true);
+    const button = config.modeBarButtonsToAdd.find((entry) => entry.name === 'downloadWithLegend');
+    await button.click({ data, layout, _fullLayout: { width: 300, height: 400 } });
+    const [figure] = Plotly.downloadImage.mock.lastCall;
+    expect(figure.data.filter((trace) => trace.showlegend !== false).map((trace) => trace.name)).toEqual(['SH', 'BIF']);
+  });
 });
