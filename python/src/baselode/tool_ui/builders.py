@@ -498,7 +498,7 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, *,
     allow_property_selection, allow_chart_type_selection, show_legend : bool, optional
         On every track: a property picker; a settings button for the chart
         type and display options (colour, steps and fill, log scale,
-        patterns, start at 0); the legend.
+        patterns, start at 0), shown unless set to ``False``; the legend.
     template, height, show_mode_bar, result_id : optional
         As for ``scatter_plot_payload``.
     metadata : dict, optional

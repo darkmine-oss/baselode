@@ -107,10 +107,20 @@ describe('strip-log Tool UI labels', () => {
     expect(row.findAllByProps({ 'aria-label': 'Track settings' })).toHaveLength(1);
   });
 
-  it('keeps a plain title and no gear when nothing can change', async () => {
+  it('shows the gear by default', async () => {
     const renderer = await mount({ tracks: [{ id: 'au', property: 'au' }] });
-    expect(renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__track-title' })).toHaveLength(1);
-    expect(renderer.root.findAllByProps({ 'aria-label': 'Track settings' })).toHaveLength(0);
+    expect(renderer.root.findAllByProps({ 'aria-label': 'Track settings' })).toHaveLength(1);
+  });
+
+  it('keeps a plain title and no gear when nothing can change', async () => {
+    for (const props of [
+      { tracks: [{ id: 'au', property: 'au' }], allowChartTypeSelection: false },
+      { tracks: [{ id: 'au', property: 'au', allowChartTypeSelection: false }] },
+    ]) {
+      const renderer = await mount(props);
+      expect(renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__track-title' })).toHaveLength(1);
+      expect(renderer.root.findAllByProps({ 'aria-label': 'Track settings' })).toHaveLength(0);
+    }
   });
 
   it('shows a custom track label above the property dropdown', async () => {

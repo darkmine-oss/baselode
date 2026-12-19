@@ -51,6 +51,8 @@ test('manifest covers every rendered strip-log snapshot @smoke', async ({ page }
 });
 
 test('every strip-log snapshot is rendered and contained @smoke', async ({ page }) => {
+  // Checks every gallery entry in one page, so it outlasts the default limit.
+  test.setTimeout(90_000);
   await openReadyGallery(page);
 
   for (const entry of manifest) {
