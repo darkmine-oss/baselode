@@ -401,8 +401,10 @@ function buildCategoricalConfig(points, property, colourMap, template, meta, pat
   const fallbackPalette = CATEGORY_PALETTE;
   const uniqueCategories = [...new Set(safe.map((point) => point.category))];
 
+  // Checked once, not per category: a map can name hundreds of them.
+  const hasColourMap = Boolean(resolvedCmap) && Object.keys(resolvedCmap).length > 0;
   function pickColour(cat, idx) {
-    if (resolvedCmap && Object.keys(resolvedCmap).length > 0) {
+    if (hasColourMap) {
       const c = getColour(cat, resolvedCmap, null);
       if (c !== null) return c;
     }
@@ -665,9 +667,10 @@ function buildCategoryColouredNumericConfig(points, property, chartType, colorBy
 
   const uniqueCats = [...new Set(categories.filter((c) => c != null))];
   const fallbackPalette = MULTI_SERIES_COLORWAY;
+  const hasColourMap = Boolean(resolvedCmap) && Object.keys(resolvedCmap).length > 0;
   const colourForCat = new Map(
     uniqueCats.map((cat, idx) => {
-      const mapped = resolvedCmap && Object.keys(resolvedCmap).length > 0
+      const mapped = hasColourMap
         ? getColour(cat, resolvedCmap, null)
         : null;
       return [cat, mapped || fallbackPalette[idx % fallbackPalette.length]];

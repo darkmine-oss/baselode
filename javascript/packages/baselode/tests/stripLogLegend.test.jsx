@@ -110,6 +110,9 @@ describe('strip-log shared category colours', () => {
       null,
       { column: 'lith', items: [{ label: 'SH', color: 's' }, { label: 'BIF', color: 'b' }] },
     ], shared)).toEqual([{ column: 'lith', items: [{ label: 'SH', color: 's' }, { label: 'BIF', color: 'b' }, grey] }]);
+    // A category named like the no-data entry keeps its own swatch.
+    const named = { label: 'Uncategorised', color: '#2ca02c' };
+    expect(mergeCategoryLegends([{ column: 'lith', items: [named, grey] }], shared)[0].items).toEqual([named, grey]);
   });
 
   it('gives each category one palette colour, and a track colour map wins', () => {

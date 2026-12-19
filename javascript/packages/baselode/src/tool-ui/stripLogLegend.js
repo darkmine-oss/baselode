@@ -115,13 +115,19 @@ export function mergeCategoryLegends(legends = [], sharedColours = new Map()) {
     if (!legend?.column || !legend.items?.length) return;
     if (!byColumn.has(legend.column)) byColumn.set(legend.column, new Map());
     const seen = byColumn.get(legend.column);
-    legend.items.forEach((item) => { if (!seen.has(item.label)) seen.set(item.label, item); });
-    // (Within a column a category has one colour, so the label is its key.)
+    // By name and colour: a category named like the no-data entry keeps
+    // its own swatch.
+    legend.items.forEach((item) => {
+      const key = `${item.label}\u0000${item.color}`;
+      if (!seen.has(key)) seen.set(key, item);
+    });
   });
   return [...byColumn].map(([column, seen]) => {
-    const order = (sharedColours.get(column)?.items ?? []).map((item) => item.label);
-    const known = order.filter((label) => seen.has(label)).map((label) => seen.get(label));
-    const extra = [...seen.values()].filter((item) => !order.includes(item.label));
+    const rank = new Map((sharedColours.get(column)?.items ?? []).map((item, index) => [item.label, index]));
+    const items = [...seen.values()];
+    const known = items.filter((item) => rank.has(item.label))
+      .sort((a, b) => rank.get(a.label) - rank.get(b.label));
+    const extra = items.filter((item) => !rank.has(item.label));
     return { column, items: [...known, ...extra] };
   });
 }
