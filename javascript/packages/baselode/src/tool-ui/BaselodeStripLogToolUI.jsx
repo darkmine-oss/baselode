@@ -187,7 +187,8 @@ function normalizeTrackConfig(track, {
     chartType,
     propertyOptions,
     allowPropertySelection: track.allowPropertySelection ?? allowPropertySelection ?? false,
-    allowChartTypeSelection: track.allowChartTypeSelection ?? allowChartTypeSelection ?? false,
+    // The settings gear is on unless the track or the strip log turns it off.
+    allowChartTypeSelection: track.allowChartTypeSelection ?? allowChartTypeSelection ?? true,
     showLegend: track.showLegend ?? showLegend ?? true,
     logScale: track.logScale ?? false,
     usePatterns: track.usePatterns ?? false,
@@ -761,7 +762,7 @@ export function BaselodeStripLogToolUI({
   propertyMeta,
   deriveMetaFromRows = false,
   allowPropertySelection = false,
-  allowChartTypeSelection = false,
+  allowChartTypeSelection,
   showLegend,
   depthRange,
   defaultDepthRange,
