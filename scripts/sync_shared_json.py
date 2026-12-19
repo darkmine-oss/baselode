@@ -56,6 +56,10 @@ def stale_copies():
     return stale
 
 
+def _reject_constant(name):
+    raise ValueError(f"{name} is not valid JSON")
+
+
 def invalid_sources():
     """Return the canonical files that are not valid JSON, with the error.
 
@@ -67,7 +71,8 @@ def invalid_sources():
     invalid = []
     for source in shared_files():
         try:
-            json.loads(source.read_bytes())
+            # NaN and Infinity parse in Python but not in JavaScript.
+            json.loads(source.read_bytes(), parse_constant=_reject_constant)
         except ValueError as error:
             invalid.append(f"{source.name}: {error}")
     return invalid

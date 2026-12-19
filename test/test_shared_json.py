@@ -55,3 +55,7 @@ def test_sync_script_check_reports_drift_and_orphans(tmp_path, monkeypatch, caps
     assert main([]) == 1
     assert "not valid JSON: geophysics_a.json" in capsys.readouterr().out
     assert (js_copy / "geophysics_a.json").read_text() == '{"a": 2}'
+    for constant in ("NaN", "Infinity", "-Infinity"):
+        (canonical / "geophysics_a.json").write_text('{"a": %s}' % constant)
+        assert main(["--check"]) == 1
+    assert (js_copy / "geophysics_a.json").read_text() == '{"a": 2}'
