@@ -94,7 +94,12 @@ export const CATEGORY_PALETTE = Object.freeze([
  * @param {number} index - Series index, used to index the fallback colorway
  * @returns {string}
  */
-function seriesColour(property, index) {
+/**
+ * Default colour of a multi-assay series: the commodity's colour, else the
+ * palette colour for its position.
+ * @private
+ */
+export function seriesColour(property, index) {
   return commodityColourForProperty(property)
     || MULTI_SERIES_COLORWAY[index % MULTI_SERIES_COLORWAY.length];
 }
@@ -1449,7 +1454,7 @@ function buildCompositionFromSeries({
     const mapped = Object.keys(resolvedCmap).length > 0
       ? getColour(entry.property, resolvedCmap, null)
       : null;
-    const colour = mapped || MULTI_SERIES_COLORWAY[componentIndex % MULTI_SERIES_COLORWAY.length];
+    const colour = mapped || entry.color || MULTI_SERIES_COLORWAY[componentIndex % MULTI_SERIES_COLORWAY.length];
     return {
       type: 'bar',
       orientation: 'h',

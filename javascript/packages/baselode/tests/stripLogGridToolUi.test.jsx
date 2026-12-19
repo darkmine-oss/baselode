@@ -278,6 +278,25 @@ describe('BaselodeStripLogGridToolUI holes missing assays', () => {
     expect(calls.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('gives an assay the same colour in a hole missing another', async () => {
+    await draw([
+      { id: 'A', points: [{ from: 0, to: 2, ni: 1, co: 2 }] },
+      { id: 'B', points: [{ from: 0, to: 2, co: 3 }] },
+    ], { id: 'c', property: 'ni', chartType: 'composition', multiProps: ['ni', 'co'] });
+    const [a, b] = latestDraws();
+    const colourOf = (draw, name) => draw.data.find((trace) => trace.name === name)?.marker?.color;
+    expect(colourOf(b, 'co')).toBe(colourOf(a, 'co'));
+  });
+
+  it('shows a lone two-curve assay with a single sample', async () => {
+    await draw([
+      { id: 'A', points: [{ from: 0, to: 2, au: 0.1, cu: 1 }] },
+      { id: 'B', points: [{ from: 0, to: 2, cu: 3 }] },
+    ], { id: 'pair', property: 'au', chartType: 'two-curve', multiProps: ['au', 'cu'] });
+    const [, lone] = latestDraws();
+    expect(lone.data.some((trace) => String(trace.mode).includes('markers'))).toBe(true);
+  });
+
   it('shares a window when every sample sits at one depth', async () => {
     await draw([
       { id: 'A', points: [{ depth: 50, lith: 'SH' }] },

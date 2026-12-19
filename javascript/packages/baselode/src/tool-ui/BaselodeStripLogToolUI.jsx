@@ -20,8 +20,10 @@ import {
   BASELODE_DARK_TEMPLATE,
 } from '../viz/baselodeDarkTemplate.js';
 import {
+  MULTI_SERIES_COLORWAY,
   buildIntervalPoints,
   buildPlotConfig,
+  seriesColour,
 } from '../viz/drillholeViz.js';
 import { buildPointLogConfig } from '../viz/structuralViz.js';
 import {
@@ -361,12 +363,20 @@ export function StripLogTrack({
   // The series this hole draws: the chosen assays, leaving out any it has no
   // rows for. The settings menu works on the chosen assays, so a change made
   // in one hole keeps the others' assays.
+  // Each assay keeps the colour of its place among the chosen assays, so it
+  // has one colour in every hole.
   const drawnSeries = useMemo(() => {
     if (!series || choiceHole === hole) return series;
     return series
-      .map(({ property }) => ({ property, points: buildIntervalPoints(hole, property, false) }))
+      .map(({ property }, index) => ({
+        property,
+        color: chartType === 'composition'
+          ? MULTI_SERIES_COLORWAY[index % MULTI_SERIES_COLORWAY.length]
+          : seriesColour(property, index),
+        points: buildIntervalPoints(hole, property, false),
+      }))
       .filter(({ points: drawn }) => drawn.length);
-  }, [choiceHole, hole, series]);
+  }, [chartType, choiceHole, hole, series]);
   // In a multi-hole strip log a hole draws what it has: one of a two-curve
   // track's assays as a single curve, and categories recorded only at single
   // depths as a point log, instead of an empty track.
@@ -378,7 +388,8 @@ export function StripLogTrack({
     : null;
   let drawnChartType = chartType;
   if (loneAssay) {
-    drawnChartType = 'line';
+    // Markers too, so a single sample shows.
+    drawnChartType = 'markers+line';
   } else if (choiceHole !== hole && chartType === 'categorical' && isCategorical
     && points.length && points.every((point) => point.from === point.to)) {
     drawnChartType = 'point-log';

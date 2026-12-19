@@ -544,10 +544,7 @@ def test_strip_log_grid_builder_shares_max_points_between_holes():
     })
     payload = builders.strip_log_grid_payload(frame, max_points=4)
     assert [len(hole["points"]) for hole in payload["holes"]] == [2, 2]
-    with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="hole_ids with at most 10 holes"):
-        builders.strip_log_grid_payload(pd.DataFrame({
-            "hole_id": [f"H{index}" for index in range(11)], "depth": [1.0] * 11, "cu": [1.0] * 11,
-        }))
+
 
 
 def test_strip_log_grid_builder_errors():
@@ -568,3 +565,11 @@ def test_strip_log_grid_builder_errors():
         builders.strip_log_grid_payload(frame, max_points=1)
     with pytest.raises(ValueError, match="at least 1"):
         builders.strip_log_grid_payload(frame, max_points=0)
+
+
+def test_strip_log_grid_builder_warns_about_too_many_holes(monkeypatch):
+    limits = baselode.tool_ui.limits.size_limits()
+    limits["strip-log-grid"] = {**limits["strip-log-grid"], "holes": 1}
+    monkeypatch.setattr(baselode.tool_ui.limits, "size_limits", lambda: limits)
+    with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="hole_ids with at most 1 holes"):
+        builders.strip_log_grid_payload(intervals())
