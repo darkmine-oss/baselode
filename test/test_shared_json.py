@@ -49,3 +49,9 @@ def test_sync_script_check_reports_drift_and_orphans(tmp_path, monkeypatch, caps
     style.write_text('{"s": 2}')
     assert main([]) == 0
     assert (js_copy / "baselode_style.json").read_text() == '{"s": 2}'
+    capsys.readouterr()
+    (canonical / "geophysics_a.json").write_text('{"a": ')
+    assert main(["--check"]) == 1
+    assert main([]) == 1
+    assert "not valid JSON: geophysics_a.json" in capsys.readouterr().out
+    assert (js_copy / "geophysics_a.json").read_text() == '{"a": 2}'
