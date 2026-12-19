@@ -339,12 +339,13 @@ function StripLogTrack({
       layout: applyDepthRange({ ...layout, showlegend: false }, depthRange),
     };
   }, [categoryColours, chartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
-  // The categories this track drew: a colour-by chart's from its traces
-  // (only the categories its points fall in, and any uncategorised points);
-  // category bands and point logs list the column's categories.
+  // The categories this track drew, read from its traces: a colour-by
+  // chart's include any uncategorised points.
   const categoryLegend = useMemo(() => {
     if (!legendColumn || track.showLegend === false) return null;
-    const drawn = isCategorical ? (categoryColours?.items ?? []) : seriesLegendItems(plotConfig.data);
+    // Only what the chart drew: bands skip zero-length rows, so a category
+    // found only there has no band and no chip.
+    const drawn = seriesLegendItems(plotConfig.data, { includeHidden: isCategorical });
     // In the column's shared order, whatever order the chart drew them in.
     const [legend] = mergeCategoryLegends(
       [{ column: legendColumn, items: drawn }],
@@ -626,7 +627,7 @@ function LegendChips({ title, items }) {
     <ul className="baselode-tool-strip-log__chips" aria-label={title ? `${title} legend` : 'Legend'}>
       {title && <li className="baselode-tool-strip-log__chips-title">{title}</li>}
       {items.map((item) => (
-        <li key={item.label} className="baselode-tool-strip-log__chip">
+        <li key={`${item.label}\u0000${item.color}`} className="baselode-tool-strip-log__chip">
           <span className="baselode-tool-strip-log__chip-swatch" style={{ backgroundColor: item.color }} />
           {item.label}
         </li>

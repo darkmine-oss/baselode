@@ -128,7 +128,15 @@ describe('strip-log shared category colours', () => {
       { name: 'Au', line: { color: '#000000' } },
       { name: 'hidden', showlegend: false, line: { color: '#111111' } },
       { name: 'Cu', marker: { color: ['#a', '#b'] }, fillcolor: '#b87333' },
-    ])).toEqual([{ label: 'Au', color: '#ffd700' }, { label: 'Cu', color: '#b87333' }]);
+    ])).toEqual([
+      { label: 'Au', color: '#ffd700' },
+      { label: 'Au', color: '#000000' },
+      { label: 'Cu', color: '#b87333' },
+    ]);
+    expect(seriesLegendItems([{ name: 'Au', line: { color: '#ffd700' } }, { name: 'Au', line: { color: '#ffd700' } }]))
+      .toHaveLength(1);
+    expect(seriesLegendItems([{ name: 'SH', showlegend: false, marker: { color: '#123' } }], { includeHidden: true }))
+      .toEqual([{ label: 'SH', color: '#123' }]);
   });
 });
 
@@ -198,6 +206,25 @@ describe('strip-log Tool UI legends', () => {
     });
     const key = renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' });
     expect(chipLabels(key)).toEqual(['SH', 'Uncategorised']);
+  });
+
+  it('lists only categories a band track drew', async () => {
+    const zeroLength = {
+      id: 'DH3',
+      points: [
+        { from: 0, to: 2, lith: 'SH' },
+        { from: 5, to: 5, lith: 'QV' },
+        { from: 2, to: 4, lith: 'BIF' },
+      ],
+    };
+    let renderer;
+    await act(async () => {
+      renderer = create(
+        <BaselodeStripLogToolUI hole={zeroLength} tracks={[tracks[1]]} />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    expect(chipLabels(renderer.root.findByProps({ className: 'baselode-tool-strip-log__chips' }))).toEqual(['SH', 'BIF']);
   });
 
   it('leaves out a track whose legend is switched off', async () => {

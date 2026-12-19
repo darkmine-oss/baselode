@@ -116,6 +116,7 @@ export function mergeCategoryLegends(legends = [], sharedColours = new Map()) {
     if (!byColumn.has(legend.column)) byColumn.set(legend.column, new Map());
     const seen = byColumn.get(legend.column);
     legend.items.forEach((item) => { if (!seen.has(item.label)) seen.set(item.label, item); });
+    // (Within a column a category has one colour, so the label is its key.)
   });
   return [...byColumn].map(([column, seen]) => {
     const order = (sharedColours.get(column)?.items ?? []).map((item) => item.label);
@@ -126,23 +127,28 @@ export function mergeCategoryLegends(legends = [], sharedColours = new Map()) {
 }
 
 /**
- * Legend entries for a chart's own series (assays on a multi-property
- * chart), read from the traces Plotly would have listed.
+ * Legend entries read from the traces a chart drew: one per name and
+ * colour, so two series that share a label but not a colour both stay.
+ * Traces Plotly would leave out of its legend are skipped unless
+ * `includeHidden` is set (category bands hide theirs, as the widget draws
+ * the key).
  *
  * @param {Object[]} plotData
+ * @param {{includeHidden?: boolean}} [options]
  * @returns {{label: string, color: string}[]}
  */
-export function seriesLegendItems(plotData) {
+export function seriesLegendItems(plotData, { includeHidden = false } = {}) {
   if (!Array.isArray(plotData)) return [];
   const seen = new Set();
   return plotData
     .map((trace) => {
-      if (!trace || trace.showlegend === false || !trace.name || seen.has(trace.name)) return null;
+      if (!trace?.name || (trace.showlegend === false && !includeHidden)) return null;
       const color = [trace.marker?.color, trace.line?.color, trace.fillcolor]
         .find((value) => typeof value === 'string');
-      if (!color) return null;
-      seen.add(trace.name);
-      return { label: trace.name, color };
+      const key = `${trace.name}\u0000${color}`;
+      if (!color || seen.has(key)) return null;
+      seen.add(key);
+      return { label: String(trace.name), color };
     })
     .filter(Boolean);
 }
