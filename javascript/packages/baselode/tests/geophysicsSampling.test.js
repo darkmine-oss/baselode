@@ -163,7 +163,7 @@ describe('geophysicsProfileStations', () => {
   });
 });
 
-// The main entry's exports are checked by test/test_parity_contract.py.
+// The main entry's exports are checked by tests/parityContract.test.js.
 it('is exported from the worker-safe entry', () => {
   for (const entry of [geophysicsEntry]) {
     for (const name of ['sampleGeophysicsRaster', 'sampleGeophysicsRows', 'sampleGeophysicsProfile', 'geophysicsProfileStations', 'GEOPHYSICS_SAMPLING_METHODS', 'transformCrsPoints']) {

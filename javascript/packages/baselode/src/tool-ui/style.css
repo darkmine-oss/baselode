@@ -582,7 +582,7 @@
 
 /* GeophysicsRasterViewer rules, repeated here because this stylesheet is
    published as source and package consumers import only it. Keep in sync
-   with src/viz/GeophysicsRasterViewer.css (checked by toolUiStyles.test.js). */
+   with src/viz/GeophysicsRasterViewer.css (checked by scripts/check-package-contracts.mjs). */
 .baselode-geophysics-raster { background: #101827; color: #e2e8f0; font: 13px/1.4 Inter, system-ui, sans-serif; }
 .baselode-geophysics-raster__canvas { display: block; width: 100%; object-fit: contain; image-rendering: auto; background: #111827; cursor: crosshair; }
 .baselode-geophysics-raster__legend { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; padding: 8px 12px; }

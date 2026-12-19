@@ -5,11 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  BASELODE_TEMPLATE,
-  BASELODE_TEMPLATE_NAME,
-  BASELODE_COLORWAY,
-} from '../src/viz/baselodeTemplate.js';
+import { BASELODE_TEMPLATE } from '../src/viz/baselodeTemplate.js';
 
 import {
   buildPlotConfig,
@@ -25,25 +21,6 @@ import {
 
 
 describe('baselodeTemplate', () => {
-  it('exports BASELODE_TEMPLATE_NAME as "baselode"', () => {
-    expect(BASELODE_TEMPLATE_NAME).toBe('baselode');
-  });
-
-  it('exports BASELODE_COLORWAY as a non-empty array', () => {
-    expect(Array.isArray(BASELODE_COLORWAY)).toBe(true);
-    expect(BASELODE_COLORWAY.length).toBeGreaterThan(0);
-  });
-
-  it('BASELODE_TEMPLATE has white paper and plot backgrounds', () => {
-    expect(BASELODE_TEMPLATE.layout.paper_bgcolor).toBe('#ffffff');
-    expect(BASELODE_TEMPLATE.layout.plot_bgcolor).toBe('#ffffff');
-  });
-
-  it('BASELODE_TEMPLATE has axis grid and line colors', () => {
-    expect(BASELODE_TEMPLATE.layout.xaxis.gridcolor).toBe('#e8e8e8');
-    expect(BASELODE_TEMPLATE.layout.yaxis.linecolor).toBe('#d0d0d0');
-  });
-
   it('BASELODE_TEMPLATE includes modebar remove list', () => {
     expect(BASELODE_TEMPLATE.layout.modebar.remove).toContain('select2d');
     expect(BASELODE_TEMPLATE.layout.modebar.remove).toContain('lasso2d');

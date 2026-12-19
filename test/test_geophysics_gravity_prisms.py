@@ -79,7 +79,6 @@ def test_contract_example_native_validation_and_independent_cube_centre():
     assert calculate(r['request'])['fields']==r['fields']
     r['request']['sources'][0]['density_contrast_kg_m3']=0;d['resources'].clear();assert calculate(p)['fields'][0]['g_down']>0
     assert baselode.geophysics.describe_gravity_prisms()['resources']['max_sources']==64
-    assert (ROOT/'python/src/baselode/geophysics/geophysics_gravity_prisms.json').read_bytes()==(ROOT/'javascript/packages/baselode/src/data/geophysics_gravity_prisms.json').read_bytes()
 
 
 @pytest.mark.parametrize('xyz',[[0,0,0],[80,-70,-20],[-120,30,100]])

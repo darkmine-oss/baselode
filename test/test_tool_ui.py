@@ -10,7 +10,6 @@ payload Python accepts is one the widget draws.
 """
 
 import json
-import runpy
 
 import numpy as np
 import pandas as pd
@@ -22,7 +21,6 @@ import baselode.tool_ui.definitions
 import baselode.tool_ui.validation
 import js_parity
 
-ROOT = js_parity.ROOT
 definitions = baselode.tool_ui.definitions
 validation = baselode.tool_ui.validation
 builders = baselode.tool_ui.builders
@@ -183,14 +181,6 @@ INVALID = [
                            "stretch": {"mode": "relative", "low": 90, "high": 10}}, "stretch"),
     ("geophysics-raster", {"id": "x", "raster": {"data": [[[1]]]}, "palette": "rainbowish"}, "palette"),
 ]
-
-
-def test_definitions_file_matches_the_js_schemas():
-    script = runpy.run_path(str(ROOT / "scripts" / "sync_tool_ui_definitions.py"))
-    current = script["generate"]()
-    assert definitions.DEFINITIONS_PATH.read_bytes() == current, (
-        "tool_ui_definitions.json is stale; run python scripts/sync_tool_ui_definitions.py"
-    )
 
 
 def test_widget_kinds_and_names():

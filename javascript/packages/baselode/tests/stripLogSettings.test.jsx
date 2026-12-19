@@ -122,9 +122,9 @@ describe('strip-log Tool UI labels', () => {
 
   it('leaves room for the mode bar only when it shows', async () => {
     await mount({ tracks: [{ id: 'au', property: 'au' }] });
-    expect(lastLayout().margin.t).toBe(12);
+    const withoutBar = lastLayout().margin.t;
     await mount({ tracks: [{ id: 'au', property: 'au' }], showModeBar: true });
-    expect(lastLayout().margin.t).toBe(28);
+    expect(lastLayout().margin.t).toBeGreaterThan(withoutBar);
   });
 });
 

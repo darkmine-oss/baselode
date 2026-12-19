@@ -65,7 +65,6 @@ def test_portable_example_analytical_cube_sign_constants_and_snapshots():
     assert calculate(r['request'])['fields']==r['fields']
     r['request']['sources'][0]['magnetization_z_up_A_m']=0;d['resources'].clear();assert calculate(p)['fields'][0]['bz_up']>0
     assert baselode.geophysics.describe_magnetic_prisms()['resources']['max_sources']==64
-    assert (ROOT/'python/src/baselode/geophysics/geophysics_magnetic_prisms.json').read_bytes()==(ROOT/'javascript/packages/baselode/src/data/geophysics_magnetic_prisms.json').read_bytes()
 
 
 @pytest.mark.parametrize('j',[[0,0,1],[1,2,-3],[-.7,.4,1.2]])

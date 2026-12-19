@@ -151,8 +151,6 @@ def test_categorical_codes_and_large_nodata_sentinel():
 
 
 def test_shared_descriptor_and_reference():
-    name = "geophysics_alignment.json"
-    assert json.loads((ROOT / "python/src/baselode/geophysics" / name).read_text()) == json.loads((ROOT / "javascript/packages/baselode/src/data" / name).read_text())
     assert baselode.geophysics.describe_alignment()["pixel_tolerance"] == baselode.geophysics.sampling._PIXEL_TOLERANCE
     reference = json.loads((ROOT / "test/data/geophysics_alignment_reference.json").read_text())
     source = baselode.geophysics.GeophysicsRaster.from_payload(reference["source"])

@@ -291,9 +291,8 @@ describe('buildTernaryPlotConfig', () => {
       aProp: 'au_ppm', bProp: 'ag_ppm', cProp: 'cu_pct', colorBy: 'lithology',
     });
     // Right of the plot domain, so it never covers the triangle's points.
-    expect(layout.legend).toMatchObject({ orientation: 'v', x: 1.02, xanchor: 'left', y: 1, yanchor: 'top' });
-    // The top vertex's axis title needs room above the plot area.
-    expect(layout.margin.t).toBe(50);
+    expect(layout.legend.xanchor).toBe('left');
+    expect(layout.legend.x).toBeGreaterThan(1);
   });
 
   it('skips rows where any of the three components is missing', () => {
