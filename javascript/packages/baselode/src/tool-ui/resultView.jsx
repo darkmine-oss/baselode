@@ -9,12 +9,18 @@
 
 import { Component, useMemo, useRef } from 'react';
 
-function jsonText(value) {
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return undefined;
+// Structural equality of parsed data: arrays and plain objects by content,
+// everything else by Object.is (so NaN, null and -0 stay distinct).
+function sameData(a, b) {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a)) {
+    return Array.isArray(b) && a.length === b.length && a.every((item, i) => sameData(item, b[i]));
   }
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(b)) return false;
+  if (Object.getPrototypeOf(a) !== Object.prototype || Object.getPrototypeOf(b) !== Object.prototype) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length
+    && keys.every((key) => Object.hasOwn(b, key) && sameData(a[key], b[key]));
 }
 import { useHostColorScheme } from './hostTheme.js';
 import {
@@ -154,10 +160,11 @@ export function BaselodeToolUiResultView({
   const parsed = useMemo(() => {
     if (!present) return null;
     const next = parseBaselodeToolUiResult(kind, payload);
-    const text = next.success ? jsonText(next.data) : undefined;
     const last = lastParse.current;
-    if (text !== undefined && last?.kind === kind && last.text === text) return last.parsed;
-    lastParse.current = { kind, text, parsed: next };
+    if (next.success && last?.kind === kind && last.parsed.success && sameData(last.parsed.data, next.data)) {
+      return last.parsed;
+    }
+    lastParse.current = { kind, parsed: next };
     return next;
   }, [kind, payload, present, revision]);
   if (!present) {

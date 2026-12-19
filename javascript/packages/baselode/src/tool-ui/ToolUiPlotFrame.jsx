@@ -102,10 +102,16 @@ export function ToolUiPlotFrame({
       // Keep the user's zoom and pan while the result id stays the same (new
       // data, a theme change); a different id resets them.
       uirevision: layout?.uirevision ?? uiRevision ?? 'baselode-tool-ui',
+      // Series the user hid stay hidden only while the series are the same,
+      // so a hidden group never passes to another one.
+      legend: {
+        ...layout?.legend,
+        uirevision: (data || []).map((trace) => trace?.name ?? '').join('\u0000'),
+      },
       ...(selectable ? { modebar: { ...layout?.modebar, remove: SELECTABLE_MODEBAR_REMOVE } } : {}),
       ...(clickable ? { hovermode: 'closest' } : {}),
     };
-  }, [layout, selectable, clickable, uiRevision]);
+  }, [layout, data, selectable, clickable, uiRevision]);
   const titleRef = useRef(title);
   titleRef.current = title;
   const titled = Boolean(title);

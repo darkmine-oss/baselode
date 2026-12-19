@@ -146,6 +146,20 @@ describe('mountBaselodeToolUi', () => {
     expect(text(roots[0])).toContain('invalid visualisation contract');
   });
 
+  it('tells NaN from null in accepted row values', () => {
+    const widget = mountBaselodeToolUi(element, 'scatter-plot', { ...SCATTER, rows: [{ au: 1, cu: 2, type: null }] });
+    widget.update({ ...SCATTER, rows: [{ au: 1, cu: 2, type: Number.NaN }] });
+    const rows = roots[0].renderer.root.findByType(BaselodeScatterPlotToolUI).props.rows;
+    expect(Number.isNaN(rows[0].type)).toBe(true);
+  });
+
+  it('keeps hidden series only while the series stay the same', () => {
+    mountBaselodeToolUi(element, 'scatter-plot', { ...SCATTER, colorBy: 'type', rows: [{ au: 1, cu: 2, type: 'a' }, { au: 2, cu: 3, type: 'b' }] });
+    expect(Plotly.react.mock.calls.at(-1)[2].legend.uirevision).toBe('a\u0000b');
+    mountBaselodeToolUi(element, 'scatter-plot', { ...SCATTER, colorBy: 'type', rows: [{ au: 2, cu: 3, type: 'b' }, { au: 1, cu: 2, type: 'a' }] });
+    expect(Plotly.react.mock.calls.at(-1)[2].legend.uirevision).toBe('b\u0000a');
+  });
+
   it('re-reads a result changed in place when update is called', () => {
     const result = { ...SCATTER, rows: [...ROWS] };
     const widget = mountBaselodeToolUi(element, 'scatter-plot', result);
