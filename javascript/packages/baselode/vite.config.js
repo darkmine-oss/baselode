@@ -17,6 +17,7 @@ export default defineConfig({
         'tool-ui-contracts': resolve(__dirname, 'src/tool-ui/contracts-entry.js'),
         'tool-ui-registry': resolve(__dirname, 'src/tool-ui/registry-entry.js'),
         'assistant-ui': resolve(__dirname, 'src/assistant-ui/index.jsx'),
+        'tool-ui-mount': resolve(__dirname, 'src/tool-ui/mount.jsx'),
       },
       formats: ['es'],
       fileName: (_format, entryName) => `${entryName}.js`
@@ -25,6 +26,7 @@ export default defineConfig({
       external: [
         'react',
         'react-dom',
+        'react-dom/client',
         'react/jsx-runtime',
         '@assistant-ui/react',
         'proj4',
@@ -40,7 +42,7 @@ export default defineConfig({
         preserveModules: false,
         assetFileNames: 'style[extname]',
         banner: (chunk) => (
-          ['tool-ui', 'tool-ui-registry', 'assistant-ui'].includes(chunk.name) ? '"use client";' : ''
+          ['tool-ui', 'tool-ui-registry', 'tool-ui-mount', 'assistant-ui'].includes(chunk.name) ? '"use client";' : ''
         )
       }
     },

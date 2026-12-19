@@ -19,6 +19,7 @@ const publishedEntries = {
   './tool-ui/contracts': ['dist/tool-ui-contracts.js', 'types/tool-ui-contracts.d.ts'],
   './tool-ui/registry': ['dist/tool-ui-registry.js', 'types/tool-ui-registry.d.ts'],
   './assistant-ui': ['dist/assistant-ui.js', 'types/assistant-ui.d.ts'],
+  './tool-ui/mount': ['dist/tool-ui-mount.js', 'types/tool-ui-mount.d.ts'],
 };
 
 for (const [entry, [runtime, types]] of Object.entries(publishedEntries)) {
@@ -28,7 +29,7 @@ for (const [entry, [runtime, types]] of Object.entries(publishedEntries)) {
   readFileSync(resolve(root, types));
 }
 
-for (const clientEntry of ['dist/tool-ui.js', 'dist/tool-ui-registry.js', 'dist/assistant-ui.js']) {
+for (const clientEntry of ['dist/tool-ui.js', 'dist/tool-ui-registry.js', 'dist/tool-ui-mount.js', 'dist/assistant-ui.js']) {
   assert.match(readFileSync(resolve(root, clientEntry), 'utf8').slice(0, 80), /"use client";/);
 }
 
@@ -53,7 +54,7 @@ function staticImportGraph(entry) {
   }
   return external;
 }
-for (const entry of ['assistant-ui.js', 'tool-ui-registry.js']) {
+for (const entry of ['assistant-ui.js', 'tool-ui-registry.js', 'tool-ui-mount.js']) {
   const staticImports = staticImportGraph(entry);
   assert(staticImports.has('react'), `static import walk found no imports in ${entry}`);
   for (const specifier of staticImports) {
@@ -88,7 +89,8 @@ const pkg = packageJson;
 const declared = new Set([...Object.keys(pkg.dependencies || {}), ...Object.keys(pkg.peerDependencies || {})]);
 const optionalPeers = Object.entries(pkg.peerDependenciesMeta || {}).filter(([, meta]) => meta.optional).map(([name]) => name);
 assert(optionalPeers.includes('zod'), 'zod should be an optional peer');
-assert(!declared.has('react-dom'), 'react-dom is not imported and should not be a peer');
+// Only baselode/tool-ui/mount creates a React root; nothing else needs react-dom.
+assert(optionalPeers.includes('react-dom'), 'react-dom should be an optional peer');
 const entryFiles = Object.values(pkg.exports)
   .map((target) => (typeof target === 'string' ? target : target.import))
   .filter((target) => target?.startsWith('./dist/') && target.endsWith('.js'))
@@ -101,6 +103,11 @@ for (const entry of entryFiles) {
 for (const entry of ['baselode.js', 'extent.js', 'geophysics.js']) {
   for (const specifier of importGraph(entry)) {
     assert(!optionalPeers.includes(packageName(specifier)), `${entry} reaches optional peer ${specifier}`);
+  }
+}
+for (const entry of entryFiles.filter((file) => file !== 'tool-ui-mount.js')) {
+  for (const specifier of importGraph(entry)) {
+    assert(packageName(specifier) !== 'react-dom', `${entry} reaches react-dom, which only baselode/tool-ui/mount needs`);
   }
 }
 

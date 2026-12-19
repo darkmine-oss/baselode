@@ -10,6 +10,7 @@ import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
 import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeHistogramPlotToolUI({
+  id,
   rows = [],
   prop,
   groupBy,
@@ -44,6 +45,7 @@ export function BaselodeHistogramPlotToolUI({
 
   return (
     <ToolUiPlotFrame
+      uiRevision={id}
       rootRef={rootRef}
       kind="histogram"
       template={resolvedTemplate}

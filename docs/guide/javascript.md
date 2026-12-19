@@ -963,6 +963,47 @@ In that registry the 3D scene and geophysics raster components load on first ren
 
 Import the registry from `baselode/tool-ui/registry` when an app renders results only through it. That entry leaves out the direct component exports, so three.js is fetched only when a 3D result is rendered, provided the app keeps dynamic imports as separate chunks: native ES modules, or a bundler with code splitting (Vite and Rollup by default; esbuild with `splitting: true`). A single-file bundle inlines three.js. `baselode/tool-ui` re-exports `Baselode3DSceneToolUI`, which some bundlers and unbundled loaders fetch eagerly.
 
+#### Without React: mount a widget
+
+`baselode/tool-ui/mount` draws a result into any DOM element, for Vue,
+Svelte, Angular or plain JavaScript pages. React and react-dom still run
+underneath, so install them, but the page writes no React:
+
+```bash
+npm install baselode react react-dom plotly.js-dist-min zod
+# and three three-viewport-gizmo for the 3D scene
+```
+
+```js
+import 'baselode/tool-ui/style.css';
+import { mountBaselodeToolUi, describeBaselodeToolUiEvent } from 'baselode/tool-ui/mount';
+
+const widget = mountBaselodeToolUi(document.getElementById('chart'), 'scatter-plot', toolResult, {
+  theme: 'auto',               // or 'light' / 'dark'
+  toolCallId: call.id,         // reported on events
+  onEvent: (event) => sendToModel(describeBaselodeToolUiEvent(event)),
+});
+
+widget.update(nextResult);     // new data; options passed here merge over the current ones
+widget.setOptions({ theme: 'dark' }); // theme or handlers only: keeps zoom, tracks and camera
+widget.unmount();              // remove it and free the chart or 3D scene
+```
+
+`mountBaselodeToolUi` checks the result the same way the assistant-ui
+toolkit does: an invalid or empty result shows the same state card, listing
+the problems, rather than throwing. It throws only for a missing element,
+an unknown kind or an unknown option. Events have the same shape as the
+toolkit's `onEvent`. A result with a different `id` starts the widget
+afresh. `update` with the same content changes nothing the user set;
+changed content redraws as any new result does (charts keep their zoom,
+while a strip log resets its tracks and a 3D scene reframes). Use
+`setOptions` for theme or handler changes.
+
+The entry adds about 55 kB gzipped of Baselode code, shared with
+`baselode/tool-ui/registry` and `baselode/assistant-ui`. The 3D scene and
+the raster viewer load only when a result of that kind is mounted. Plotly,
+React and react-dom are peer dependencies the page provides.
+
 #### Tool UI events
 
 Widgets report what the user does through callback props, listed in each registry record's `callbacks`. The assistant-ui toolkit passes every one to `onEvent` as `{ type, kind, toolName, toolCallId, payload }`, and to a per-kind callback in its `callbacks` option.

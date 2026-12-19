@@ -15,6 +15,7 @@ import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './t
  * `rows` / `template` / `height` / `showModeBar` from the tool-UI schema.
  */
 export function BaselodeScatterPlotToolUI({
+  id,
   rows = [],
   xProp,
   yProp,
@@ -51,6 +52,7 @@ export function BaselodeScatterPlotToolUI({
 
   return (
     <ToolUiPlotFrame
+      uiRevision={id}
       rootRef={rootRef}
       kind="scatter"
       template={resolvedTemplate}

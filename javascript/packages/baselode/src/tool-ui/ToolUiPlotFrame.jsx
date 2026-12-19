@@ -84,6 +84,7 @@ const SELECTABLE_MODEBAR_REMOVE = ['autoScale2d'];
  */
 export function ToolUiPlotFrame({
   rootRef,
+  uiRevision,
   kind,
   template,
   title,
@@ -95,14 +96,30 @@ export function ToolUiPlotFrame({
   selectable = false,
   clickable = false,
 }) {
+  // Plotly keeps selected points by trace index; new data clears them so a
+  // selection never moves to a different sample.
+  const dataRevision = useRef({ data: undefined, count: 0 });
+  if (dataRevision.current.data !== data) {
+    dataRevision.current = { data, count: dataRevision.current.count + 1 };
+  }
+  const selectionRevision = dataRevision.current.count;
   const shownLayout = useMemo(() => {
-    if (!selectable && !clickable) return layout;
     return {
       ...layout,
+      // Keep the user's zoom and pan while the result id stays the same (new
+      // data, a theme change); a different id resets them.
+      uirevision: layout?.uirevision ?? uiRevision ?? 'baselode-tool-ui',
+      selectionrevision: selectionRevision,
+      // Series the user hid stay hidden only while the series are the same,
+      // so a hidden group never passes to another one.
+      legend: {
+        ...layout?.legend,
+        uirevision: (data || []).map((trace) => trace?.name ?? '').join('\u0000'),
+      },
       ...(selectable ? { modebar: { ...layout?.modebar, remove: SELECTABLE_MODEBAR_REMOVE } } : {}),
       ...(clickable ? { hovermode: 'closest' } : {}),
     };
-  }, [layout, selectable, clickable]);
+  }, [layout, data, selectable, clickable, uiRevision, selectionRevision]);
   const titleRef = useRef(title);
   titleRef.current = title;
   const titled = Boolean(title);

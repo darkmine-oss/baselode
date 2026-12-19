@@ -4,131 +4,34 @@
  */
 
 import { defineToolkit } from '@assistant-ui/react';
-import { Component, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import {
   BaselodeToolUiThemeProvider,
   normalizeToolUiHostTheme,
-  useHostColorScheme,
 } from '../tool-ui/hostTheme.js';
 import {
   BASELODE_TOOL_UI_CONTRACTS,
   BASELODE_TOOL_UI_KINDS,
   BASELODE_TOOL_UI_TOOL_NAMES,
   getBaselodeToolUiContract,
-  isBaselodeToolUiResultEmpty,
-  parseBaselodeToolUiResult,
   resolveBaselodeToolUiToolNames,
 } from '../tool-ui/contracts.js';
 import { BASELODE_TOOL_UI_EVENT_TYPES, describeBaselodeToolUiEvent } from '../tool-ui/events.js';
+import {
+  BaselodeToolUiResultView,
+  BaselodeToolUiState,
+  DEFAULT_STATE_MESSAGES,
+  renderDefaultState,
+  toolUiEventProps,
+} from '../tool-ui/resultView.jsx';
 
-const CALLBACK_EVENT_TYPES = BASELODE_TOOL_UI_EVENT_TYPES;
-
-const DEFAULT_STATE_MESSAGES = Object.freeze({
-  running: 'Preparing visualisation…',
-  'requires-action': 'Waiting for the tool to continue…',
-  incomplete: 'The visualisation tool did not complete.',
-  empty: 'The tool returned no visualisation data.',
-  invalid: 'The tool returned an invalid visualisation contract.',
-  error: 'The visualisation could not be rendered.',
-});
-
-function issueSummary(issues) {
-  return (issues || []).map((issue) => {
-    const path = issue.path?.length ? issue.path.join('.') : 'result';
-    return `${path}: ${issue.message}`;
-  });
-}
-
-export function BaselodeAssistantToolState({ state, message, issues = [] }) {
-  const isError = state === 'invalid' || state === 'incomplete' || state === 'error';
-  const summaries = issueSummary(issues);
-  // The same light or dark as the Tool UI cards: the nearest dark/light
-  // class, else the page's scheme.
-  const rootRef = useRef(null);
-  const scheme = useHostColorScheme(rootRef);
-  return (
-    <section
-      ref={rootRef}
-      className={`baselode-assistant-tool-state baselode-assistant-tool-state--${state}`}
-      data-baselode-theme={scheme === 'dark' ? 'baselode-dark' : 'baselode'}
-      data-baselode-tool-state={state}
-      role={isError ? 'alert' : 'status'}
-      aria-live={isError ? 'assertive' : 'polite'}
-    >
-      <p>{message || DEFAULT_STATE_MESSAGES[state] || DEFAULT_STATE_MESSAGES.error}</p>
-      {summaries.length > 0 && (
-        <details>
-          <summary>Contract details</summary>
-          <ul>
-            {summaries.map((summary) => <li key={summary}>{summary}</li>)}
-          </ul>
-        </details>
-      )}
-    </section>
-  );
-}
-
-class BaselodeToolErrorBoundary extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { error: null };
-  }
-
-  static getDerivedStateFromError(error) {
-    return { error };
-  }
-
-  componentDidUpdate(previousProps) {
-    if (this.state.error && previousProps.resetKey !== this.props.resetKey) {
-      this.setState({ error: null });
-    }
-  }
-
-  componentDidCatch(error, info) {
-    this.props.onRenderError?.(error, info);
-  }
-
-  render() {
-    if (this.state.error) {
-      return this.props.renderState({
-        state: 'error',
-        message: this.state.error?.message || DEFAULT_STATE_MESSAGES.error,
-        error: this.state.error,
-        issues: [],
-      });
-    }
-    return this.props.children;
-  }
-}
-
-function renderDefaultState(state) {
-  return <BaselodeAssistantToolState {...state} />;
-}
+// The default state card, under the name this module has always exported.
+export const BaselodeAssistantToolState = BaselodeToolUiState;
 
 function resolveStateRenderer(options) {
   return typeof options.renderState === 'function'
     ? options.renderState
     : renderDefaultState;
-}
-
-function eventProps(kind, contract, toolIdentity, options) {
-  const configured = options.callbacks?.[kind] || {};
-  const props = {};
-  for (const callbackName of contract.callbacks) {
-    const directCallback = configured[callbackName];
-    if (!directCallback && !options.onEvent) continue;
-    props[callbackName] = (payload) => {
-      directCallback?.(payload);
-      options.onEvent?.({
-        type: CALLBACK_EVENT_TYPES[callbackName] || callbackName,
-        kind,
-        toolName: toolIdentity.toolName,
-        toolCallId: toolIdentity.toolCallId,
-        payload,
-      });
-    };
-  }
-  return props;
 }
 
 function incompleteMessage(status) {
@@ -140,8 +43,7 @@ function incompleteMessage(status) {
 }
 
 export function createBaselodeAssistantToolRenderer(kind, options = {}) {
-  const contract = getBaselodeToolUiContract(kind);
-  if (!contract) {
+  if (!getBaselodeToolUiContract(kind)) {
     throw new TypeError(`Unknown Baselode Tool UI kind: ${String(kind)}`);
   }
   const payloadSource = options.payloadSource || 'result';
@@ -161,16 +63,8 @@ export function createBaselodeAssistantToolRenderer(kind, options = {}) {
   function useToolPartContent(part) {
     const status = part.status || { type: part.result === undefined ? 'running' : 'complete' };
     const payload = payloadSource === 'args' ? part.args : part.result;
-    const shouldParse = status.type === 'complete'
-      && !part.isError
-      && payload !== undefined
-      && payload !== null;
-    const parsed = useMemo(
-      () => (shouldParse ? parseBaselodeToolUiResult(kind, payload) : null),
-      [payload, shouldParse],
-    );
     const componentEventProps = useMemo(
-      () => eventProps(kind, contract, {
+      () => toolUiEventProps(kind, {
         toolName: part.toolName,
         toolCallId: part.toolCallId,
       }, options),
@@ -192,37 +86,15 @@ export function createBaselodeAssistantToolRenderer(kind, options = {}) {
         part,
       });
     }
-
-    if (payload === undefined || payload === null) {
-      return renderState({ state: 'empty', issues: [], part });
-    }
-
-    if (!parsed.success) {
-      return renderState({
-        state: 'invalid',
-        error: parsed.error,
-        issues: parsed.error.issues,
-        part,
-      });
-    }
-    if (isBaselodeToolUiResultEmpty(kind, parsed.data)) {
-      return renderState({ state: 'empty', issues: [], part });
-    }
-
-    const component = (
-      <contract.Component
-        {...parsed.data}
-        {...componentEventProps}
-      />
-    );
     return (
-      <BaselodeToolErrorBoundary
-        resetKey={payload}
+      <BaselodeToolUiResultView
+        kind={kind}
+        payload={payload}
+        eventProps={componentEventProps}
         renderState={renderState}
         onRenderError={options.onRenderError}
-      >
-        {component}
-      </BaselodeToolErrorBoundary>
+        part={part}
+      />
     );
   }
 

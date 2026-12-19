@@ -10,6 +10,7 @@ import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
 import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeTernaryPlotToolUI({
+  id,
   rows = [],
   aProp,
   bProp,
@@ -46,6 +47,7 @@ export function BaselodeTernaryPlotToolUI({
 
   return (
     <ToolUiPlotFrame
+      uiRevision={id}
       rootRef={rootRef}
       kind="ternary"
       template={resolvedTemplate}
