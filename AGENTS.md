@@ -89,3 +89,43 @@ colorway and both Plotly templates). The JavaScript package bundles
 byte-identical copies in `javascript/packages/baselode/src/data/`. Edit the
 Python copy, then run `python scripts/sync_shared_json.py`;
 `test/test_shared_json.py` fails while the copies differ.
+
+## Tests
+
+Tests check behaviour: what a function returns, what a component draws or
+reports, what a user can do. Keep them few, fast and meaningful.
+
+- **Don't test what a linter or check script can enforce.** Import style,
+  file copies staying identical, generated files being current, CSS text,
+  version strings matching: use a `--check` mode on the script that
+  generates the file (`scripts/sync_shared_json.py`,
+  `scripts/sync_tool_ui_definitions.py`,
+  `python -m baselode.datamodel.regen_schemas`) or the package checks in
+  `javascript/packages/baselode/scripts/check-package-contracts.mjs`. When a
+  sync must also fail the test suite (as AGENTS.md requires for shared JSON),
+  one test calls the script's check; never one test per file.
+- **Don't test styling.** No assertions on hex colours, fonts, pixel margins,
+  legend positions or template cosmetics, and no regex over CSS. Test
+  appearance only where it is the behaviour: a grade mapped to the right
+  colour bin, missing values in the no-data colour, a user colour map
+  applied, a toolbar that appears only when asked. Where layout matters,
+  assert the relationship ("the top margin grows when the mode bar shows",
+  "the legend sits right of the plot"), not the number. Visual layout is
+  checked by the manual "Strip-log visual coverage" workflow.
+- **Don't restate the source.** A test that a constant equals the JSON it
+  was loaded from, or that a module exports a name the type checks already
+  cover, adds nothing.
+- **Don't duplicate across languages.** When Python and JavaScript share a
+  contract, test each side's behaviour once; a parity test runs the same
+  cases through both and compares results, rather than each language
+  re-checking the other's files.
+- **Check exports by importing them,** not by searching source text.
+- **Keep fixtures small.** Use the smallest data that shows the behaviour;
+  test size limits by lowering the limit (monkeypatch) rather than building
+  data at the full limit.
+- **No wall-clock assertions.** They fail on slow runners; assert the result,
+  or count the work done.
+- **Tests must run in parallel.** CI runs `pytest -n auto`: no shared
+  temporary files, global state or ordering between tests.
+- **Prove a new check can fail.** Break the thing it guards once, locally,
+  and see the test fail before relying on it.
