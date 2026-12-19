@@ -139,8 +139,8 @@ function categoryText(value) {
 }
 
 /**
- * Top and bottom, in metres, of the rows a strip log draws: [top, bottom],
- * or null when it draws none.
+ * Top and bottom, in metres, of the rows a strip log draws: [top, bottom]
+ * (equal when every row sits at one depth), or null when it draws none.
  */
 export function stripLogDepthExtent(points) {
   let top = Infinity;
@@ -151,7 +151,7 @@ export function stripLogDepthExtent(points) {
     top = Math.min(top, placed.top);
     bottom = Math.max(bottom, placed.bottom);
   });
-  return top < bottom ? [top, bottom] : null;
+  return top <= bottom ? [top, bottom] : null;
 }
 
 // Metres covered by a set of rows, counting overlaps once.

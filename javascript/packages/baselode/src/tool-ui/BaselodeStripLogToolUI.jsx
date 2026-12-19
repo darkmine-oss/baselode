@@ -370,14 +370,19 @@ export function StripLogTrack({
   // In a multi-hole strip log a hole draws what it has: one of a two-curve
   // track's assays as a single curve, and categories recorded only at single
   // depths as a point log, instead of an empty track.
+  // A hole with none of a multi-assay track's assays draws nothing, never
+  // the track's own property in their place.
+  const lacksAssays = choiceHole !== hole && isMulti && Boolean(series?.length) && drawnSeries?.length === 0;
+  const loneAssay = choiceHole !== hole && chartType === 'two-curve' && drawnSeries?.length === 1
+    ? drawnSeries[0]
+    : null;
   let drawnChartType = chartType;
-  if (choiceHole !== hole && chartType === 'two-curve' && drawnSeries?.length === 1) {
-    drawnChartType = 'multi-line';
+  if (loneAssay) {
+    drawnChartType = 'line';
   } else if (choiceHole !== hole && chartType === 'categorical' && isCategorical
     && points.length && points.every((point) => point.from === point.to)) {
     drawnChartType = 'point-log';
   }
-  const drawnStackedAssay = isStackedAssay || drawnChartType === 'multi-line';
 
   // Colour-by: join the numeric track to a separate categorical column's
   // intervals at their mid-depths. Only for single numeric tracks.
@@ -394,6 +399,7 @@ export function StripLogTrack({
   }, [hole, isMulti, isCategorical, categoricalCols, track.colorBy, categoryColours]);
 
   const plotConfig = useMemo(() => {
+    if (lacksAssays) return { data: [], layout: {} };
     // Point log renders the categorical interval points (category in `val`,
     // mid-depth in `z`) via the structural builder instead of bands.
     const nextConfig = drawnChartType === 'point-log' && isCategorical
@@ -406,13 +412,14 @@ export function StripLogTrack({
           template: resolvePlotTemplate(template),
         })
       : buildPlotConfig({
-          points,
+          // A lone two-curve assay draws as one curve on the track's scale.
+          points: loneAssay ? loneAssay.points : points,
           isCategorical,
-          property: track.label || track.property,
+          property: loneAssay ? loneAssay.property : track.label || track.property,
           chartType: drawnChartType,
           colourMap: categoryColours?.colourMap ?? track.colourMap,
           template: resolvePlotTemplate(template),
-          meta,
+          meta: loneAssay ? propertyMeta?.[loneAssay.property] : meta,
           colorBy,
           graded,
           series: drawnSeries,
@@ -430,7 +437,7 @@ export function StripLogTrack({
       // Legends are drawn by the widget in one style, not inside the chart.
       layout: applyDepthRange({ ...layout, showlegend: false }, depthRange),
     };
-  }, [categoryColours, chartType, drawnChartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, drawnSeries, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  }, [categoryColours, chartType, drawnChartType, lacksAssays, loneAssay, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, drawnSeries, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
   // The categories this track drew, read from its traces: a colour-by
   // chart's include any uncategorised points.
   const categoryLegend = useMemo(() => {
@@ -581,8 +588,8 @@ export function StripLogTrack({
       let from = cd[0];
       let to = cd[1];
       let value = isCategorical ? point.data?.name : point.x;
-      let property = track.property;
-      if (drawnStackedAssay) {
+      let property = loneAssay ? loneAssay.property : track.property;
+      if (isStackedAssay) {
         [value, from, to] = cd;
         property = point.data?.name || track.property;
       } else if (chartType === 'composition') {
@@ -666,7 +673,8 @@ export function StripLogTrack({
     track.property,
     trackLabel,
     isCategorical,
-    drawnStackedAssay,
+    isStackedAssay,
+    loneAssay,
     drawnChartType,
     chartType,
   ]);

@@ -175,10 +175,12 @@ describe('BaselodeStripLogGridToolUI multi-assay tracks', () => {
         { createNodeMock: nodeMock },
       );
     });
-    const names = latestDraws().map(({ data }) => data.map((trace) => trace.name).filter(Boolean));
-    expect(names[0]).toEqual(expect.arrayContaining(['au', 'cu']));
-    expect(names[1]).toContain('au');
-    expect(names[1]).not.toContain('zn');
+    const [a, b] = latestDraws();
+    expect(a.data.map((trace) => trace.name)).toEqual(expect.arrayContaining(['au', 'cu']));
+    // Hole B has no Cu: it draws its Au (0.3, 0.4), never its Zn (7, 8).
+    const drawnB = b.data.flatMap((trace) => trace.x || []);
+    expect(drawnB).toEqual(expect.arrayContaining([0.3, 0.4]));
+    expect(drawnB).not.toContain(7);
   });
 });
 
@@ -244,6 +246,44 @@ describe('BaselodeStripLogGridToolUI holes with different data', () => {
     });
     const menus = renderer.root.findAll((node) => node.props?.assays && Array.isArray(node.props.assays.selected));
     expect(menus.map((menu) => menu.props.assays.selected)).toEqual([['au', 'cu'], ['au', 'cu']]);
+  });
+});
+
+describe('BaselodeStripLogGridToolUI holes missing assays', () => {
+  async function draw(assayHoles, track) {
+    await act(async () => {
+      create(<BaselodeStripLogGridToolUI id="assays" holes={assayHoles} tracks={[track]} />, { createNodeMock: nodeMock });
+    });
+    return Plotly.react.mock.calls;
+  }
+
+  it('draws nothing in a hole with none of the chosen assays', async () => {
+    const calls = await draw([
+      { id: 'A', points: [{ from: 0, to: 2, au: 0.1, cu: 1, zn: 4 }] },
+      { id: 'B', points: [{ from: 0, to: 2, au: 0.3 }] },
+    ], { id: 'm', property: 'au', chartType: 'multi-line', multiProps: ['cu', 'zn'] });
+    const names = calls.flatMap(([, data]) => data.map((trace) => trace.name));
+    expect(new Set(calls.map(([target]) => target)).size).toBe(1);
+    expect(names).not.toContain('au');
+  });
+
+  it('draws a lone two-curve assay as one curve on the same scale', async () => {
+    const calls = await draw([
+      { id: 'A', points: [{ from: 0, to: 2, au: 0.1, cu: 1 }] },
+      { id: 'B', points: [{ from: 0, to: 2, cu: 3 }] },
+    ], { id: 'pair', property: 'au', chartType: 'two-curve', multiProps: ['au', 'cu'], logScale: true });
+    const [, lone] = latestDraws();
+    expect(lone.layout.xaxis.type).toBe('log');
+    expect(lone.data.flatMap((trace) => trace.x)).toContain(3);
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('shares a window when every sample sits at one depth', async () => {
+    await draw([
+      { id: 'A', points: [{ depth: 50, lith: 'SH' }] },
+      { id: 'B', points: [{ depth: 50, lith: 'BIF' }] },
+    ], { id: 'lith', property: 'lith', chartType: 'point-log' });
+    for (const { layout } of latestDraws()) expect(layout.yaxis.range).toEqual([50, 0]);
   });
 });
 
