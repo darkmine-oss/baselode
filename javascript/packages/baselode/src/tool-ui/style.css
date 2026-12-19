@@ -162,9 +162,17 @@
 @supports (grid-template-rows: subgrid) {
   .baselode-tool-strip-log__track {
     display: grid;
+    /* One column held to the track's width: an auto column would grow to
+       fit a chart drawn earlier at a wider size, and the track's contents
+       would then spill out of it and never shrink back. */
+    grid-template-columns: minmax(0, 1fr);
     grid-row: span 3;
     grid-template-rows: subgrid;
     row-gap: 0;
+  }
+
+  .baselode-tool-strip-log__track > * {
+    min-width: 0;
   }
 
   .baselode-tool-strip-log__head {
@@ -190,6 +198,9 @@
      narrow track. */
   position: relative;
   display: flex;
+  /* A track too narrow for both puts the gear under the dropdown rather
+     than past the track's edge. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 10px 14px 4px;

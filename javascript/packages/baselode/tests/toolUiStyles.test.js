@@ -17,4 +17,19 @@ describe('Tool UI stylesheet', () => {
     expect(rules.length).toBeGreaterThan(5);
     for (const rule of rules) expect(toolUi).toContain(rule);
   });
+
+  it('keeps strip-log track contents inside the track when it narrows', () => {
+    const css = read('../src/tool-ui/style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (selector) => {
+      const at = css.indexOf(`${selector} {`);
+      expect(at).toBeGreaterThan(-1);
+      return css.slice(at, css.indexOf('}', at));
+    };
+    const subgrid = css.slice(css.indexOf('@supports (grid-template-rows: subgrid)'));
+    const track = subgrid.slice(subgrid.indexOf('.baselode-tool-strip-log__track {'));
+    // An auto column grows to fit a chart drawn at an earlier, wider size.
+    expect(track.slice(0, track.indexOf('}'))).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(subgrid).toMatch(/\.baselode-tool-strip-log__track > \* \{\s*min-width: 0;/);
+    expect(rule('.baselode-tool-strip-log__controls')).toMatch(/flex-wrap:\s*wrap/);
+  });
 });
