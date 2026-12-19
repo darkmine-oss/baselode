@@ -14,6 +14,7 @@ Needs the ``toolui`` extra (``pip install baselode[toolui]``), which provides
 
 import json
 import math
+import sys
 
 import baselode.tool_ui.definitions
 
@@ -73,6 +74,11 @@ def _json_issues(value, parts, issues):
     if value is None or isinstance(value, (bool, str)):
         return
     if isinstance(value, int):
+        if abs(value) > sys.float_info.max:
+            issues.append({
+                "path": _path(parts),
+                "message": "integer is too large for a JSON number; the browser reads it as infinity",
+            })
         return
     if isinstance(value, float):
         if not math.isfinite(value):
@@ -137,13 +143,94 @@ def _raster_issues(payload, issues):
             })
 
 
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _id_key(value):
+    # JavaScript compares ids by value and type: 1 equals 1.0 but not "1".
+    return ("number", float(value)) if _number(value) else ("other", value)
+
+
+def _scene_issues(payload, issues):
+    drillholes = payload.get("drillholes")
+    options = drillholes.get("options") if isinstance(drillholes, dict) else None
+    if isinstance(options, dict):
+        variable = options.get("selectedAssayVariable")
+        if isinstance(variable, str) and variable and options.get("assayIntervalsByHole") is None:
+            issues.append({
+                "path": "drillholes.options.assayIntervalsByHole",
+                "message": "selectedAssayVariable needs assayIntervalsByHole.",
+            })
+    logs = payload.get("stripLogs")
+    holes = drillholes.get("holes") if isinstance(drillholes, dict) else None
+    hole_ids = {
+        _id_key(hole.get("id")) for hole in (holes if isinstance(holes, list) else [])
+        if isinstance(hole, dict) and (isinstance(hole.get("id"), str) or _number(hole.get("id")))
+    }
+    for index, log in enumerate(logs if isinstance(logs, list) else []):
+        hole_id = log.get("holeId") if isinstance(log, dict) else None
+        if (isinstance(hole_id, str) or _number(hole_id)) and _id_key(hole_id) not in hole_ids:
+            # Strip logs find their hole by exact id, type included.
+            issues.append({
+                "path": f"stripLogs[{index}].holeId",
+                "message": "holeId matches no drillhole id (ids must be equal, with the same type).",
+            })
+        depths = log.get("depths") if isinstance(log, dict) else None
+        values = log.get("values") if isinstance(log, dict) else None
+        if not (isinstance(depths, list) and isinstance(values, list)):
+            continue
+        if len(depths) != len(values):
+            issues.append({
+                "path": f"stripLogs[{index}].values",
+                "message": "depths and values must have the same length.",
+            })
+        elif len(depths) >= 2 and sum(depth is not None and value is not None for depth, value in zip(depths, values)) < 2:
+            # The scene drops pairs with a missing depth or value and needs two left.
+            issues.append({
+                "path": f"stripLogs[{index}].values",
+                "message": "A strip log needs at least two depths with values.",
+            })
+    overlays = payload.get("rasterOverlays")
+    for index, overlay in enumerate(overlays if isinstance(overlays, list) else []):
+        bounds = overlay.get("bounds") if isinstance(overlay, dict) else None
+        if not isinstance(bounds, dict):
+            continue
+        edges = [bounds.get(key) for key in ("minX", "minY", "maxX", "maxY")]
+        if not all(_number(edge) for edge in edges):
+            # Only { x, y, width, height } can match; the JSON Schema checks it.
+            continue
+        min_x, min_y, max_x, max_y = edges
+        # The scene reads { x, y, width, height } whenever width or height is
+        # given, or x without maxX, so check that form then.
+        sized_form = "width" in bounds or "height" in bounds or ("x" in bounds and "maxX" not in bounds)
+        if sized_form:
+            sized = (
+                all(_number(bounds.get(key)) and bounds.get(key) > 0 for key in ("width", "height"))
+                and all(key not in bounds or _number(bounds[key]) for key in ("x", "y"))
+            )
+            if not sized:
+                issues.append({
+                    "path": f"rasterOverlays[{index}].bounds",
+                    "message": "Raster bounds with width or height need a positive width and height "
+                               "(and numeric x and y when given).",
+                })
+        elif not (max_x > min_x and max_y > min_y):
+            issues.append({
+                "path": f"rasterOverlays[{index}].bounds",
+                "message": "Raster bounds must have maxX > minX and maxY > minY.",
+            })
+
+
 def validate_tool_ui_payload(kind, payload):
     """Return the problems the widget would reject a payload for.
 
     First checks that every value can be written as JSON (no NaN, NumPy or
     pandas values); if so, checks the JSON against the widget's JSON Schema
-    and the two rules the schema cannot express (raster band shapes and
-    increasing stretch limits).
+    and the rules the schema cannot express: raster band shapes and
+    increasing stretch limits; for the 3D scene, colour intervals for the
+    selected property, strip logs on a drillhole of the scene with two or
+    more depths with values and one value per depth, and overlay bounds the scene can read.
 
     Parameters
     ----------
@@ -179,6 +266,8 @@ def validate_tool_ui_payload(kind, payload):
         issues.append({"path": _path(detail.absolute_path), "message": message})
     if kind == "geophysics-raster" and isinstance(payload, dict):
         _raster_issues(payload, issues)
+    if kind == "3d-scene" and isinstance(payload, dict):
+        _scene_issues(payload, issues)
     return issues
 
 

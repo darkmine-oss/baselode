@@ -324,13 +324,183 @@
                 "type": "array",
                 "items": {
                   "type": "object",
+                  "properties": {
+                    "id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "description": "Hole id. Strip logs, structural discs and colour intervals find their hole by it."
+                    },
+                    "project": {
+                      "description": "Project or tenement the hole belongs to.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "points": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "description": "Easting, in projected map metres."
+                          },
+                          "y": {
+                            "type": "number",
+                            "description": "Northing, in projected map metres."
+                          },
+                          "z": {
+                            "type": "number",
+                            "description": "Elevation in metres, z up."
+                          },
+                          "md": {
+                            "description": "Measured depth along the hole in metres. When any point lacks it, depths are measured along the trace from the collar instead.",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "z"
+                        ],
+                        "additionalProperties": {},
+                        "description": "A point on the hole trace, collar first. Other keys are kept as point properties."
+                      },
+                      "description": "Desurveyed trace, collar first. A hole needs two distinct points to be drawn as a tube."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "points"
+                  ],
                   "additionalProperties": {}
                 },
-                "description": "Holes to draw: each { id, project?, points: [{ x, y, z, md, ...properties }] } in projected map coordinates (metres), z up. md is the measured depth along the hole in metres; structural discs and strip logs are placed by it. Send at most 200 holes and 20,000 trace points in all."
+                "description": "Holes to draw, in projected map coordinates (metres), z up. md is the measured depth along the hole in metres; structural discs and strip logs are placed by it. Send at most 200 holes and 20,000 trace points in all."
               },
               "options": {
-                "description": "Drawing options. To colour holes by a property give selectedAssayVariable (the property) and assayIntervalsByHole: { holeId: [{ from, to, value }] } with depths in metres; add isCategoricalVariable: true for codes such as lithology. Point properties alone do not colour holes.",
+                "description": "Drawing options. To colour holes by a property give selectedAssayVariable (the property) and assayIntervalsByHole; add isCategoricalVariable: true for codes such as lithology.",
                 "type": "object",
+                "properties": {
+                  "selectedAssayVariable": {
+                    "description": "Property to colour the holes by. Needs assayIntervalsByHole. Use __HAS_ASSAY__ to colour only where any interval exists.",
+                    "type": "string"
+                  },
+                  "assayIntervalsByHole": {
+                    "description": "Colour intervals per hole: { holeId: [{ from, to, value }] }. Keys match hole ids, ignoring case and surrounding spaces. Point properties alone do not colour holes.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "number",
+                            "description": "Top of the interval, metres along the hole."
+                          },
+                          "to": {
+                            "type": "number",
+                            "description": "Bottom of the interval, metres along the hole. Intervals with to <= from are not drawn."
+                          },
+                          "value": {
+                            "description": "Value of the selected property: a number, or a code when isCategoricalVariable is true. Null or empty values are not drawn. Not needed with __HAS_ASSAY__.",
+                            "type": [
+                              "string",
+                              "number",
+                              "boolean",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    }
+                  },
+                  "isCategoricalVariable": {
+                    "description": "true for codes such as lithology: one colour per value instead of a colour ramp.",
+                    "type": "boolean"
+                  },
+                  "categoryColorMap": {
+                    "description": "Hex colour for each category value, e.g. #c0392b. Other categories get generated colours.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+                    }
+                  },
+                  "categoryOrder": {
+                    "description": "Order of categories in the legend.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "palette": {
+                    "description": "Hex colours, low to high, for the numeric colour ramp.",
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+                    }
+                  },
+                  "scaleMode": {
+                    "description": "How numeric values map to colours (default quantile). log needs positive values.",
+                    "type": "string",
+                    "enum": [
+                      "quantile",
+                      "linear",
+                      "log"
+                    ]
+                  },
+                  "continuous": {
+                    "description": "Smooth colour ramp instead of colour classes.",
+                    "type": "boolean"
+                  },
+                  "bins": {
+                    "description": "Number of colour classes, 2 to 64 (default: palette length).",
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 64
+                  },
+                  "radius": {
+                    "description": "Tube radius in metres. Defaults to a size suited to the hole lengths.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "screenPixels": {
+                    "description": "Draw tubes with this radius in screen pixels at any zoom (0, the default, keeps the radius in metres).",
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "labels": {
+                    "description": "Show hole id labels (default true).",
+                    "type": "boolean"
+                  },
+                  "collars": {
+                    "description": "Show collar markers (default true).",
+                    "type": "boolean"
+                  },
+                  "dropLines": {
+                    "description": "Draw a vertical line from each collar to one shared level (default false).",
+                    "type": "boolean"
+                  }
+                },
                 "additionalProperties": {}
               }
             },
@@ -339,10 +509,80 @@
             ]
           },
           "stripLogs": {
-            "description": "Strip logs drawn beside holes: each { holeId, depths, values, options? } where holeId matches a drillhole id and depths (metres along the hole) and values are parallel numeric arrays of at least two pairs. options: panelWidth, lateralOffset, color, valueMin, valueMax. Send at most 50 strip logs.",
+            "description": "Strip logs drawn beside holes, each a numeric log against depth. Needs drillholes. Send at most 50 strip logs.",
             "type": "array",
             "items": {
               "type": "object",
+              "properties": {
+                "holeId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Id of a hole in drillholes.holes to draw beside: equal to its id, with the same type."
+                },
+                "depths": {
+                  "minItems": 2,
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "description": "Measured depths in metres along the hole, one per value."
+                },
+                "values": {
+                  "minItems": 2,
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "description": "Numeric values, one per depth. Null values are skipped; at least two pairs must remain."
+                },
+                "options": {
+                  "description": "Panel options.",
+                  "type": "object",
+                  "properties": {
+                    "panelWidth": {
+                      "description": "Width of the log panel, in metres.",
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "lateralOffset": {
+                      "description": "Distance of the panel from the hole, in metres.",
+                      "type": "number"
+                    },
+                    "color": {
+                      "description": "Line colour (CSS colour).",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "valueMin": {
+                      "description": "Value at the hole side of the panel (default: lowest value).",
+                      "type": "number"
+                    },
+                    "valueMax": {
+                      "description": "Value at the far side of the panel (default: highest value).",
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": {}
+                }
+              },
+              "required": [
+                "holeId",
+                "depths",
+                "values"
+              ],
               "additionalProperties": {}
             }
           },
@@ -354,13 +594,140 @@
                 "type": "array",
                 "items": {
                   "type": "object",
-                  "additionalProperties": {}
+                  "properties": {
+                    "hole_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "description": "Id of the hole the measurement is on, ignoring case and surrounding spaces."
+                    },
+                    "depth": {
+                      "description": "Measured depth along the hole, in metres.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "mid": {
+                      "description": "Used as the depth when depth is missing.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "dip": {
+                      "description": "Dip in degrees from horizontal, 0 to 90.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "azimuth": {
+                      "description": "Dip direction in degrees clockwise from north, 0 to 360.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "alpha": {
+                      "description": "Core alpha angle in degrees; used instead of dip and azimuth when given.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "beta": {
+                      "description": "Core beta angle in degrees (default 0), used with alpha.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "structure_type": {
+                      "description": "Kind of structure, e.g. joint, fault, bedding; sets the disc colour.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "comments": {
+                      "description": "Note shown when the disc is clicked.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "hole_id"
+                  ],
+                  "additionalProperties": {},
+                  "description": "One measurement. Rows without a depth, or without dip and azimuth or alpha, are not drawn."
                 },
-                "description": "Structural measurements: each { hole_id, depth, dip, azimuth, structure_type?, ... }, with depth in metres along the hole. Send at most 2,000."
+                "description": "Structural measurements, placed on the drillholes by hole_id and depth. Send at most 2,000."
               },
               "options": {
-                "description": "Disc options, e.g. radius, opacity, colorMap.",
+                "description": "Disc options.",
                 "type": "object",
+                "properties": {
+                  "radius": {
+                    "description": "Disc radius in metres (default 5).",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "discThickness": {
+                    "description": "Disc thickness in metres (default 0.2).",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "opacity": {
+                    "description": "Disc opacity from 0 to 1 (default 0.7).",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "colorMap": {
+                    "description": "Colour per structure_type, keyed in lower case, e.g. { fault: \"#e74c3c\" }. Types not in the map are grey.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "maxDiscs": {
+                    "description": "Most discs to draw (default 3000); more are thinned evenly.",
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "betaZeroAxis": {
+                    "description": "Reference axis beta is measured from (default B).",
+                    "type": "string",
+                    "enum": [
+                      "B",
+                      "R"
+                    ]
+                  },
+                  "betaHandedness": {
+                    "description": "1 (default) or -1 to measure beta the other way round.",
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "const": 1
+                      },
+                      {
+                        "type": "number",
+                        "const": -1
+                      }
+                    ]
+                  }
+                },
                 "additionalProperties": {}
               },
               "visible": {
@@ -380,9 +747,44 @@
                 "type": "array",
                 "items": {
                   "type": "object",
-                  "additionalProperties": {}
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "description": "Block centre easting, in metres."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Block centre northing, in metres."
+                    },
+                    "z": {
+                      "type": "number",
+                      "description": "Block centre elevation, in metres."
+                    },
+                    "dx": {
+                      "description": "Block size along x, in metres (default 1).",
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "dy": {
+                      "description": "Block size along y, in metres (default 1).",
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "dz": {
+                      "description": "Block size along z, in metres (default 1).",
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "additionalProperties": {},
+                  "description": "One block. Other keys are its properties."
                 },
-                "description": "Block rows: each { x, y, z, dx, dy, dz, ...properties }, centres and sizes in metres. Send at most 20,000 blocks."
+                "description": "Block rows: centres and sizes in metres, plus properties. Send at most 20,000 blocks."
               },
               "selectedProperty": {
                 "type": "string",
@@ -392,11 +794,78 @@
               "stats": {
                 "description": "Colour scale for the selected property: { type: numeric, min, max } or { type: categorical, categories } (categories in colour order). Computed from data when omitted. Missing values are drawn grey.",
                 "type": "object",
+                "properties": {
+                  "type": {
+                    "description": "Kind of colour scale.",
+                    "type": "string",
+                    "enum": [
+                      "numeric",
+                      "categorical"
+                    ]
+                  },
+                  "min": {
+                    "description": "Lowest value of a numeric scale. Computed from data when missing.",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max": {
+                    "description": "Highest value of a numeric scale. Computed from data when missing.",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "categories": {
+                    "description": "Categories of a categorical scale, in colour order.",
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  }
+                },
                 "additionalProperties": {}
               },
               "options": {
-                "description": "Drawing options: opacity, and autoCenter (default true, which moves the model to the origin; set false when blocks share map coordinates with drillholes).",
+                "description": "Drawing options.",
                 "type": "object",
+                "properties": {
+                  "opacity": {
+                    "description": "Block opacity from 0 to 1 (default 1).",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "autoCenter": {
+                    "description": "Move the model to the origin (default true). Set false when blocks share map coordinates with drillholes.",
+                    "type": "boolean"
+                  },
+                  "offset": {
+                    "description": "Shift added to every block, in metres; replaces autoCenter.",
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "description": "Shift along x (default 0).",
+                        "type": "number"
+                      },
+                      "y": {
+                        "description": "Shift along y (default 0).",
+                        "type": "number"
+                      },
+                      "z": {
+                        "description": "Shift along z (default 0).",
+                        "type": "number"
+                      }
+                    },
+                    "additionalProperties": {}
+                  }
+                },
                 "additionalProperties": {}
               }
             },
@@ -440,9 +909,65 @@
                   "description": "Where the image comes from."
                 },
                 "bounds": {
-                  "type": "object",
-                  "additionalProperties": {},
-                  "description": "Map extent: { minX, minY, maxX, maxY } or { x, y, width, height }, in scene coordinates."
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "minX": {
+                          "type": "number",
+                          "description": "West edge."
+                        },
+                        "minY": {
+                          "type": "number",
+                          "description": "South edge."
+                        },
+                        "maxX": {
+                          "type": "number",
+                          "description": "East edge; greater than minX."
+                        },
+                        "maxY": {
+                          "type": "number",
+                          "description": "North edge; greater than minY."
+                        }
+                      },
+                      "required": [
+                        "minX",
+                        "minY",
+                        "maxX",
+                        "maxY"
+                      ],
+                      "additionalProperties": {}
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "description": "West edge (default 0).",
+                          "type": "number"
+                        },
+                        "y": {
+                          "description": "South edge (default 0).",
+                          "type": "number"
+                        },
+                        "width": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "Width, in scene units."
+                        },
+                        "height": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "Height, in scene units."
+                        }
+                      },
+                      "required": [
+                        "width",
+                        "height"
+                      ],
+                      "additionalProperties": {}
+                    }
+                  ],
+                  "description": "Map extent in scene coordinates: { minX, minY, maxX, maxY } or { x, y, width, height }. Bounds with width or height are read as the second form."
                 },
                 "elevation": {
                   "description": "Height of the image plane (z).",
@@ -450,7 +975,9 @@
                 },
                 "opacity": {
                   "description": "Opacity from 0 to 1.",
-                  "type": "number"
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
                 },
                 "visible": {
                   "description": "Show the overlay (default true).",
@@ -474,6 +1001,84 @@
               "viewState": {
                 "description": "A camera view saved from the scene (getViewState) to restore; overrides framing.",
                 "type": "object",
+                "properties": {
+                  "camera": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "description": "Easting, in metres."
+                      },
+                      "y": {
+                        "type": "number",
+                        "description": "Northing, in metres."
+                      },
+                      "z": {
+                        "type": "number",
+                        "description": "Elevation, in metres (z up)."
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "z"
+                    ],
+                    "additionalProperties": {},
+                    "description": "Camera position."
+                  },
+                  "target": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "description": "Easting, in metres."
+                      },
+                      "y": {
+                        "type": "number",
+                        "description": "Northing, in metres."
+                      },
+                      "z": {
+                        "type": "number",
+                        "description": "Elevation, in metres (z up)."
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "z"
+                    ],
+                    "additionalProperties": {},
+                    "description": "Point the camera looks at."
+                  },
+                  "up": {
+                    "description": "Camera up direction (the scene keeps z up).",
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "description": "Easting, in metres."
+                      },
+                      "y": {
+                        "type": "number",
+                        "description": "Northing, in metres."
+                      },
+                      "z": {
+                        "type": "number",
+                        "description": "Elevation, in metres (z up)."
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "z"
+                    ],
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "camera",
+                  "target"
+                ],
                 "additionalProperties": {}
               },
               "fitToBounds": {

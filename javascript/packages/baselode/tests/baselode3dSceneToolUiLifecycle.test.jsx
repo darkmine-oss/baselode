@@ -63,7 +63,7 @@ vi.mock('../src/viz/rasterOverlayScene.js', async (importOriginal) => ({
 }));
 
 import Baselode3DScene from '../src/viz/baselode3dScene.js';
-import { Baselode3DSceneToolUI } from '../src/tool-ui/Baselode3DSceneToolUI.jsx';
+import { Baselode3DSceneToolUI, withMeasuredDepths } from '../src/tool-ui/Baselode3DSceneToolUI.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -653,5 +653,49 @@ describe('Baselode3DScene.dispose', async () => {
 
   it('is the mocked class in the Tool UI tests above', () => {
     expect(Baselode3DScene).not.toBe(RealScene);
+  });
+});
+
+describe('withMeasuredDepths', () => {
+  it('keeps holes whose points all have md', () => {
+    const hole = { id: 'A', points: [{ x: 0, y: 0, z: 0, md: 5 }, { x: 0, y: 0, z: -10, md: 15 }] };
+    expect(withMeasuredDepths([hole])[0]).toBe(hole);
+  });
+
+  it('measures depths along the trace from the collar, as the tubes do', () => {
+    const [hole] = withMeasuredDepths([{
+      id: 'A',
+      au: 1,
+      points: [{ x: 0, y: 0, z: 0, md: 2, cu: 3 }, { x: 0, y: 0, z: -30, md: null }, { x: 40, y: 0, z: -30 }],
+    }]);
+    expect(hole.au).toBe(1);
+    expect(hole.points.map((point) => point.md)).toEqual([2, 32, 72]);
+    expect(hole.points[0].cu).toBe(3);
+  });
+
+  it('reports a malformed trace as a scene error and still draws the other layers', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const renderer = await render({
+      id: 'scene',
+      drillholes: { holes: [{ id: 'A', points: [null, { x: 0, y: 0, z: -10 }] }] },
+      blocks: { data: [{ x: 0, y: 0, z: 0, au: 1 }], selectedProperty: 'au' },
+    });
+    const scene = instances.at(-1);
+    expect(scene.calls.some(([name]) => name === 'setBlocks')).toBe(true);
+    expect(JSON.stringify(renderer.toJSON())).toContain('Scene error');
+    error.mockRestore();
+    await act(async () => renderer.unmount());
+  });
+
+  it('places structures and strip logs on the filled depths', async () => {
+    const renderer = await render({
+      id: 'scene',
+      drillholes: { holes: [{ id: 'A', points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -100 }] }] },
+      structuralDiscs: { structures: [{ hole_id: 'A', depth: 50, dip: 45, azimuth: 90 }] },
+    });
+    const scene = instances.at(-1);
+    const call = scene.calls.find(([name]) => name === 'setStructuralDiscs');
+    expect(call[2][0].points.map((point) => point.md)).toEqual([0, 100]);
+    await act(async () => renderer.unmount());
   });
 });

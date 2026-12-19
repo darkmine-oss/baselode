@@ -158,6 +158,20 @@ describe('buildDrillholeColorLayer', () => {
 });
 
 describe('buildDrillholeColorLayer edge cases', () => {
+  it('treats null and blank numeric values as no data, not zero', () => {
+    const layer = buildDrillholeColorLayer(meta(), {
+      mode: 'numeric', scaleMode: 'linear', depthTexels: 16,
+      intervalsByHole: { DDH001: [
+        { from: 0, to: 25, value: null }, { from: 25, to: 50, value: ' ' },
+        { from: 50, to: 75, value: 5 }, { from: 75, to: 100, value: 10 },
+      ] },
+    });
+    expect(layer.intervalData[0]).toBe(-1);
+    expect(layer.intervalData[5]).toBe(-1);
+    expect(layer.intervalData[8]).toBeCloseTo(0);
+    expect(layer.intervalData[15]).toBeCloseTo(1);
+  });
+
   it('falls back to a linear scale when a log scale has no positive values', () => {
     const layer = buildDrillholeColorLayer(meta(), {
       mode: 'numeric', scaleMode: 'log', depthTexels: 16,

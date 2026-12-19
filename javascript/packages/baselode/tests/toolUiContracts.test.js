@@ -71,7 +71,7 @@ describe('published Tool UI schema contracts', () => {
 
     const populatedScene = parseBaselodeToolUiResult('3d-scene', {
       id: 'scene-1',
-      drillholes: { holes: [{ id: 'BLDD001' }] },
+      drillholes: { holes: [{ id: 'BLDD001', points: [{ x: 0, y: 0, z: 0 }] }] },
     });
     expect(populatedScene.success).toBe(true);
     expect(isBaselodeToolUiResultEmpty('3d-scene', populatedScene.data)).toBe(false);

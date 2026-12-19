@@ -101,6 +101,29 @@ def built_payloads():
 
 VALID = [
     ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": "DH1", "points": [{"x": 0, "y": 0, "z": 0, "md": 0}]}]}}),
+    ("3d-scene", {
+        "id": "x",
+        "drillholes": {
+            "holes": [{"id": "DH1", "points": [{"x": 0, "y": 0, "z": 0, "md": 0, "au": 1.5},
+                                               {"x": 0, "y": 0, "z": -20, "md": 20}]}],
+            "options": {"selectedAssayVariable": "__HAS_ASSAY__", "assayIntervalsByHole": {"dh1": [{"from": 0, "to": 5}]}},
+        },
+        "stripLogs": [{"holeId": "DH1", "depths": [0, 10, 20], "values": [1, None, 3]}],
+    }),
+    ("3d-scene", {
+        "id": "y",
+        "drillholes": {"holes": [{"id": 7, "points": [{"x": 0, "y": 0, "z": 0}, {"x": 0, "y": 0, "z": -5}]}]},
+        "stripLogs": [{"holeId": 7.0, "depths": [0, 5], "values": [1, 2]}],
+        "structuralDiscs": {"structures": [{"hole_id": "DH1", "depth": 5, "dip": None, "azimuth": None, "alpha": 30}]},
+        "blocks": {"data": [{"x": 0, "y": 0, "z": 0, "dx": 5, "au": None}], "selectedProperty": "au",
+                   "stats": {"type": "numeric", "min": None, "max": None}},
+        "rasterOverlays": [
+            {"source": {"type": "url", "url": "tmi.png"}, "bounds": {"minX": 0, "minY": 0, "maxX": 10, "maxY": 5}},
+            {"source": {"type": "url", "url": "tmi.png"}, "bounds": {"minX": 5, "minY": 0, "maxX": 1, "maxY": 5,
+                                                                    "width": 4, "height": 5}},
+        ],
+        "camera": {"viewState": {"camera": {"x": 1, "y": 1, "z": 1}, "target": {"x": 0, "y": 0, "z": 0}}},
+    }),
     ("strip-log", {"id": "x", "hole": {"id": "DH1", "points": [{"from": 0, "to": 1, "cu": 2}]},
                    "tracks": [{"property": "cu"}], "depthRange": [0, 10]}),
     ("geophysics-raster", {"id": "x", "raster": {"data": [[[1, None], [3, 4]]]},
@@ -117,6 +140,44 @@ INVALID = [
     ("scatter-plot", {"id": "x", "rows": [], "xProp": "a", "yProp": "b", "markerOpacity": 2}, "markerOpacity"),
     ("histogram-plot", {"id": "", "rows": [], "prop": "a"}, "id"),
     ("3d-scene", {"id": "x", "background": "grey"}, "background"),
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": "DH1", "points": [{"x": "0", "y": 0, "z": 0}]}]}},
+     "drillholes.holes[0].points[0].x"),
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"points": [{"x": 0, "y": 0, "z": 0}]}]}}, "drillholes.holes[0]"),
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": "DH1", "points": [{"x": 0, "y": 0, "z": 0}]}], "options": {"selectedAssayVariable": "au"}}},
+     "drillholes.options.assayIntervalsByHole"),
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": "DH1", "points": [{"x": 0, "y": 0, "z": 0}]}]},
+                  "stripLogs": [{"holeId": "DH1", "depths": [0, 1, 2], "values": [1, 2]}]}, "stripLogs[0].values"),
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": "DH1", "points": [{"x": 0, "y": 0, "z": 0}]}]},
+                  "stripLogs": [{"holeId": "DH1", "depths": [0, 10], "values": [1, None]}]},
+     "stripLogs[0].values"),
+    ("3d-scene", {"id": "x", "stripLogs": [{"holeId": "DH1", "depths": [0, 10], "values": [1, 2]}]},
+     "stripLogs[0].holeId"),
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": [], "points": [{"x": 0, "y": 0, "z": 0}]}]}},
+     "drillholes.holes[0].id"),
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": 7, "points": [{"x": 0, "y": 0, "z": 0}]}]},
+                  "stripLogs": [{"holeId": "7", "depths": [0, 10], "values": [1, 2]}]},
+     "stripLogs[0].holeId"),
+    ("3d-scene", {"id": "x", "rasterOverlays": [{"source": {"type": "url", "url": "u"},
+                                                "bounds": {"minX": 0, "minY": 0, "maxX": 9, "maxY": 9, "width": 0}}]},
+     "rasterOverlays[0].bounds"),
+    ("3d-scene", {"id": "x", "rasterOverlays": [{"source": {"type": "url", "url": "u"},
+                                                "bounds": {"minX": 0, "minY": 0, "maxX": 9, "maxY": 9, "height": 4}}]},
+     "rasterOverlays[0].bounds"),
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": "DH1", "points": [{"x": 0, "y": 0, "z": 0}]}],
+                                          "options": {"palette": ["#fff", "red"]}}},
+     "drillholes.options.palette[1]"),
+    ("3d-scene", {"id": "x", "drillholes": {"holes": [{"id": "DH1", "points": [{"x": 0, "y": 0, "z": 0}]}],
+                                          "options": {"bins": 10**9}}},
+     "drillholes.options.bins"),
+    ("3d-scene", {"id": "x", "structuralDiscs": {"structures": [{"hole_id": "DH1", "depth": 1, "dip": "45"}]}},
+     "structuralDiscs.structures[0].dip"),
+    ("3d-scene", {"id": "x", "blocks": {"data": [{"x": 0, "y": 0, "z": 0, "dx": 0}], "selectedProperty": "au"}},
+     "blocks.data[0].dx"),
+    ("3d-scene", {"id": "x", "rasterOverlays": [{"source": {"type": "url", "url": "u"},
+                                                "bounds": {"minX": 5, "minY": 0, "maxX": 1, "maxY": 1}}]},
+     "rasterOverlays[0].bounds"),
+    ("3d-scene", {"id": "x", "camera": {"viewState": {"camera": {"x": 1, "y": 1}, "target": {"x": 0, "y": 0, "z": 0}}}},
+     "camera.viewState.camera"),
     ("geophysics-raster", {"id": "x", "raster": {"data": [[[1, 2], [3]]]}}, "raster.data"),
     ("geophysics-raster", {"id": "x", "raster": {"data": [[[1]]]},
                            "stretch": {"mode": "relative", "low": 90, "high": 10}}, "stretch"),
@@ -229,6 +290,12 @@ def test_validation_reports_values_json_cannot_hold():
     issues = validation.validate_tool_ui_payload("scatter-plot", payload)
     assert [issue["path"] for issue in issues] == ["rows[0].a", "rows[0].b", "rows[0].c"]
     assert "None" in issues[0]["message"]
+
+
+def test_validation_reports_integers_json_numbers_cannot_hold():
+    payload = {"id": "x", "drillholes": {"holes": [{"id": 10**400, "points": [{"x": 0, "y": 0, "z": 0}]}]}}
+    issues = validation.validate_tool_ui_payload("3d-scene", payload)
+    assert [issue["path"] for issue in issues] == ["drillholes.holes[0].id"]
 
 
 def test_validation_reads_tuples_as_json_arrays():

@@ -107,6 +107,126 @@ export interface BaselodeStripLogCallbacks {
 
 export type BaselodeStripLogToolUiProps = BaselodeStripLogResult & BaselodeStripLogCallbacks;
 
+export type BaselodeSceneHoleId = string | number;
+
+export interface BaselodeSceneXyz {
+  x: number;
+  y: number;
+  z: number;
+  [key: string]: unknown;
+}
+
+export interface BaselodeSceneTracePoint extends BaselodeSceneXyz {
+  md?: number | null;
+}
+
+export interface BaselodeSceneHole {
+  id: BaselodeSceneHoleId;
+  project?: string | null;
+  points: BaselodeSceneTracePoint[];
+  [key: string]: unknown;
+}
+
+export interface BaselodeSceneColourInterval {
+  from: number;
+  to: number;
+  value?: string | number | boolean | null;
+  [key: string]: unknown;
+}
+
+export interface BaselodeSceneDrillholeOptions {
+  selectedAssayVariable?: string;
+  assayIntervalsByHole?: Record<string, BaselodeSceneColourInterval[]>;
+  isCategoricalVariable?: boolean;
+  categoryColorMap?: Record<string, string>;
+  categoryOrder?: string[];
+  palette?: string[];
+  scaleMode?: 'quantile' | 'linear' | 'log';
+  continuous?: boolean;
+  bins?: number;
+  radius?: number;
+  screenPixels?: number;
+  labels?: boolean;
+  collars?: boolean;
+  dropLines?: boolean;
+  [key: string]: unknown;
+}
+
+export interface BaselodeSceneStripLog {
+  holeId: BaselodeSceneHoleId;
+  depths: Array<number | null>;
+  values: Array<number | null>;
+  options?: {
+    panelWidth?: number;
+    lateralOffset?: number;
+    color?: string;
+    valueMin?: number;
+    valueMax?: number;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+export interface BaselodeSceneStructure {
+  hole_id: BaselodeSceneHoleId;
+  depth?: number | null;
+  mid?: number | null;
+  dip?: number | null;
+  azimuth?: number | null;
+  alpha?: number | null;
+  beta?: number | null;
+  structure_type?: string | null;
+  comments?: string | null;
+  [key: string]: unknown;
+}
+
+export interface BaselodeSceneStructuralDiscOptions {
+  radius?: number;
+  discThickness?: number;
+  opacity?: number;
+  colorMap?: Record<string, string>;
+  maxDiscs?: number;
+  betaZeroAxis?: 'B' | 'R';
+  betaHandedness?: 1 | -1;
+  [key: string]: unknown;
+}
+
+export interface BaselodeSceneBlock {
+  x: number;
+  y: number;
+  z: number;
+  dx?: number;
+  dy?: number;
+  dz?: number;
+  [key: string]: unknown;
+}
+
+export interface BaselodeSceneBlockStats {
+  type?: 'numeric' | 'categorical';
+  min?: number | null;
+  max?: number | null;
+  categories?: Array<string | number | boolean | null>;
+  [key: string]: unknown;
+}
+
+export interface BaselodeSceneBlockOptions {
+  opacity?: number;
+  autoCenter?: boolean;
+  offset?: { x?: number; y?: number; z?: number; [key: string]: unknown };
+  [key: string]: unknown;
+}
+
+export type BaselodeSceneRasterBounds =
+  | { minX: number; minY: number; maxX: number; maxY: number; [key: string]: unknown }
+  | { x?: number; y?: number; width: number; height: number; [key: string]: unknown };
+
+export interface BaselodeSceneViewState {
+  camera: BaselodeSceneXyz;
+  target: BaselodeSceneXyz;
+  up?: BaselodeSceneXyz;
+  [key: string]: unknown;
+}
+
 export interface Baselode3DSceneResult {
   id: string;
   title?: string;
@@ -114,31 +234,31 @@ export interface Baselode3DSceneResult {
   height?: number;
   background?: 'white' | 'black';
   controlMode?: 'orbit' | 'fly';
-  drillholes?: { holes: BaselodeJsonObject[]; options?: BaselodeJsonObject };
-  stripLogs?: BaselodeJsonObject[];
+  drillholes?: { holes: BaselodeSceneHole[]; options?: BaselodeSceneDrillholeOptions };
+  stripLogs?: BaselodeSceneStripLog[];
   structuralDiscs?: {
-    structures: BaselodeJsonObject[];
-    options?: BaselodeJsonObject;
+    structures: BaselodeSceneStructure[];
+    options?: BaselodeSceneStructuralDiscOptions;
     visible?: boolean;
   };
   blocks?: {
-    data: BaselodeJsonObject[];
+    data: BaselodeSceneBlock[];
     selectedProperty: string;
-    stats?: BaselodeJsonObject;
-    options?: BaselodeJsonObject;
+    stats?: BaselodeSceneBlockStats;
+    options?: BaselodeSceneBlockOptions;
   };
   rasterOverlays?: Array<{
     id?: string;
     name?: string;
     source: { type: 'url'; url: string };
-    bounds: BaselodeJsonObject;
+    bounds: BaselodeSceneRasterBounds;
     elevation?: number;
     opacity?: number;
     visible?: boolean;
     renderOrder?: number;
   }>;
   camera?: {
-    viewState?: BaselodeJsonObject;
+    viewState?: BaselodeSceneViewState;
     fitToBounds?: boolean;
     focusPadding?: number;
   };
