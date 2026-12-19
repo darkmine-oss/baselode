@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BASELODE_TOOL_UI_DESCRIPTIONS,
   BASELODE_TOOL_UI_SCHEMA_CONTRACTS,
+  BASELODE_TOOL_UI_RESULT_VERSION,
   BASELODE_TOOL_UI_SIZE_LIMITS,
   BASELODE_TOOL_UI_TOOL_NAMES,
   getBaselodeToolDefinitions,
@@ -234,6 +235,7 @@ describe('Python copy of the tool definitions', () => {
     expect(python).toEqual({
       tools: getBaselodeToolDefinitions(),
       sizeLimits: BASELODE_TOOL_UI_SIZE_LIMITS,
+      resultVersion: BASELODE_TOOL_UI_RESULT_VERSION,
     });
   });
 });

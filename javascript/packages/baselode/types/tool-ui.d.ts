@@ -56,6 +56,8 @@ export interface BaselodeStripLogTrack {
 
 export interface BaselodeStripLogResult {
   id: string;
+  /** Payload format version; omit it. A result without one is version 1. */
+  version?: number;
   title?: string;
   hole: {
     id: string;
@@ -228,6 +230,8 @@ export interface BaselodeSceneViewState {
 
 export interface Baselode3DSceneResult {
   id: string;
+  /** Payload format version; omit it. A result without one is version 1. */
+  version?: number;
   title?: string;
   subtitle?: string;
   height?: number;
@@ -265,6 +269,8 @@ export interface Baselode3DSceneResult {
 
 export interface BaselodeGeophysicsRasterResult {
   id: string;
+  /** Payload format version; omit it. A result without one is version 1. */
+  version?: number;
   title?: string;
   subtitle?: string;
   raster: {
@@ -325,6 +331,8 @@ export type BaselodeGeophysicsRasterToolUiProps =
 
 export interface BaselodeAnalyticsResultBase {
   id: string;
+  /** Payload format version; omit it. A result without one is version 1. */
+  version?: number;
   title?: string;
   rows: BaselodeJsonObject[];
   template?: 'baselode' | 'baselode-dark' | 'plotly-default';
@@ -647,6 +655,15 @@ export interface BaselodeToolUiSampleOptions {
 }
 
 export const BASELODE_TOOL_UI_SIZE_LIMITS: Readonly<BaselodeToolUiSizeLimits>;
+
+/** The current Tool UI payload format version. */
+export const BASELODE_TOOL_UI_RESULT_VERSION: number;
+/**
+ * Bring a saved tool result up to the current payload format. The parse
+ * helpers call this before validating; a result without `version` is
+ * version 1. Returns the same object when it is already current.
+ */
+export function upgradeBaselodeToolUiResult<T = unknown>(kind: BaselodeToolUiKind, value: T): T;
 /** Ascending indexes of a seeded random sample of at most maxRows of count. */
 export function sampleBaselodeToolUiIndexes(
   count: number,
