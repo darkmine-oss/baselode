@@ -1108,6 +1108,16 @@ Every Tool UI renders as a `.baselode-tool` card: a header with the title, then 
 
 Without an explicit theme, a Tool UI follows the app showing it: a `dark` or `light` class on an ancestor (the convention of `baselode-style`, Tailwind and shadcn), else a `dark` or `light` class on `<body>` or `<html>`, else the page's `color-scheme`, else light. It follows class changes on its ancestors, `<html>` and `<body>`, and the operating-system scheme, live. `template` on the strip-log and analytics Tool UIs (`baselode`, `baselode-dark`, `plotly-default`) and `background` on `Baselode3DSceneToolUI` (`white`, `black`) override it.
 
+If your app's theme isn't visible in the page (it lives in a JavaScript theme object, or the widgets render inside a shadow root or an iframe), set it yourself. `BaselodeToolUiThemeProvider` from `baselode/tool-ui` (also exported by `baselode/assistant-ui` and `baselode/tool-ui/registry`) sets `light` or `dark` for every Tool UI and assistant state card below it; `auto`, the default, goes back to following the page, and the nearest provider wins. For assistant-ui, `createBaselodeAssistantUiToolkit({ theme: 'dark' })` does the same for every widget the toolkit draws; use the provider instead when the theme changes while the app runs. Either way, a `template` or `background` in the tool result still wins:
+
+```jsx
+import { BaselodeToolUiThemeProvider } from 'baselode/tool-ui';
+
+<BaselodeToolUiThemeProvider theme={appTheme === 'dark' ? 'dark' : 'light'}>
+  <Thread />
+</BaselodeToolUiThemeProvider>
+```
+
 The card colours are `--baselode-tool-*` CSS variables taken from the Baselode light and dark palettes, chosen by the card's `data-baselode-theme` attribute. The stylesheet sets them with no specificity, so any rule of your own wins:
 
 ```css

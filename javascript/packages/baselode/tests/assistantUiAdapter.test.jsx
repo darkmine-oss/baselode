@@ -18,9 +18,11 @@ vi.mock('plotly.js-dist-min', () => ({
 
 import {
   BASELODE_TOOL_UI_TOOL_NAMES,
+  BaselodeToolUiThemeProvider,
   createBaselodeAssistantToolRenderer,
   createBaselodeAssistantUiToolkit,
 } from '../src/assistant-ui/index.jsx';
+import { BaselodeToolUiThemeProvider as ToolUiThemeProvider } from '../src/tool-ui/index.js';
 import { BaselodeStripLogToolUI } from '../src/tool-ui/BaselodeStripLogToolUI.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -92,6 +94,26 @@ describe('assistant-ui Tool UI adapter', () => {
     expect(invalid).toContain('Contract details');
     expect(invalid).toContain('xProp');
     expect(invalid).toContain('yProp');
+  });
+
+  it('sets the theme of widgets and state cards with the theme option', () => {
+    const result = { id: 'scatter-1', rows: [{ au: 1, cu: 2 }], xProp: 'au', yProp: 'cu' };
+    expect(render('scatter-plot', { result }, { theme: 'dark' }))
+      .toContain('data-baselode-theme="baselode-dark"');
+    expect(render('scatter-plot', { status: { type: 'running' } }, { theme: 'dark' }))
+      .toContain('data-baselode-theme="baselode-dark"');
+    expect(render('scatter-plot', { result: { ...result, template: 'baselode' } }, { theme: 'dark' }))
+      .toContain('data-baselode-theme="baselode"');
+    // Server rendering has no page to read: 'auto' renders light.
+    expect(render('scatter-plot', { result })).toContain('data-baselode-theme="baselode"');
+  });
+
+  it('rejects an unknown theme option when the toolkit is made', () => {
+    expect(() => createBaselodeAssistantUiToolkit({ theme: 'black' })).toThrow(/Unsupported Baselode Tool UI theme/);
+  });
+
+  it('exports the same theme provider as baselode/tool-ui', () => {
+    expect(BaselodeToolUiThemeProvider).toBe(ToolUiThemeProvider);
   });
 
   it('renders a valid tool result and can read a frontend payload from args', () => {

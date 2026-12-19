@@ -7,9 +7,12 @@ import type { ComponentType, ReactNode } from 'react';
 import type {
   BaselodeGeophysicsRasterCallbacks,
   BaselodeStripLogCallbacks,
+  BaselodeToolUiHostTheme,
   BaselodeToolUiKind,
   BaselodeToolUiResultMap,
 } from 'baselode/tool-ui';
+
+export { BaselodeToolUiThemeProvider } from 'baselode/tool-ui';
 
 export type BaselodeAssistantToolStateName =
   | 'running'
@@ -43,6 +46,12 @@ export interface BaselodeAssistantUiToolkitOptions {
   onEvent?: (event: BaselodeAssistantToolEvent) => void;
   onRenderError?: (error: unknown, info: unknown) => void;
   renderState?: (state: BaselodeAssistantToolStateInfo) => ReactNode;
+  /**
+   * Light or dark for widgets and state cards whose result sets no theme.
+   * 'auto' (the default) follows the page; for a theme that changes at run
+   * time, wrap the thread in BaselodeToolUiThemeProvider instead.
+   */
+  theme?: BaselodeToolUiHostTheme;
 }
 
 export const BASELODE_TOOL_UI_KINDS: Readonly<{

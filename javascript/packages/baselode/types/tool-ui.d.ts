@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { ZodType } from 'zod';
 
 export type BaselodeJsonObject = Record<string, unknown>;
@@ -581,4 +581,16 @@ export const PlotlyChart: ComponentType<{
   style?: Record<string, string | number>;
   /** Extra Plotly config, such as mode-bar buttons. Keep it stable across renders. */
   config?: Record<string, unknown>;
+}>;
+
+/** 'auto' follows the page (a dark/light class or `color-scheme`); 'light' or 'dark' sets it. */
+export type BaselodeToolUiHostTheme = 'auto' | 'light' | 'dark';
+
+/**
+ * Sets light or dark for every Tool UI below it that has no `template` (or 3D
+ * `background`) of its own. The nearest provider wins.
+ */
+export const BaselodeToolUiThemeProvider: ComponentType<{
+  theme?: BaselodeToolUiHostTheme;
+  children?: ReactNode;
 }>;

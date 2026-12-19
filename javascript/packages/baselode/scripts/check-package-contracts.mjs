@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -103,6 +103,14 @@ for (const entry of ['baselode.js', 'extent.js', 'geophysics.js']) {
     assert(!optionalPeers.includes(packageName(specifier)), `${entry} reaches optional peer ${specifier}`);
   }
 }
+
+// One copy of the Tool UI host theme context, shared by baselode/tool-ui,
+// baselode/tool-ui/registry and baselode/assistant-ui: a second copy would
+// make the toolkit's theme option invisible to the widgets.
+const themeCopies = readdirSync(resolve(root, 'dist'))
+  .filter((file) => file.endsWith('.js'))
+  .filter((file) => readFileSync(resolve(root, 'dist', file), 'utf8').includes('Unsupported Baselode Tool UI theme'));
+assert.equal(themeCopies.length, 1, `Tool UI host theme is bundled in ${themeCopies.join(', ')}`);
 
 const contracts = await import(pathToFileURL(resolve(root, 'dist/tool-ui-contracts.js')));
 assert.equal(Object.keys(contracts.BASELODE_TOOL_UI_SCHEMA_CONTRACTS).length, 8);

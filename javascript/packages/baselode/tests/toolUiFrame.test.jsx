@@ -41,6 +41,8 @@ import { BaselodeTernaryPlotToolUI } from '../src/tool-ui/BaselodeTernaryPlotToo
 import { Baselode3DSceneToolUI } from '../src/tool-ui/Baselode3DSceneToolUI.jsx';
 import { BaselodeAssistantToolState } from '../src/assistant-ui/index.jsx';
 import {
+  BaselodeToolUiThemeProvider,
+  normalizeToolUiHostTheme,
   readDocumentColorScheme,
   schemeFromColorScheme,
 } from '../src/tool-ui/hostTheme.js';
@@ -322,5 +324,101 @@ describe('scoped theme containers', () => {
     container.classes = ['dark'];
     await act(async () => watcher.callback([]));
     expect(theme()).toBe('baselode-dark');
+  });
+});
+
+describe('host theme provider', () => {
+  const theme = (renderer, type = 'article') => renderer.root.findByType(type).props['data-baselode-theme'];
+
+  it('sets dark for every untemplated widget on a light page', async () => {
+    stubPage();
+    const renderer = await render(
+      <BaselodeToolUiThemeProvider theme="dark">
+        <BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" />
+      </BaselodeToolUiThemeProvider>,
+    );
+    expect(theme(renderer)).toBe('baselode-dark');
+    expect(renderer.root.findByType(PlotlyChart).props.layout.template.layout.paper_bgcolor).toBe('#1b1b1f');
+  });
+
+  it('sets the 3D background and the state cards too', async () => {
+    stubPage();
+    const scene = await render(
+      <BaselodeToolUiThemeProvider theme="dark"><Baselode3DSceneToolUI id="scene" /></BaselodeToolUiThemeProvider>,
+    );
+    expect(theme(scene)).toBe('baselode-dark');
+    expect(backgrounds.at(-1)).toBe('black');
+    const state = await render(
+      <BaselodeToolUiThemeProvider theme="dark"><BaselodeAssistantToolState state="running" /></BaselodeToolUiThemeProvider>,
+    );
+    expect(theme(state, 'section')).toBe('baselode-dark');
+  });
+
+  it('sets light on a dark page', async () => {
+    stubPage({ html: ['dark'] });
+    const renderer = await render(
+      <BaselodeToolUiThemeProvider theme="light">
+        <BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" />
+      </BaselodeToolUiThemeProvider>,
+    );
+    expect(theme(renderer)).toBe('baselode');
+  });
+
+  it('leaves an explicit template or background alone', async () => {
+    stubPage();
+    const chart = await render(
+      <BaselodeToolUiThemeProvider theme="dark">
+        <BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" template="baselode" />
+      </BaselodeToolUiThemeProvider>,
+    );
+    expect(theme(chart)).toBe('baselode');
+    await render(
+      <BaselodeToolUiThemeProvider theme="dark"><Baselode3DSceneToolUI id="scene" background="white" /></BaselodeToolUiThemeProvider>,
+    );
+    expect(backgrounds.at(-1)).toBe('white');
+  });
+
+  it("follows the page with 'auto', and the nearest provider wins", async () => {
+    stubPage({ html: ['dark'] });
+    const renderer = await render(
+      <BaselodeToolUiThemeProvider theme="light">
+        <BaselodeToolUiThemeProvider theme="auto">
+          <BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" />
+        </BaselodeToolUiThemeProvider>
+      </BaselodeToolUiThemeProvider>,
+    );
+    expect(theme(renderer)).toBe('baselode-dark');
+  });
+
+  it('wins over a dark container and observes nothing', async () => {
+    const observers = [];
+    vi.stubGlobal('MutationObserver', class {
+      constructor(callback) { this.callback = callback; this.targets = []; observers.push(this); }
+      observe(target) { this.targets.push(target); }
+      disconnect() { this.targets = []; }
+    });
+    stubPage();
+    const container = { classes: ['dark'], parentElement: document.body, closest: () => container };
+    container.classList = classList(container);
+    const root = { classes: [], parentElement: container, closest: () => container };
+    root.classList = classList(root);
+    vi.resetModules();
+    const { BaselodeScatterPlotToolUI: Scatter } = await import('../src/tool-ui/BaselodeScatterPlotToolUI.jsx');
+    const { BaselodeToolUiThemeProvider: Provider } = await import('../src/tool-ui/hostTheme.js');
+    let renderer;
+    await act(async () => {
+      renderer = createTestRenderer(
+        <Provider theme="light"><Scatter rows={ROWS} xProp="au" yProp="cu" /></Provider>,
+        { createNodeMock: (element) => (element.type === 'article' ? root : { getContext: () => null }) },
+      );
+    });
+    expect(theme(renderer)).toBe('baselode');
+    expect(observers.flatMap((observer) => observer.targets)).toHaveLength(0);
+  });
+
+  it('rejects an unknown theme', () => {
+    expect(normalizeToolUiHostTheme(undefined)).toBe('auto');
+    expect(normalizeToolUiHostTheme('dark')).toBe('dark');
+    expect(() => normalizeToolUiHostTheme('baselode-dark')).toThrow(/use 'auto', 'light' or 'dark'/);
   });
 });

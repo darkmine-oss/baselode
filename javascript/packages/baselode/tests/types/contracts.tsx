@@ -26,9 +26,12 @@ import {
 } from 'baselode/tool-ui/registry';
 import {
   type BaselodeAssistantToolEvent,
+  BaselodeToolUiThemeProvider as AssistantThemeProvider,
   createBaselodeAssistantToolRenderer,
   createBaselodeAssistantUiToolkit,
 } from 'baselode/assistant-ui';
+import { BaselodeToolUiThemeProvider, type BaselodeToolUiHostTheme } from 'baselode/tool-ui';
+import { BaselodeToolUiThemeProvider as RegistryThemeProvider } from 'baselode/tool-ui/registry';
 
 const result: BaselodeScatterPlotResult = {
   id: 'scatter-1',
@@ -87,6 +90,14 @@ const toolkit: Toolkit = createBaselodeAssistantUiToolkit({
 toolkit.plot_assays.render;
 
 createBaselodeAssistantToolRenderer('scatter-plot', { payloadSource: 'result' });
+createBaselodeAssistantUiToolkit({ theme: 'dark' });
+createBaselodeAssistantToolRenderer('box-plot', { theme: 'auto' });
+// @ts-expect-error themes are 'auto', 'light' or 'dark'
+createBaselodeAssistantUiToolkit({ theme: 'baselode-dark' });
+const hostTheme: BaselodeToolUiHostTheme = 'light';
+<BaselodeToolUiThemeProvider theme={hostTheme}><div /></BaselodeToolUiThemeProvider>;
+<AssistantThemeProvider theme="dark"><div /></AssistantThemeProvider>;
+<RegistryThemeProvider><div /></RegistryThemeProvider>;
 
 const registryKind: BaselodeToolUiKind = REGISTRY_CONTRACTS['3d-scene'].kind;
 getBaselodeToolUiContractByToolName('baselode_histogram_plot')?.Component;

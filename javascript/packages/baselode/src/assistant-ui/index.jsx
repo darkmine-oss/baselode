@@ -5,7 +5,11 @@
 
 import { defineToolkit } from '@assistant-ui/react';
 import { Component, useMemo, useRef } from 'react';
-import { useHostColorScheme } from '../tool-ui/hostTheme.js';
+import {
+  BaselodeToolUiThemeProvider,
+  normalizeToolUiHostTheme,
+  useHostColorScheme,
+} from '../tool-ui/hostTheme.js';
 import {
   BASELODE_TOOL_UI_CONTRACTS,
   BASELODE_TOOL_UI_KINDS,
@@ -150,8 +154,16 @@ export function createBaselodeAssistantToolRenderer(kind, options = {}) {
     throw new TypeError(`Unsupported Baselode Tool UI payload source: ${payloadSource}`);
   }
   const renderState = resolveStateRenderer(options);
+  const hostTheme = normalizeToolUiHostTheme(options.theme);
 
   function BaselodeAssistantToolRenderer(part) {
+    const content = useToolPartContent(part);
+    if (hostTheme === 'auto') return content;
+    return <BaselodeToolUiThemeProvider theme={hostTheme}>{content}</BaselodeToolUiThemeProvider>;
+  }
+
+  // A hook (it calls useMemo), so it runs on every render of the renderer.
+  function useToolPartContent(part) {
     const status = part.status || { type: part.result === undefined ? 'running' : 'complete' };
     const payload = payloadSource === 'args' ? part.args : part.result;
     const shouldParse = status.type === 'complete'
@@ -240,4 +252,5 @@ export function createBaselodeAssistantUiToolkit(options = {}) {
 export {
   BASELODE_TOOL_UI_KINDS,
   BASELODE_TOOL_UI_TOOL_NAMES,
+  BaselodeToolUiThemeProvider,
 };

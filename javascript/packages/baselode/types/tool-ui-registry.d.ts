@@ -10,6 +10,7 @@ export type {
   BaselodeToolDefinitionOptions,
   BaselodeToolUiSampleOptions,
   BaselodeToolUiSizeLimits,
+  BaselodeToolUiHostTheme,
   BaselodeToolUiKind,
   BaselodeToolUiParseResult,
   BaselodeToolUiResultMap,
@@ -17,6 +18,7 @@ export type {
 } from './tool-ui.js';
 
 export {
+  BaselodeToolUiThemeProvider,
   BASELODE_TOOL_UI_CONTRACTS,
   BASELODE_TOOL_UI_DESCRIPTIONS,
   BASELODE_TOOL_UI_KINDS,
