@@ -597,3 +597,31 @@
 .baselode-geophysics-raster__controls input, .baselode-geophysics-raster__controls select { box-sizing: border-box; width: 100%; min-height: 28px; }
 .baselode-geophysics-raster__checkbox { align-content: end; grid-template-columns: auto 1fr !important; align-items: center; }
 .baselode-geophysics-raster__checkbox input { width: auto !important; }
+
+/* Multi-hole strip log: one column per hole, scrolling sideways when the
+   holes do not fit; each hole's tracks keep a readable width. */
+.baselode-tool-strip-log-grid__holes {
+  display: flex;
+  overflow-x: auto;
+}
+
+.baselode-tool-strip-log-grid__hole {
+  flex: 1 0 calc(var(--baselode-tool-strip-log-grid-tracks, 1) * 160px);
+  min-width: 0;
+  border-right: 2px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+}
+
+.baselode-tool-strip-log-grid__hole:last-child {
+  border-right: 0;
+}
+
+.baselode-tool-strip-log-grid__hole-title {
+  margin: 0;
+  padding: 8px 12px 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.baselode-tool-strip-log-grid__hole .baselode-tool-strip-log__tracks {
+  grid-template-columns: repeat(var(--baselode-tool-strip-log-grid-tracks, 1), minmax(140px, 1fr));
+}

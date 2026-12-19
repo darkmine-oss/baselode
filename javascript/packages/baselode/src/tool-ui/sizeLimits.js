@@ -11,6 +11,8 @@ import { classifyColumns, DISPLAY_CATEGORICAL, DISPLAY_NUMERIC } from '../data/c
 // numbers from the generated tool_ui_definitions.json.
 //
 // strip-log  points      rows in hole.points
+// strip-log-grid holes   entries in holes
+//            points      rows in holes[].points summed over all holes
 // 3d-scene   holes       entries in drillholes.holes
 //            tracePoints trace points summed over all holes
 //            stripLogs   entries in stripLogs
@@ -20,6 +22,7 @@ import { classifyColumns, DISPLAY_CATEGORICAL, DISPLAY_NUMERIC } from '../data/c
 // charts     rows        entries in rows
 export const BASELODE_TOOL_UI_SIZE_LIMITS = Object.freeze({
   'strip-log': Object.freeze({ points: 1000 }),
+  'strip-log-grid': Object.freeze({ holes: 10, points: 3000 }),
   '3d-scene': Object.freeze({
     holes: 200,
     tracePoints: 20000,
@@ -133,6 +136,22 @@ function categoryText(value) {
   if (!scalar(value)) return null;
   const text = String(value).trim();
   return text === '' || /^(nan|null|none)$/i.test(text) ? null : text;
+}
+
+/**
+ * Top and bottom, in metres, of the rows a strip log draws: [top, bottom],
+ * or null when it draws none.
+ */
+export function stripLogDepthExtent(points) {
+  let top = Infinity;
+  let bottom = -Infinity;
+  (points || []).forEach((point) => {
+    const placed = point && typeof point === 'object' ? placement(point) : null;
+    if (!placed) return;
+    top = Math.min(top, placed.top);
+    bottom = Math.max(bottom, placed.bottom);
+  });
+  return top < bottom ? [top, bottom] : null;
 }
 
 // Metres covered by a set of rows, counting overlaps once.

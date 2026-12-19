@@ -9,6 +9,7 @@ import {
   SerializableBaselodeBoxPlotSchema,
   SerializableBaselodeHistogramPlotSchema,
   SerializableBaselodeScatterPlotSchema,
+  SerializableBaselodeStripLogGridSchema,
   SerializableBaselodeStripLogSchema,
   SerializableBaselodeTernaryPlotSchema,
   SerializableBaselodeViolinPlotSchema,
@@ -17,6 +18,7 @@ import { upgradeBaselodeToolUiResult } from './versions.js';
 
 export const BASELODE_TOOL_UI_KINDS = Object.freeze({
   STRIP_LOG: 'strip-log',
+  STRIP_LOG_GRID: 'strip-log-grid',
   SCENE_3D: '3d-scene',
   GEOPHYSICS_RASTER: 'geophysics-raster',
   SCATTER_PLOT: 'scatter-plot',
@@ -28,6 +30,7 @@ export const BASELODE_TOOL_UI_KINDS = Object.freeze({
 
 export const BASELODE_TOOL_UI_TOOL_NAMES = Object.freeze({
   [BASELODE_TOOL_UI_KINDS.STRIP_LOG]: 'baselode_strip_log',
+  [BASELODE_TOOL_UI_KINDS.STRIP_LOG_GRID]: 'baselode_strip_log_grid',
   [BASELODE_TOOL_UI_KINDS.SCENE_3D]: 'baselode_3d_scene',
   [BASELODE_TOOL_UI_KINDS.GEOPHYSICS_RASTER]: 'baselode_geophysics_raster',
   [BASELODE_TOOL_UI_KINDS.SCATTER_PLOT]: 'baselode_scatter_plot',
@@ -46,6 +49,12 @@ const SCENE_PEERS = Object.freeze([
   'zod',
 ]);
 const RASTER_PEERS = Object.freeze(['react', 'zod']);
+const STRIP_LOG_CALLBACKS = Object.freeze([
+  'onPropertyChange',
+  'onTrackChange',
+  'onIntervalClick',
+  'onDepthRangeChange',
+]);
 const CHART_CALLBACKS = Object.freeze(['onPointClick', 'onSelectionChange']);
 // Plotly selects box and violin points only when every point is drawn.
 const DISTRIBUTION_CALLBACKS = Object.freeze(['onPointClick']);
@@ -64,14 +73,12 @@ export const BASELODE_TOOL_UI_SCHEMA_CONTRACTS = Object.freeze({
   [BASELODE_TOOL_UI_KINDS.STRIP_LOG]: schemaContract(
     BASELODE_TOOL_UI_KINDS.STRIP_LOG,
     SerializableBaselodeStripLogSchema,
-    {
-      callbacks: [
-        'onPropertyChange',
-        'onTrackChange',
-        'onIntervalClick',
-        'onDepthRangeChange',
-      ],
-    },
+    { callbacks: STRIP_LOG_CALLBACKS },
+  ),
+  [BASELODE_TOOL_UI_KINDS.STRIP_LOG_GRID]: schemaContract(
+    BASELODE_TOOL_UI_KINDS.STRIP_LOG_GRID,
+    SerializableBaselodeStripLogGridSchema,
+    { callbacks: STRIP_LOG_CALLBACKS },
   ),
   [BASELODE_TOOL_UI_KINDS.SCENE_3D]: schemaContract(
     BASELODE_TOOL_UI_KINDS.SCENE_3D,
@@ -152,6 +159,8 @@ export function isBaselodeToolUiResultEmpty(kind, value) {
   switch (kind) {
     case BASELODE_TOOL_UI_KINDS.STRIP_LOG:
       return !value?.hole?.points?.length;
+    case BASELODE_TOOL_UI_KINDS.STRIP_LOG_GRID:
+      return !value?.holes?.some((hole) => hole?.points?.length);
     case BASELODE_TOOL_UI_KINDS.SCENE_3D:
       return !(
         value?.drillholes?.holes?.length

@@ -901,7 +901,7 @@ export default function App() {
 }
 ```
 
-The canonical names are `baselode_strip_log`, `baselode_3d_scene`,
+The canonical names are `baselode_strip_log`, `baselode_strip_log_grid`, `baselode_3d_scene`,
 `baselode_scatter_plot`, `baselode_histogram_plot`, `baselode_box_plot`,
 `baselode_violin_plot`, `baselode_ternary_plot`, and
 `baselode_geophysics_raster`. Alias only the primitives
@@ -1101,6 +1101,7 @@ in the tool definitions tell the model the same numbers:
 | Widget | Recommended largest size |
 |---|---|
 | Strip log | 1,000 rows in `hole.points` |
+| Multi-hole strip log | 10 holes, 3,000 rows across all of them |
 | 3D scene | 200 holes, 20,000 trace points in all, 50 strip logs, 2,000 structural discs, 20,000 blocks |
 | Geophysics raster | 40,000 cells per band (about 200 by 200) |
 | Scatter, histogram, box, violin and ternary plots | 2,000 rows |
@@ -1152,6 +1153,32 @@ How Baselode changes the format:
   A result without a version is always read as version 1.
 - Each breaking change is listed in the release notes with the version it
   introduced.
+
+#### Multi-hole strip log
+
+`baselode_strip_log_grid` (kind `strip-log-grid`, component
+`BaselodeStripLogGridToolUI`) draws several holes side by side, each with the
+same tracks against one depth axis, for comparing or correlating holes. Its
+result is a strip log's with `holes` in place of `hole`:
+
+```js
+{
+  id: 'section-A-logs',
+  holes: [
+    { id: 'DH1', points: [{ from: 0, to: 12, au_ppm: 0.11, lithology: 'SAP' }] },
+    { id: 'DH2', label: 'DH2 (east)', points: [{ from: 0, to: 8, au_ppm: 0.4, lithology: 'BAS' }] },
+  ],
+  tracks: [{ property: 'au_ppm', chartType: 'bar' }, { property: 'lithology' }],
+}
+```
+
+- **Tracks are shared:** a change the user makes to a track, such as its property or chart type, applies to every hole.
+- **One depth window:** zooming one hole zooms them all.
+- **One colour per category:** a category has the same colour in every hole, and the key above the holes lists it once.
+- **Events:** the same as the single-hole strip log. Interval clicks and depth changes also carry the `holeId` they came from.
+- **Layout:** each hole takes at least 160 px per track, and the holes scroll sideways when they don't fit.
+
+Hole ids must be unique within a result.
 
 #### Per-property unit metadata
 

@@ -74,7 +74,7 @@ them again. Existing CSV APIs remain backward compatible.
 ## Tool UI for assistant-ui
 
 Baselode publishes schemas, React renderers, and a ready-made assistant-ui
-toolkit for eight geoscience visualisation results: strip logs, 3D scenes,
+toolkit for nine geoscience visualisation results: single- and multi-hole strip logs, 3D scenes,
 geophysics rasters, scatter plots, histograms, box plots, violin plots, and
 ternary plots.
 

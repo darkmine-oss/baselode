@@ -277,6 +277,291 @@
       }
     },
     {
+      "kind": "strip-log-grid",
+      "name": "baselode_strip_log_grid",
+      "description": "Show strip logs for several drillholes side by side, with the same tracks against one depth axis. Use it to compare or correlate holes, such as lithology and grade across a section. Put each hole's rows in holes[].points and add one track per property.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "version": {
+            "description": "Payload format version. Omit it; a result without one is read as version 1. The current version is 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          "title": {
+            "description": "Heading shown above the visualisation.",
+            "type": "string"
+          },
+          "height": {
+            "description": "Height in pixels (default 420).",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1200
+          },
+          "template": {
+            "description": "Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.",
+            "type": "string",
+            "enum": [
+              "baselode",
+              "baselode-dark",
+              "plotly-default"
+            ]
+          },
+          "showModeBar": {
+            "description": "Show the Plotly toolbar.",
+            "type": "boolean"
+          },
+          "propertyOptions": {
+            "description": "Columns the user may pick from on any track; defaults to every column with data. Include every track's property: a track whose property is missing or has no data starts on the first option. Leave out tracks for empty columns.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "propertyMeta": {
+            "description": "Labels and units per property, keyed by column name.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "description": "Display name for the property.",
+                  "type": "string"
+                },
+                "unit": {
+                  "description": "Unit of the values, e.g. ppm or %.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sourceAttribute": {
+                  "description": "Original attribute the values came from, shown when it differs from the label.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "deriveMetaFromRows": {
+            "description": "Fill missing units from the rows' analysis_uom and analyte_attribute columns.",
+            "type": "boolean"
+          },
+          "allowPropertySelection": {
+            "description": "Show property pickers on every track.",
+            "type": "boolean"
+          },
+          "allowChartTypeSelection": {
+            "description": "Show a settings button on every track for its chart type and display options (colour, steps and fill, log scale, patterns, start at 0). On unless set to false.",
+            "type": "boolean"
+          },
+          "showLegend": {
+            "description": "Show track legends.",
+            "type": "boolean"
+          },
+          "depthRange": {
+            "description": "Depth window set by the caller and reapplied whenever the result changes.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "defaultDepthRange": {
+            "description": "Initial depth window; the user can zoom from it.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "holes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Hole id; unique within the result."
+                },
+                "label": {
+                  "description": "Column heading for the hole (default: its id).",
+                  "type": "string"
+                },
+                "points": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
+                  "description": "Downhole rows for this hole, as for the single-hole strip log: depth columns (from and to in metres, or a single depth) plus one column per property."
+                },
+                "metadata": {
+                  "description": "Extra facts about the hole, such as project or collar coordinates.",
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "points"
+              ],
+              "description": "One hole and its downhole data."
+            },
+            "description": "Holes drawn side by side, left to right. Send at most 10 holes and 3,000 rows across all of them; merge neighbouring intervals first."
+          },
+          "tracks": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "description": "Optional id for the track, reported in track events.",
+                  "type": "string"
+                },
+                "property": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Column in hole.points to plot on this track. Depth, coordinate and id columns (from, to, depth, md, x, y, z, easting, northing, elevation, rl, hole_id, project and similar) cannot be plotted: copy them to another name first."
+                },
+                "label": {
+                  "description": "Track heading; defaults to the property name.",
+                  "type": "string"
+                },
+                "displayType": {
+                  "default": "numeric",
+                  "description": "numeric for measured values (assays, logs); categorical for codes such as lithology.",
+                  "type": "string",
+                  "enum": [
+                    "numeric",
+                    "categorical"
+                  ]
+                },
+                "chartType": {
+                  "description": "How to draw the track. Numeric: bar, markers, line, markers+line, heat-strip, or the multi-property multi-line, multi-stacked, two-curve and composition (use line with stepped or fillArea for steps or shading). Categorical: categorical (coloured bands) or point-log.",
+                  "type": "string",
+                  "enum": [
+                    "bar",
+                    "markers",
+                    "line",
+                    "markers+line",
+                    "categorical",
+                    "colored-line",
+                    "multi-line",
+                    "multi-stacked",
+                    "filled-line",
+                    "step-line",
+                    "heat-strip",
+                    "two-curve",
+                    "composition",
+                    "point-log"
+                  ]
+                },
+                "colourMap": {
+                  "description": "Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour. Used by categorical bands and colorBy; not by point-log.",
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                },
+                "colorBy": {
+                  "description": "Categorical column used to colour a single numeric track (bar, markers, markers+line, or line without stepped or fillArea).",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "logScale": {
+                  "description": "Log-scale the value axis (bar, markers, line, markers+line and two-curve tracks only).",
+                  "type": "boolean"
+                },
+                "usePatterns": {
+                  "description": "Hatch categorical bands with the built-in lithology patterns.",
+                  "type": "boolean"
+                },
+                "stepped": {
+                  "description": "Line tracks: draw steps that follow each interval.",
+                  "type": "boolean"
+                },
+                "fillArea": {
+                  "description": "Line tracks: shade the area back to zero.",
+                  "type": "boolean"
+                },
+                "startFromZero": {
+                  "description": "Start a numeric track's depth axis at 0 m. To line up point-log tracks too, set defaultDepthRange instead.",
+                  "type": "boolean"
+                },
+                "multiProps": {
+                  "description": "Columns drawn together by multi-line, multi-stacked, two-curve and composition tracks.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "propertyOptions": {
+                  "description": "Columns the user may switch this track to. Include the track's own property: if it is missing, the track starts on the first option. Only columns with data count; leave out tracks for empty columns.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "allowPropertySelection": {
+                  "description": "Show a property picker on this track.",
+                  "type": "boolean"
+                },
+                "allowChartTypeSelection": {
+                  "description": "Show a settings button on this track for its chart type and display options (colour, steps and fill, log scale, patterns, start at 0). On unless set to false.",
+                  "type": "boolean"
+                },
+                "showLegend": {
+                  "description": "Show the track legend.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "property"
+              ],
+              "description": "One column of the strip log."
+            },
+            "description": "Tracks drawn for every hole, left to right. A change the user makes to a track applies to every hole."
+          }
+        },
+        "required": [
+          "id",
+          "holes",
+          "tracks"
+        ]
+      }
+    },
+    {
       "kind": "3d-scene",
       "name": "baselode_3d_scene",
       "description": "Show an interactive 3D scene of drillhole traces, with optional structural discs, a block model and map images laid flat. Use it for the spatial layout of holes and models. Coordinates are projected map metres with z up.",
@@ -1886,6 +2171,10 @@
   "sizeLimits": {
     "strip-log": {
       "points": 1000
+    },
+    "strip-log-grid": {
+      "holes": 10,
+      "points": 3000
     },
     "3d-scene": {
       "holes": 200,

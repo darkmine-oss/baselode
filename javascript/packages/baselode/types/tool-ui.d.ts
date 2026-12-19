@@ -4,6 +4,7 @@ import type { ZodType } from 'zod';
 export type BaselodeJsonObject = Record<string, unknown>;
 export type BaselodeToolUiKind =
   | 'strip-log'
+  | 'strip-log-grid'
   | '3d-scene'
   | 'geophysics-raster'
   | 'scatter-plot'
@@ -78,6 +79,17 @@ export interface BaselodeStripLogResult {
   defaultDepthRange?: [number, number];
 }
 
+/** Several holes side by side, with the same tracks and one depth axis. */
+export interface BaselodeStripLogGridResult extends Omit<BaselodeStripLogResult, 'hole'> {
+  holes: Array<{
+    id: string;
+    /** Column heading (default: the id). */
+    label?: string;
+    points: BaselodeJsonObject[];
+    metadata?: Record<string, string | number | boolean | null>;
+  }>;
+}
+
 export interface BaselodePropertyChangeEvent {
   trackId: string;
   property: string;
@@ -92,11 +104,15 @@ export interface BaselodeIntervalClickEvent {
   from: number;
   to: number;
   pointIndex?: number;
+  /** The hole clicked, in a multi-hole strip log. */
+  holeId?: string;
 }
 
 export interface BaselodeDepthRangeChangeEvent {
   trackId: string;
   depthRange: [number, number];
+  /** The hole zoomed, in a multi-hole strip log; the window applies to every hole. */
+  holeId?: string;
 }
 
 export interface BaselodeStripLogCallbacks {
@@ -107,6 +123,7 @@ export interface BaselodeStripLogCallbacks {
 }
 
 export type BaselodeStripLogToolUiProps = BaselodeStripLogResult & BaselodeStripLogCallbacks;
+export type BaselodeStripLogGridToolUiProps = BaselodeStripLogGridResult & BaselodeStripLogCallbacks;
 
 export type BaselodeSceneHoleId = string | number;
 
@@ -393,6 +410,7 @@ export interface BaselodeTernaryPlotResult extends BaselodeAnalyticsResultBase {
 
 export interface BaselodeToolUiResultMap {
   'strip-log': BaselodeStripLogResult;
+  'strip-log-grid': BaselodeStripLogGridResult;
   '3d-scene': Baselode3DSceneResult;
   'geophysics-raster': BaselodeGeophysicsRasterResult;
   'scatter-plot': BaselodeScatterPlotResult;
@@ -464,6 +482,7 @@ export type BaselodeTernaryPlotToolUiProps = BaselodeTernaryPlotResult & Baselod
 /** The callbacks each widget kind supports, as its registry record lists them. */
 export interface BaselodeToolUiCallbacksMap {
   'strip-log': BaselodeStripLogCallbacks;
+  'strip-log-grid': BaselodeStripLogCallbacks;
   '3d-scene': Baselode3DSceneCallbacks;
   'geophysics-raster': BaselodeGeophysicsRasterCallbacks;
   'scatter-plot': BaselodeChartCallbacks;
@@ -475,6 +494,7 @@ export interface BaselodeToolUiCallbacksMap {
 
 export interface BaselodeToolUiPropsMap extends BaselodeToolUiResultMap {
   'strip-log': BaselodeStripLogToolUiProps;
+  'strip-log-grid': BaselodeStripLogGridToolUiProps;
   '3d-scene': Baselode3DSceneToolUiProps;
   'geophysics-raster': BaselodeGeophysicsRasterToolUiProps;
   'scatter-plot': BaselodeScatterPlotToolUiProps;
@@ -539,6 +559,7 @@ export type BaselodeToolUiSchemaContract<K extends BaselodeToolUiKind = Baselode
 
 export const BASELODE_TOOL_UI_KINDS: Readonly<{
   STRIP_LOG: 'strip-log';
+  STRIP_LOG_GRID: 'strip-log-grid';
   SCENE_3D: '3d-scene';
   GEOPHYSICS_RASTER: 'geophysics-raster';
   SCATTER_PLOT: 'scatter-plot';
@@ -558,6 +579,7 @@ export const BASELODE_TOOL_UI_SCHEMA_CONTRACTS: {
 
 export const SerializableBaselodeStripLogTrackSchema: ZodType<BaselodeStripLogTrack>;
 export const SerializableBaselodeStripLogSchema: ZodType<BaselodeStripLogResult>;
+export const SerializableBaselodeStripLogGridSchema: ZodType<BaselodeStripLogGridResult>;
 export const SerializableBaselode3DSceneSchema: ZodType<Baselode3DSceneResult>;
 export const SerializableBaselodeGeophysicsRasterSchema: ZodType<BaselodeGeophysicsRasterResult>;
 export const SerializableBaselodeScatterPlotSchema: ZodType<BaselodeScatterPlotResult>;
@@ -567,6 +589,7 @@ export const SerializableBaselodeViolinPlotSchema: ZodType<BaselodeViolinPlotRes
 export const SerializableBaselodeTernaryPlotSchema: ZodType<BaselodeTernaryPlotResult>;
 
 export function safeParseSerializableBaselodeStripLog(value: unknown): BaselodeStripLogResult | null;
+export function safeParseSerializableBaselodeStripLogGrid(value: unknown): BaselodeStripLogGridResult | null;
 export function safeParseSerializableBaselode3DScene(value: unknown): Baselode3DSceneResult | null;
 export function safeParseSerializableBaselodeGeophysicsRaster(value: unknown): BaselodeGeophysicsRasterResult | null;
 export function safeParseSerializableBaselodeScatterPlot(value: unknown): BaselodeScatterPlotResult | null;
@@ -634,6 +657,7 @@ export function getBaselodeToolDefinitions(
  */
 export interface BaselodeToolUiSizeLimits {
   'strip-log': { readonly points: number };
+  'strip-log-grid': { readonly holes: number; readonly points: number };
   '3d-scene': {
     readonly holes: number;
     readonly tracePoints: number;
@@ -684,6 +708,7 @@ export function mergeBaselodeStripLogPoints(
 ): BaselodeJsonObject[];
 
 export const BaselodeStripLogToolUI: ComponentType<BaselodeStripLogToolUiProps>;
+export const BaselodeStripLogGridToolUI: ComponentType<BaselodeStripLogGridToolUiProps>;
 export const Baselode3DSceneToolUI: ComponentType<Baselode3DSceneToolUiProps>;
 export const BaselodeGeophysicsRasterToolUI: ComponentType<BaselodeGeophysicsRasterToolUiProps>;
 export const BaselodeScatterPlotToolUI: ComponentType<BaselodeScatterPlotToolUiProps>;

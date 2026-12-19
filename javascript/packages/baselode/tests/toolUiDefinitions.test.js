@@ -43,6 +43,18 @@ const VALID = {
     propertyMeta: { au_ppm: { label: 'Au', unit: 'ppm', sourceAttribute: null } },
     defaultDepthRange: [0, 20],
   },
+  'strip-log-grid': {
+    id: 'logs-section-A',
+    holes: [
+      { id: 'BLDD001', points: [{ from: 0, to: 12, au_ppm: 0.11, lithology: 'SAP' }] },
+      { id: 'BLDD002', label: 'BLDD002 (east)', points: [{ from: 0, to: 8, au_ppm: 0.4, lithology: 'BAS' }] },
+    ],
+    tracks: [
+      { property: 'au_ppm', chartType: 'bar' },
+      { property: 'lithology', displayType: 'categorical' },
+    ],
+    defaultDepthRange: [0, 20],
+  },
   '3d-scene': {
     id: 'scene',
     background: 'black',
@@ -69,6 +81,7 @@ const VALID = {
 // Payloads that break a required field or type in each schema.
 const INVALID = {
   'strip-log': { ...VALID['strip-log'], tracks: [] },
+  'strip-log-grid': { ...VALID['strip-log-grid'], holes: [] },
   '3d-scene': { ...VALID['3d-scene'], background: 'grey' },
   'geophysics-raster': { ...VALID['geophysics-raster'], palette: 'not-a-palette' },
   'scatter-plot': { id: 's', rows },

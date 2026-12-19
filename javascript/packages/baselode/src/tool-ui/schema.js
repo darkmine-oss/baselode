@@ -140,6 +140,46 @@ export function safeParseSerializableBaselodeStripLog(value) {
   return parsed.success ? parsed.data : null;
 }
 
+// --- Multi-hole strip log ---------------------------------------------------
+// The single-hole strip log's options, with several holes in place of one.
+
+const StripLogGridHoleSchema = z.object({
+  id: z.string().min(1).describe('Hole id; unique within the result.'),
+  label: z.string().optional().describe('Column heading for the hole (default: its id).'),
+  points: z.array(JsonObjectSchema).describe(
+    'Downhole rows for this hole, as for the single-hole strip log: depth columns '
+    + '(from and to in metres, or a single depth) plus one column per property.',
+  ),
+  metadata: z.record(z.string(), PrimitiveJsonSchema).optional()
+    .describe('Extra facts about the hole, such as project or collar coordinates.'),
+}).describe('One hole and its downhole data.');
+
+export const SerializableBaselodeStripLogGridSchema = SerializableBaselodeStripLogSchema
+  .omit({ hole: true, tracks: true })
+  .extend({
+    holes: z.array(StripLogGridHoleSchema).min(1).describe(
+      `Holes drawn side by side, left to right. Send at most ${LIMIT('strip-log-grid', 'holes')} holes `
+      + `and ${LIMIT('strip-log-grid', 'points')} rows across all of them; merge neighbouring intervals first.`,
+    ),
+    tracks: z.array(SerializableBaselodeStripLogTrackSchema).min(1)
+      .describe('Tracks drawn for every hole, left to right. A change the user makes to a track applies to every hole.'),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set();
+    value.holes.forEach((hole, index) => {
+      if (seen.has(hole.id)) {
+        ctx.addIssue({ code: 'custom', path: ['holes', index, 'id'], message: `Hole id ${hole.id} is repeated; each hole needs its own id.` });
+      }
+      seen.add(hole.id);
+    });
+  })
+  .describe('Strip logs for several drillholes side by side, with the same tracks and one depth axis: a correlation view.');
+
+export function safeParseSerializableBaselodeStripLogGrid(value) {
+  const parsed = SerializableBaselodeStripLogGridSchema.safeParse(upgradeBaselodeToolUiResult('strip-log-grid', value));
+  return parsed.success ? parsed.data : null;
+}
+
 // --- 3D scene --------------------------------------------------------------
 // Each layer is typed to what the scene code reads. Rows and option objects
 // keep keys the schema does not name (point properties, structure comments),

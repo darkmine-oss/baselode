@@ -284,7 +284,7 @@ const DOWNLOAD_WITH_LEGEND = {
   }],
 };
 
-function StripLogTrack({
+export function StripLogTrack({
   hole,
   track,
   requestedAtStart,
@@ -297,6 +297,7 @@ function StripLogTrack({
   categoryColours,
   legendColumn,
   sharedHidden,
+  legendKey: legendReportKey,
   onLegendChange,
   onTrackChange,
   onIntervalClick,
@@ -419,7 +420,9 @@ function StripLogTrack({
     );
     return legend ?? null;
   }, [categoryColours, isCategorical, legendColumn, plotConfig.data, track.showLegend]);
-  const trackKey = track.id || track.property;
+  // The key this track's category legend is reported under: the track, or
+  // in a multi-hole strip log the hole and track.
+  const trackKey = legendReportKey ?? (track.id || track.property);
   const onLegendChangeRef = useLatest(onLegendChange);
   useEffect(() => {
     onLegendChangeRef.current?.(trackKey, categoryLegend);
@@ -723,7 +726,7 @@ function StripLogTrack({
   );
 }
 
-function LegendChips({ title, items, hidden, onToggle }) {
+export function LegendChips({ title, items, hidden, onToggle }) {
   return (
     <ul className="baselode-tool-strip-log__chips" aria-label={title ? `${title} legend` : 'Legend'}>
       {title && <li className="baselode-tool-strip-log__chips-title">{title}</li>}
@@ -750,28 +753,27 @@ function LegendChips({ title, items, hidden, onToggle }) {
   );
 }
 
-export function BaselodeStripLogToolUI({
-  id,
-  title,
+/**
+ * The state one strip log keeps: track configs and their changes, the depth
+ * window, shared category colours and the shared key's toggles. `hole` is
+ * the hole whose columns the tracks choose from (for a multi-hole strip
+ * log, every hole's rows together).
+ */
+export function useStripLogState({
   hole,
   tracks,
-  height = 420,
-  template: templateProp,
-  showModeBar = false,
   propertyOptions,
   propertyMeta,
-  deriveMetaFromRows = false,
-  allowPropertySelection = false,
+  deriveMetaFromRows,
+  allowPropertySelection,
   allowChartTypeSelection,
   showLegend,
   depthRange,
   defaultDepthRange,
   onPropertyChange,
   onTrackChange,
-  onIntervalClick,
   onDepthRangeChange,
 }) {
-  const [rootRef, template] = useToolUiTemplate(templateProp);
   const classified = useMemo(
     () => classifyColumns(hole?.points || []),
     [hole]
@@ -875,11 +877,6 @@ export function BaselodeStripLogToolUI({
       return next;
     });
   }, []);
-  // One key for the strip log: each category column's categories once.
-  const sharedKey = mergeCategoryLegends(
-    trackState.map((track) => drawnLegends.get(track.id || track.property)),
-    sharedColours
-  );
   const controlledDepthRangeRef = useLatest(controlledDepthRange);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
   // Stable, so passing it to every track does not redraw them on each render.
@@ -936,6 +933,80 @@ export function BaselodeStripLogToolUI({
     setTrackState(nextState);
   }
 
+
+  return {
+    classified,
+    resolvedPropertyMeta,
+    trackState,
+    requestedAssays,
+    resolvedDepthRange,
+    sharedColours,
+    legendColumns,
+    drawnLegends,
+    handleLegendChange,
+    sharedHidden,
+    toggleShared,
+    handleDepthRangeChange,
+    handleTrackChange,
+  };
+}
+
+export function BaselodeStripLogToolUI({
+  id,
+  title,
+  hole,
+  tracks,
+  height = 420,
+  template: templateProp,
+  showModeBar = false,
+  propertyOptions,
+  propertyMeta,
+  deriveMetaFromRows = false,
+  allowPropertySelection = false,
+  allowChartTypeSelection,
+  showLegend,
+  depthRange,
+  defaultDepthRange,
+  onPropertyChange,
+  onTrackChange,
+  onIntervalClick,
+  onDepthRangeChange,
+}) {
+  const [rootRef, template] = useToolUiTemplate(templateProp);
+  const {
+    classified,
+    resolvedPropertyMeta,
+    trackState,
+    requestedAssays,
+    resolvedDepthRange,
+    sharedColours,
+    legendColumns,
+    drawnLegends,
+    handleLegendChange,
+    sharedHidden,
+    toggleShared,
+    handleDepthRangeChange,
+    handleTrackChange,
+  } = useStripLogState({
+    hole,
+    tracks,
+    propertyOptions,
+    propertyMeta,
+    deriveMetaFromRows,
+    allowPropertySelection,
+    allowChartTypeSelection,
+    showLegend,
+    depthRange,
+    defaultDepthRange,
+    onPropertyChange,
+    onTrackChange,
+    onDepthRangeChange,
+  });
+  // One key for the strip log: each category column's categories once.
+  const sharedKey = mergeCategoryLegends(
+    trackState.map((track) => drawnLegends.get(track.id || track.property)),
+    sharedColours
+  );
   return (
     <article
       ref={rootRef}
