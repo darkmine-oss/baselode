@@ -76,8 +76,16 @@ export function Baselode3DSceneToolUI({
   blocks,
   rasterOverlays = NO_RASTER_OVERLAYS,
   camera,
+  onHoleClick,
+  onStructureClick,
+  onBlockClick,
 }) {
   const [rootRef, background] = useToolUiSceneBackground(backgroundProp);
+  // The committed click callbacks, read by handlers registered once per scene.
+  const clickCallbacks = useRef({ onHoleClick, onStructureClick, onBlockClick });
+  useEffect(() => {
+    clickCallbacks.current = { onHoleClick, onStructureClick, onBlockClick };
+  });
   const containerRef = useRef(null);
   const [scene, setScene] = useState(null);
   // Errors per effect, so one recovering clears only its own message.
@@ -103,6 +111,22 @@ export function Baselode3DSceneToolUI({
       return undefined;
     }
     report('init', null);
+    created.setDrillholeClickHandler((hit) => {
+      if (hit?.type === 'structure') {
+        const { type, ...structure } = hit;
+        clickCallbacks.current.onStructureClick?.(structure);
+        return;
+      }
+      clickCallbacks.current.onHoleClick?.({
+        holeId: hit.holeId,
+        project: hit.project ?? null,
+        md: Number.isFinite(hit.md) ? hit.md : null,
+        point: hit.point,
+      });
+    });
+    created.setBlockClickHandler((block) => {
+      clickCallbacks.current.onBlockClick?.({ block });
+    });
     const resizeObserver = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver(() => created.resize())
       : null;

@@ -50,6 +50,9 @@ function titledDownloadConfig(titleRef, onResult) {
   };
 }
 
+// The templates' mode bar removals, less the select tools.
+const SELECTABLE_MODEBAR_REMOVE = ['autoScale2d'];
+
 /**
  * The card every analytics plot Tool UI renders in: the theme's palette, an
  * optional title header, and the chart shown on a transparent paper so the
@@ -70,6 +73,14 @@ function titledDownloadConfig(titleRef, onResult) {
  * height : number
  *     Chart height in pixels, not counting the header.
  * showModeBar : boolean
+ * events : object, optional
+ *     Plotly event handlers, from `useChartRowEvents`.
+ * selectable : boolean, optional
+ *     Show the mode bar's box and lasso select tools, which the Baselode
+ *     templates otherwise remove.
+ * clickable : boolean, optional
+ *     Hover the closest point rather than the templates' unified x hover,
+ *     so a click reports the point under the cursor.
  */
 export function ToolUiPlotFrame({
   rootRef,
@@ -80,7 +91,18 @@ export function ToolUiPlotFrame({
   layout,
   height,
   showModeBar,
+  events,
+  selectable = false,
+  clickable = false,
 }) {
+  const shownLayout = useMemo(() => {
+    if (!selectable && !clickable) return layout;
+    return {
+      ...layout,
+      ...(selectable ? { modebar: { ...layout?.modebar, remove: SELECTABLE_MODEBAR_REMOVE } } : {}),
+      ...(clickable ? { hovermode: 'closest' } : {}),
+    };
+  }, [layout, selectable, clickable]);
   const titleRef = useRef(title);
   titleRef.current = title;
   const titled = Boolean(title);
@@ -108,7 +130,7 @@ export function ToolUiPlotFrame({
         </p>
       )}
       <div className={`baselode-tool-plot__chart ${toolUiChartClassName(template)}`}>
-        <PlotlyChart data={data} layout={layout} height={height} showModeBar={showModeBar} config={config} />
+        <PlotlyChart data={data} layout={shownLayout} height={height} showModeBar={showModeBar} config={config} events={events} />
       </div>
     </article>
   );

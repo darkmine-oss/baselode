@@ -114,6 +114,15 @@ export function collectNumericValues(rows, property) {
 }
 
 /**
+ * `{ customdata }` for a trace whose points came from *sourceRows*, when the
+ * caller passed a *rowIndex* function (row -> its index in the input rows),
+ * so click and selection events can name the rows; `{}` otherwise.
+ */
+export function rowIndexCustomdata(sourceRows, rowIndex) {
+  return typeof rowIndex === 'function' ? { customdata: sourceRows.map(rowIndex) } : {};
+}
+
+/**
  * A translucent version of *colour* for box and violin fills, so each group
  * is filled in its own colour rather than the template's single fill colour.
  * Reads hex (#rgb, #rrggbb, #rrggbbaa) and rgb()/rgba(); any other CSS colour

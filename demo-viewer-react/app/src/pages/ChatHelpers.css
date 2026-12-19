@@ -135,6 +135,36 @@
   margin-top: 10px;
 }
 
+.chat-events {
+  position: sticky;
+  bottom: 12px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: var(--border-hairline) solid var(--color-outline-variant);
+  border-radius: var(--radius);
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface);
+  font-size: 13px;
+}
+
+.chat-events__title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.chat-events__list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.chat-events__empty {
+  margin: 0;
+  opacity: 0.75;
+}
+
 /* Liquid glass: transparent page chrome, frosted message bubbles. */
 .glass .chat-helpers-container,
 .glass .chat-helpers-header {

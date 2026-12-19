@@ -42,9 +42,20 @@ export type {
   BaselodeToolUiValidationError,
   BaselodeToolUiValidationIssue,
   BaselodeViolinPlotResult,
+  BaselodeHoleClickEvent,
+  BaselodeStructureClickEvent,
+  BaselodeBlockClickEvent,
+  Baselode3DSceneCallbacks,
+  BaselodePointClickEvent,
+  BaselodeSelectionChangeEvent,
+  BaselodeChartCallbacks,
+  BaselodeToolUiCallbacksMap,
+  BaselodeToolUiEventType,
 } from './tool-ui.js';
 
 export {
+  BASELODE_TOOL_UI_EVENT_TYPES,
+  describeBaselodeToolUiEvent,
   BASELODE_TOOL_UI_DESCRIPTIONS,
   BASELODE_TOOL_UI_KINDS,
   BASELODE_TOOL_UI_SCHEMA_CONTRACTS,

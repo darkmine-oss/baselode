@@ -20,3 +20,5 @@ export {
   sampleBaselodeToolUiIndexes,
   sampleBaselodeToolUiRows,
 } from './sizeLimits.js';
+
+export { BASELODE_TOOL_UI_EVENT_TYPES, describeBaselodeToolUiEvent } from './events.js';

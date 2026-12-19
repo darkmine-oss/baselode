@@ -5,6 +5,7 @@
 
 import { useMemo } from 'react';
 import { buildScatterPlotConfig } from '../viz/scatterViz.js';
+import { useChartRowEvents } from './chartEvents.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
 import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
@@ -27,10 +28,13 @@ export function BaselodeScatterPlotToolUI({
   template,
   height = 480,
   showModeBar = false,
+  onPointClick,
+  onSelectionChange,
 }) {
+  const { chartRows, rowIndex, events, selectable, clickable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
-    () => buildScatterPlotConfig(rows, {
+    () => buildScatterPlotConfig(chartRows, {
       xProp,
       yProp,
       colorBy,
@@ -40,8 +44,9 @@ export function BaselodeScatterPlotToolUI({
       markerOpacity,
       log,
       template: resolvePlotTemplate(resolvedTemplate),
+      rowIndex,
     }),
-    [rows, xProp, yProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, log, resolvedTemplate],
+    [chartRows, xProp, yProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, log, resolvedTemplate, rowIndex],
   );
 
   return (
@@ -54,6 +59,9 @@ export function BaselodeScatterPlotToolUI({
       layout={layout}
       height={height}
       showModeBar={showModeBar}
+      events={events}
+      selectable={selectable}
+      clickable={clickable}
     />
   );
 }

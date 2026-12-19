@@ -131,6 +131,12 @@ describe('structural discs', () => {
       get() { return selected; },
       set(v) { selected.splice(0, selected.length, ...v); },
     });
+    // Hidden discs (their group hidden) are neither picked nor outlined.
+    group.visible = false;
+    expect(pickScene(sceneCtx)).toBeNull();
+    updateSelectionFromPointer(sceneCtx);
+    expect(selected).toHaveLength(0);
+    group.visible = true;
     const hit = pickScene(sceneCtx);
     expect(hit).toMatchObject({ type: 'structure', hole_id: 'H2', structure_type: 'joint', depth: 12 });
     expect(hit.structures).toBeUndefined();

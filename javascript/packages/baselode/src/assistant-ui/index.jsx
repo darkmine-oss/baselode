@@ -19,14 +19,9 @@ import {
   parseBaselodeToolUiResult,
   resolveBaselodeToolUiToolNames,
 } from '../tool-ui/contracts.js';
+import { BASELODE_TOOL_UI_EVENT_TYPES, describeBaselodeToolUiEvent } from '../tool-ui/events.js';
 
-const CALLBACK_EVENT_TYPES = Object.freeze({
-  onPropertyChange: 'property-change',
-  onTrackChange: 'track-change',
-  onIntervalClick: 'interval-click',
-  onDepthRangeChange: 'depth-range-change',
-  onViewChange: 'view-change',
-});
+const CALLBACK_EVENT_TYPES = BASELODE_TOOL_UI_EVENT_TYPES;
 
 const DEFAULT_STATE_MESSAGES = Object.freeze({
   running: 'Preparing visualisation…',
@@ -250,6 +245,8 @@ export function createBaselodeAssistantUiToolkit(options = {}) {
 }
 
 export {
+  BASELODE_TOOL_UI_EVENT_TYPES,
+  describeBaselodeToolUiEvent,
   BASELODE_TOOL_UI_KINDS,
   BASELODE_TOOL_UI_TOOL_NAMES,
   BaselodeToolUiThemeProvider,

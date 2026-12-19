@@ -5,6 +5,7 @@
 
 import { useMemo } from 'react';
 import { buildViolinPlotConfig } from '../viz/violinPlotViz.js';
+import { useChartRowEvents } from './chartEvents.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
 import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
 
@@ -21,10 +22,13 @@ export function BaselodeViolinPlotToolUI({
   template,
   height = 420,
   showModeBar = false,
+  onPointClick,
 }) {
+  // Clicks only: Plotly selects box and violin points only when every point is drawn.
+  const { chartRows, rowIndex, events, clickable } = useChartRowEvents(rows, { onPointClick });
   const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
-    () => buildViolinPlotConfig(rows, {
+    () => buildViolinPlotConfig(chartRows, {
       prop,
       groupBy,
       colourMap,
@@ -33,8 +37,9 @@ export function BaselodeViolinPlotToolUI({
       showMeanLine,
       log,
       template: resolvePlotTemplate(resolvedTemplate),
+      rowIndex,
     }),
-    [rows, prop, groupBy, colourMap, markerColor, showBox, showMeanLine, log, resolvedTemplate],
+    [chartRows, prop, groupBy, colourMap, markerColor, showBox, showMeanLine, log, resolvedTemplate, rowIndex],
   );
 
   return (
@@ -47,6 +52,8 @@ export function BaselodeViolinPlotToolUI({
       layout={layout}
       height={height}
       showModeBar={showModeBar}
+      events={events}
+      clickable={clickable}
     />
   );
 }

@@ -8,6 +8,7 @@ import {
   collectNumericValues,
   groupRowsBy,
   translucentColour,
+  rowIndexCustomdata,
 } from './analyticsViz.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
 
@@ -43,6 +44,7 @@ export function buildViolinPlotConfig(rows, options = {}) {
     title = '',
     yTitle,
     template = BASELODE_TEMPLATE,
+    rowIndex = null,
   } = options;
 
   if (!prop) {
@@ -64,12 +66,13 @@ export function buildViolinPlotConfig(rows, options = {}) {
   if (groupBy) {
     const groups = groupRowsBy(rows, groupBy);
     for (const group of groups) {
-      const { values } = collectNumericValues(group.rows, prop);
+      const { values, sourceRows } = collectNumericValues(group.rows, prop);
       if (!values.length) continue;
       const colour = resolveColour(group.key);
       data.push({
         ...baseTrace,
         y: values,
+        ...rowIndexCustomdata(sourceRows, rowIndex),
         name: group.key,
         marker: { color: colour },
         line: { color: colour },
@@ -77,11 +80,12 @@ export function buildViolinPlotConfig(rows, options = {}) {
       });
     }
   } else {
-    const { values } = collectNumericValues(rows, prop);
+    const { values, sourceRows } = collectNumericValues(rows, prop);
     if (values.length) {
       data.push({
         ...baseTrace,
         y: values,
+        ...rowIndexCustomdata(sourceRows, rowIndex),
         name: prop,
         marker: { color: markerColor },
         line: { color: markerColor },

@@ -45,6 +45,9 @@ const SCENE_PEERS = Object.freeze([
   'zod',
 ]);
 const RASTER_PEERS = Object.freeze(['react', 'zod']);
+const CHART_CALLBACKS = Object.freeze(['onPointClick', 'onSelectionChange']);
+// Plotly selects box and violin points only when every point is drawn.
+const DISTRIBUTION_CALLBACKS = Object.freeze(['onPointClick']);
 
 function schemaContract(kind, schema, options = {}) {
   return Object.freeze({
@@ -72,7 +75,7 @@ export const BASELODE_TOOL_UI_SCHEMA_CONTRACTS = Object.freeze({
   [BASELODE_TOOL_UI_KINDS.SCENE_3D]: schemaContract(
     BASELODE_TOOL_UI_KINDS.SCENE_3D,
     SerializableBaselode3DSceneSchema,
-    { peerDependencies: SCENE_PEERS },
+    { callbacks: ['onHoleClick', 'onStructureClick', 'onBlockClick'], peerDependencies: SCENE_PEERS },
   ),
   [BASELODE_TOOL_UI_KINDS.GEOPHYSICS_RASTER]: schemaContract(
     BASELODE_TOOL_UI_KINDS.GEOPHYSICS_RASTER,
@@ -82,22 +85,27 @@ export const BASELODE_TOOL_UI_SCHEMA_CONTRACTS = Object.freeze({
   [BASELODE_TOOL_UI_KINDS.SCATTER_PLOT]: schemaContract(
     BASELODE_TOOL_UI_KINDS.SCATTER_PLOT,
     SerializableBaselodeScatterPlotSchema,
+    { callbacks: CHART_CALLBACKS },
   ),
   [BASELODE_TOOL_UI_KINDS.HISTOGRAM_PLOT]: schemaContract(
     BASELODE_TOOL_UI_KINDS.HISTOGRAM_PLOT,
     SerializableBaselodeHistogramPlotSchema,
+    { callbacks: CHART_CALLBACKS },
   ),
   [BASELODE_TOOL_UI_KINDS.BOX_PLOT]: schemaContract(
     BASELODE_TOOL_UI_KINDS.BOX_PLOT,
     SerializableBaselodeBoxPlotSchema,
+    { callbacks: DISTRIBUTION_CALLBACKS },
   ),
   [BASELODE_TOOL_UI_KINDS.VIOLIN_PLOT]: schemaContract(
     BASELODE_TOOL_UI_KINDS.VIOLIN_PLOT,
     SerializableBaselodeViolinPlotSchema,
+    { callbacks: DISTRIBUTION_CALLBACKS },
   ),
   [BASELODE_TOOL_UI_KINDS.TERNARY_PLOT]: schemaContract(
     BASELODE_TOOL_UI_KINDS.TERNARY_PLOT,
     SerializableBaselodeTernaryPlotSchema,
+    { callbacks: CHART_CALLBACKS },
   ),
 });
 

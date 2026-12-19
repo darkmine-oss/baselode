@@ -7,6 +7,7 @@ import {
   asNumeric,
   buildCategoricalColourResolver,
   groupRowsBy,
+  rowIndexCustomdata,
 } from './analyticsViz.js';
 import { BASELODE_TEMPLATE } from './baselodeTemplate.js';
 
@@ -50,6 +51,7 @@ export function buildScatterPlotConfig(rows, options = {}) {
     xTitle,
     yTitle,
     template = BASELODE_TEMPLATE,
+    rowIndex = null,
   } = options;
 
   if (!xProp || !yProp) {
@@ -68,6 +70,7 @@ export function buildScatterPlotConfig(rows, options = {}) {
       const xs = [];
       const ys = [];
       const hoverTexts = [];
+      const sourceRows = [];
       for (const row of group.rows) {
         const x = asNumeric(row[xProp]);
         const y = asNumeric(row[yProp]);
@@ -75,6 +78,7 @@ export function buildScatterPlotConfig(rows, options = {}) {
         xs.push(x);
         ys.push(y);
         hoverTexts.push(group.key);
+        sourceRows.push(row);
       }
       if (!xs.length) continue;
       data.push({
@@ -84,6 +88,7 @@ export function buildScatterPlotConfig(rows, options = {}) {
         y: ys,
         name: group.key,
         text: hoverTexts,
+        ...rowIndexCustomdata(sourceRows, rowIndex),
         hovertemplate: `${xProp}: %{x}<br>${yProp}: %{y}<br>${colorBy}: %{text}<extra></extra>`,
         marker: {
           size: markerSize,
@@ -95,6 +100,7 @@ export function buildScatterPlotConfig(rows, options = {}) {
   } else {
     const xs = [];
     const ys = [];
+    const sourceRows = [];
     for (const row of rows || []) {
       if (!row) continue;
       const x = asNumeric(row[xProp]);
@@ -102,6 +108,7 @@ export function buildScatterPlotConfig(rows, options = {}) {
       if (x == null || y == null) continue;
       xs.push(x);
       ys.push(y);
+      sourceRows.push(row);
     }
     if (xs.length) {
       data.push({
@@ -110,6 +117,7 @@ export function buildScatterPlotConfig(rows, options = {}) {
         x: xs,
         y: ys,
         name: yProp,
+        ...rowIndexCustomdata(sourceRows, rowIndex),
         hovertemplate: `${xProp}: %{x}<br>${yProp}: %{y}<extra></extra>`,
         marker: { size: markerSize, opacity: markerOpacity, color: markerColor },
       });
