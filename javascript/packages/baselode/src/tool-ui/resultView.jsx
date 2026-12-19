@@ -125,11 +125,13 @@ export function toolUiEventProps(kind, toolIdentity, options) {
 
 /**
  * Parse and draw a completed tool result, or the state card for an empty,
- * invalid or failing one.
+ * invalid or failing one. A new `revision` re-parses the same payload
+ * object, for callers that change a result in place and redraw it.
  */
 export function BaselodeToolUiResultView({
   kind,
   payload,
+  revision,
   eventProps,
   renderState = renderDefaultState,
   onRenderError,
@@ -139,7 +141,7 @@ export function BaselodeToolUiResultView({
   const present = payload !== undefined && payload !== null;
   const parsed = useMemo(
     () => (present ? parseBaselodeToolUiResult(kind, payload) : null),
-    [kind, payload, present],
+    [kind, payload, present, revision],
   );
   if (!present) {
     return renderState({ state: 'empty', issues: [], part });
@@ -157,7 +159,7 @@ export function BaselodeToolUiResultView({
   }
   return (
     <BaselodeToolErrorBoundary
-      resetKey={payload}
+      resetKey={revision === undefined ? payload : `${revision}`}
       renderState={renderState}
       onRenderError={onRenderError}
     >

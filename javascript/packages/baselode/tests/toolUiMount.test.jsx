@@ -34,6 +34,7 @@ vi.mock('react-dom/client', () => ({
   }),
 }));
 
+import Plotly from 'plotly.js-dist-min';
 import { mountBaselodeToolUi } from '../src/tool-ui/mount.jsx';
 import * as mountEntry from '../src/tool-ui/mount.jsx';
 import { BaselodeScatterPlotToolUI } from '../src/tool-ui/BaselodeScatterPlotToolUI.jsx';
@@ -92,12 +93,30 @@ describe('mountBaselodeToolUi', () => {
     expect(second).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'plot' }));
   });
 
-  it('sets the theme only when asked', () => {
+  it('changes theme without replacing the widget', async () => {
+    const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 0)); });
     const widget = mountBaselodeToolUi(element, 'scatter-plot', SCATTER);
     const [root] = roots;
-    expect(root.renderer.root.findAllByType(BaselodeToolUiThemeProvider)).toHaveLength(0);
+    expect(root.renderer.root.findByType(BaselodeToolUiThemeProvider).props.theme).toBe('auto');
+    await settle();
+    Plotly.purge.mockClear();
     widget.update(SCATTER, { theme: 'dark' });
+    await settle();
     expect(root.renderer.root.findByType(BaselodeToolUiThemeProvider).props.theme).toBe('dark');
+    // A remount would tear the chart down (and lose widget state).
+    expect(Plotly.purge).not.toHaveBeenCalled();
+    widget.unmount();
+    await settle();
+    expect(Plotly.purge).toHaveBeenCalled();
+  });
+
+  it('re-reads a result changed in place when update is called', () => {
+    const result = { ...SCATTER, rows: [...ROWS] };
+    const widget = mountBaselodeToolUi(element, 'scatter-plot', result);
+    result.rows.push({ au: 0.9, cu: 90 });
+    widget.update(result);
+    const chart = roots[0].renderer.root.findByType(BaselodeScatterPlotToolUI);
+    expect(chart.props.rows).toHaveLength(3);
   });
 
   it('unmounts once, and refuses updates afterwards', () => {
@@ -110,7 +129,9 @@ describe('mountBaselodeToolUi', () => {
 
   it('rejects a missing element, an unknown kind and bad options', () => {
     expect(() => mountBaselodeToolUi(null, 'scatter-plot', SCATTER)).toThrow(TypeError);
-    expect(() => mountBaselodeToolUi(element, 'pie-chart', SCATTER)).toThrow(/Unknown Baselode Tool UI kind/);
+    for (const kind of ['pie-chart', 'constructor', 'toString', undefined]) {
+      expect(() => mountBaselodeToolUi(element, kind, SCATTER)).toThrow(/Unknown Baselode Tool UI kind/);
+    }
     expect(() => mountBaselodeToolUi(element, 'scatter-plot', SCATTER, { onClick() {} })).toThrow(/Unknown .* mount option: onClick/);
     expect(() => mountBaselodeToolUi(element, 'scatter-plot', SCATTER, { theme: 'blue' })).toThrow(TypeError);
     expect(() => mountBaselodeToolUi(element, 'scatter-plot', SCATTER, { onEvent: 'log' })).toThrow(/onEvent/);

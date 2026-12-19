@@ -57,13 +57,14 @@ export function mountBaselodeToolUi(element, kind, result, options = {}) {
   if (!element || typeof element.appendChild !== 'function') {
     throw new TypeError('mountBaselodeToolUi needs a DOM element to draw into.');
   }
-  if (!BASELODE_TOOL_UI_CONTRACTS[kind]) {
+  if (typeof kind !== 'string' || !Object.hasOwn(BASELODE_TOOL_UI_CONTRACTS, kind)) {
     throw new TypeError(`Unknown Baselode Tool UI kind: ${String(kind)}`);
   }
   checkOptions(options);
   const defaultToolName = resolveBaselodeToolUiToolNames()[kind];
   const root = createRoot(element);
   let current = { result, options };
+  let revision = 0;
   let mounted = true;
 
   function render() {
@@ -77,14 +78,15 @@ export function mountBaselodeToolUi(element, kind, result, options = {}) {
       <BaselodeToolUiResultView
         kind={kind}
         payload={current.result}
+        revision={revision}
         eventProps={eventProps}
         renderState={currentOptions.renderState || renderDefaultState}
         onRenderError={currentOptions.onRenderError}
       />
     );
-    root.render(theme === 'auto'
-      ? view
-      : <BaselodeToolUiThemeProvider theme={theme}>{view}</BaselodeToolUiThemeProvider>);
+    // Always the provider ('auto' follows the page), so a theme change
+    // updates the context instead of replacing the widget and its state.
+    root.render(<BaselodeToolUiThemeProvider theme={theme}>{view}</BaselodeToolUiThemeProvider>);
   }
 
   render();
@@ -93,6 +95,7 @@ export function mountBaselodeToolUi(element, kind, result, options = {}) {
       if (!mounted) throw new Error('This Baselode Tool UI widget has been unmounted.');
       checkOptions(nextOptions);
       current = { result: nextResult, options: { ...current.options, ...nextOptions } };
+      revision += 1;
       render();
     },
     unmount() {
