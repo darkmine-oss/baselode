@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import Plotly from 'plotly.js-dist-min';
 import { createPlotlyDrawLifecycle, observePlotlyResize } from './plotlyDrawLifecycle.js';
 
@@ -39,7 +39,10 @@ export function usePlotlyChart(containerRef, { data, layout, height, displayMode
   // Optional Plotly event handlers ({ plotly_click, ... }); the latest ones
   // are called through stable dispatchers, so changing them never redraws.
   const eventsRef = useRef(events);
-  eventsRef.current = events;
+  // Set after commit, so an abandoned render never changes the handlers.
+  (typeof document === 'undefined' ? useEffect : useLayoutEffect)(() => {
+    eventsRef.current = events;
+  });
   const dispatchersRef = useRef(null);
   if (!dispatchersRef.current) {
     dispatchersRef.current = Object.fromEntries(PLOTLY_EVENTS.map((name) => [

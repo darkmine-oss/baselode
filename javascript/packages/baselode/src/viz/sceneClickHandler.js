@@ -20,7 +20,8 @@ export function updateSelectionFromPointer(sceneCtx) {
     if (sceneCtx._outlinePass) applySelection(sceneCtx, null);
     return;
   }
-  const hits = sceneCtx.raycaster.intersectObjects(sceneCtx.selectables, true);
+  // Hidden layers (such as discs whose group is hidden) take no outline.
+  const hits = sceneCtx.raycaster.intersectObjects(sceneCtx.selectables.filter(isShown), true);
   if (hits.length === 0) {
     applySelection(sceneCtx, null);
     return;

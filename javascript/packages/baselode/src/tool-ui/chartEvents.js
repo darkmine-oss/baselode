@@ -2,7 +2,10 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+
+// useLayoutEffect warns during server rendering; nothing is clicked there.
+const useIsomorphicLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
 
 function pointNumberOf(point) {
   return Number.isInteger(point.pointNumber) ? point.pointNumber : point.pointIndex;
@@ -93,10 +96,14 @@ export function rowIndexesFromPlotlyPoints(points) {
  * `onSelectionChange` receives `{ rowIndexes, rows }`, empty when cleared.
  */
 export function useChartRowEvents(rows, { onPointClick, onSelectionChange } = {}) {
-  const callbacks = useRef({});
-  callbacks.current = { onPointClick, onSelectionChange };
+  // The committed callbacks and rows: a render React abandons never changes
+  // what a click on the chart on screen reports.
+  const callbacks = useRef({ onPointClick, onSelectionChange });
   const rowsRef = useRef(rows);
-  rowsRef.current = rows;
+  useIsomorphicLayoutEffect(() => {
+    callbacks.current = { onPointClick, onSelectionChange };
+    rowsRef.current = rows;
+  });
   const wanted = Boolean(onPointClick || onSelectionChange);
 
   const { chartRows, rowIndex } = useMemo(() => {

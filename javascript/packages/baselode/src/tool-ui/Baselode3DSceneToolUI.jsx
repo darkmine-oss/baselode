@@ -81,9 +81,11 @@ export function Baselode3DSceneToolUI({
   onBlockClick,
 }) {
   const [rootRef, background] = useToolUiSceneBackground(backgroundProp);
-  // The latest click callbacks, read by handlers registered once per scene.
-  const clickCallbacks = useRef({});
-  clickCallbacks.current = { onHoleClick, onStructureClick, onBlockClick };
+  // The committed click callbacks, read by handlers registered once per scene.
+  const clickCallbacks = useRef({ onHoleClick, onStructureClick, onBlockClick });
+  useEffect(() => {
+    clickCallbacks.current = { onHoleClick, onStructureClick, onBlockClick };
+  });
   const containerRef = useRef(null);
   const [scene, setScene] = useState(null);
   // Errors per effect, so one recovering clears only its own message.
