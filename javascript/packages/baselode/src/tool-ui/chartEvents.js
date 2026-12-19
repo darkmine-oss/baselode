@@ -4,19 +4,40 @@
  */
 import { useMemo, useRef } from 'react';
 
+function pointNumberOf(point) {
+  return Number.isInteger(point.pointNumber) ? point.pointNumber : point.pointIndex;
+}
+
 /**
  * Whether *point* stands for its whole trace rather than one plotted value:
  * a box or violin body. Plotly flags a box body's statistics `hoverOnBox`,
- * with a placeholder point number; a violin forwards no flag, so a violin
- * point counts as one value only when its y is the trace's value at its
- * point number (an outlier), and the body otherwise.
+ * with a placeholder point number. A violin forwards no flag: its body comes
+ * as several statistics sharing one placeholder point number (*shared*: the
+ * point numbers seen more than once for the trace in this event), and a lone
+ * violin point is an outlier only when its y is the trace's value at its
+ * point number.
  */
-function isTraceBody(point) {
+function isTraceBody(point, shared) {
   if (point.hoverOnBox) return true;
   if (point.data?.type !== 'violin') return false;
+  const number = pointNumberOf(point);
+  if (!Number.isInteger(number) || shared.get(point.data)?.has(number)) return true;
   const values = point.data.y;
-  const number = Number.isInteger(point.pointNumber) ? point.pointNumber : point.pointIndex;
-  return !(Array.isArray(values) && Number.isInteger(number) && values[number] === point.y);
+  return !(Array.isArray(values) && values[number] === point.y);
+}
+
+/** Per trace, the point numbers that occur more than once among *points*. */
+function sharedPointNumbers(points) {
+  const seen = new Map();
+  const shared = new Map();
+  for (const point of points) {
+    const number = point?.data ? pointNumberOf(point) : undefined;
+    if (!Number.isInteger(number)) continue;
+    if (!seen.has(point.data)) { seen.set(point.data, new Set()); shared.set(point.data, new Set()); }
+    if (seen.get(point.data).has(number)) shared.get(point.data).add(number);
+    else seen.get(point.data).add(number);
+  }
+  return shared;
 }
 
 /**
@@ -31,16 +52,19 @@ export function rowIndexesFromPlotlyPoints(points) {
   const indexes = new Set();
   // A click can return a box or violin body together with an outlier of the
   // same trace: the outlier is what was clicked.
+  const list = points || [];
+  const shared = sharedPointNumbers(list);
   const pointed = new Set();
-  for (const point of points || []) {
-    if (point?.data && !isTraceBody(point)) pointed.add(point.data);
+  for (const point of list) {
+    if (point?.data && !isTraceBody(point, shared)) pointed.add(point.data);
   }
-  for (const point of points || []) {
+  for (const point of list) {
     const customdata = point?.data?.customdata;
     if (!Array.isArray(customdata)) continue;
-    if (pointed.has(point.data) && isTraceBody(point)) continue;
+    const body = isTraceBody(point, shared);
+    if (pointed.has(point.data) && body) continue;
     let numbers;
-    if (isTraceBody(point)) numbers = customdata.map((_, index) => index);
+    if (body) numbers = customdata.map((_, index) => index);
     else if (Array.isArray(point.pointNumbers)) numbers = point.pointNumbers;
     else if (Number.isInteger(point.pointNumber)) numbers = [point.pointNumber];
     else if (Number.isInteger(point.pointIndex)) numbers = [point.pointIndex];
@@ -101,7 +125,11 @@ export function useChartRowEvents(rows, { onPointClick, onSelectionChange } = {}
         });
       },
       plotly_selected: (event) => {
-        const indexes = rowIndexesFromPlotlyPoints(event?.points);
+        // Plotly sends no event data for a plain click with a select tool
+        // active, which leaves the selection as it was; plotly_deselect and
+        // an empty points list are the real clears.
+        if (!Array.isArray(event?.points)) return;
+        const indexes = rowIndexesFromPlotlyPoints(event.points);
         callbacks.current.onSelectionChange?.({ rowIndexes: indexes, rows: pick(indexes) });
       },
       plotly_deselect: () => {

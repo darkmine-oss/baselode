@@ -118,6 +118,19 @@ describe('row indexes on chart points', () => {
     const violin = { type: 'violin', y: [0.1, 0.2, 5], customdata: [4, 7, 9] };
     expect(rowIndexesFromPlotlyPoints([{ data: violin, pointNumber: 2, y: 5 }])).toEqual([9]);
     expect(rowIndexesFromPlotlyPoints([{ data: violin, pointNumber: 0, y: 0.15 }])).toEqual([4, 7, 9]);
+    // A violin body comes as several statistics sharing a placeholder point
+    // number, even when one of them equals the trace's first value.
+    expect(rowIndexesFromPlotlyPoints([
+      { data: violin, pointNumber: 0, y: 0.1 },
+      { data: violin, pointNumber: 0, y: 0.2 },
+      { data: violin, pointNumber: 0, y: 5 },
+    ])).toEqual([4, 7, 9]);
+    // With an outlier among them, the outlier is what was clicked.
+    expect(rowIndexesFromPlotlyPoints([
+      { data: violin, pointNumber: 0, y: 0.1 },
+      { data: violin, pointNumber: 0, y: 0.15 },
+      { data: violin, pointNumber: 2, y: 5 },
+    ])).toEqual([9]);
     // An outlier returned with its body's statistics is what was clicked.
     expect(rowIndexesFromPlotlyPoints([
       { data: trace, pointNumber: 0, hoverOnBox: true },
@@ -167,8 +180,14 @@ describe('chart click and selection callbacks', () => {
       { data: data[0], pointNumber: 0 }, { data: data[1], pointNumber: 0 },
     ] });
     expect(onSelectionChange).toHaveBeenLastCalledWith({ rowIndexes: [0, 2], rows: [ROWS[0], ROWS[2]] });
+    // A plain click with a select tool active sends no data: nothing changed.
+    const calls = onSelectionChange.mock.calls.length;
+    container.emit('plotly_selected', undefined);
+    expect(onSelectionChange).toHaveBeenCalledTimes(calls);
     container.emit('plotly_deselect');
     expect(onSelectionChange).toHaveBeenLastCalledWith({ rowIndexes: [], rows: [] });
+    container.emit('plotly_selected', { points: [] });
+    expect(onSelectionChange).toHaveBeenCalledTimes(calls + 2);
   });
 
   it('reports the rows of a clicked histogram bar', async () => {
@@ -327,6 +346,10 @@ describe('describeBaselodeToolUiEvent', () => {
       .toBe('The user selected 7 rows of the box-plot data: rows 0, 1, 2, 3, 4 and 2 more.');
     expect(describe_('selection-change', { rowIndexes: [] }, { kind: 'box-plot' }))
       .toBe('The user cleared the selection in the box-plot.');
+    expect(describe_('interval-click', { property: 'Au_ppm', from: 1.234, to: 2.5, value: 0.003 }))
+      .toBe('The user clicked the Au_ppm interval from 1.23 m to 2.5 m (value 0.003).');
+    expect(describe_('block-click', { block: { x: 512345.678, y: 2, z: 3, au: 0.00812, tonnes: 123456.7 } }))
+      .toBe('The user clicked a block-model block (at (512345.68, 2, 3), au 0.00812, tonnes 123456.7).');
     expect(describe_('interval-click', { property: 'lith', from: 1, to: 2.5, value: 'BIF' }))
       .toBe('The user clicked the lith interval from 1 m to 2.5 m (value BIF).');
     expect(describe_('depth-range-change', { depthRange: [10, 20] }))

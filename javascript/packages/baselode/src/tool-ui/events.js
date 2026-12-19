@@ -19,15 +19,19 @@ export const BASELODE_TOOL_UI_EVENT_TYPES = Object.freeze({
 
 const MAX_LISTED = 5;
 
+// Numbers of 1 or more keep two decimals (coordinates and tonnages keep
+// every whole digit); smaller ones keep four significant digits, so an assay
+// of 0.003 stays 0.003. Depths are shown to the centimetre.
 function text(value) {
   if (value == null || value === '') return null;
-  if (typeof value === 'number') return Number.isFinite(value) ? `${+value.toFixed(2)}` : null;
-  return String(value);
+  if (typeof value !== 'number') return String(value);
+  if (!Number.isFinite(value)) return null;
+  return `${Math.abs(value) >= 1 ? +value.toFixed(2) : +value.toPrecision(4)}`;
 }
 
 function metres(value) {
-  const shown = text(Number(value));
-  return shown == null ? null : `${shown} m`;
+  const depth = Number(value);
+  return value == null || value === '' || !Number.isFinite(depth) ? null : `${+depth.toFixed(2)} m`;
 }
 
 function joinParts(parts) {
