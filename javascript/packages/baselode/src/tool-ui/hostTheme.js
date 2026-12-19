@@ -2,9 +2,58 @@
  * Copyright (C) 2026 Darkmine Pty Ltd
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  createElement,
+  useContext,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
+const HOST_THEMES = ['auto', 'light', 'dark'];
+
+/**
+ * The host theme a `BaselodeToolUiThemeProvider` (or the assistant-ui
+ * toolkit's `theme` option) sets: 'auto' (follow the page), 'light' or
+ * 'dark'. A missing value means 'auto'.
+ *
+ * Raises
+ * ------
+ * TypeError
+ *     For any other value, so a misspelt theme fails where it is set rather
+ *     than silently following the page.
+ */
+export function normalizeToolUiHostTheme(theme) {
+  if (theme == null) return 'auto';
+  if (HOST_THEMES.includes(theme)) return theme;
+  throw new TypeError(
+    `Unsupported Baselode Tool UI theme: ${String(theme)} (use 'auto', 'light' or 'dark').`,
+  );
+}
+
+const HostThemeContext = createContext('auto');
+
+/**
+ * Set light or dark for every Baselode Tool UI below it that was given no
+ * `template` (or 3D `background`) of its own. Use it when the app's theme is
+ * not visible in the page: no `dark`/`light` class on an ancestor, `<body>`
+ * or `<html>`, and no `color-scheme`. 'auto', the default, restores page
+ * detection; the nearest provider wins.
+ *
+ * Parameters
+ * ----------
+ * theme : 'auto' | 'light' | 'dark'
+ * children : React node
+ */
+export function BaselodeToolUiThemeProvider({ theme = 'auto', children }) {
+  return createElement(
+    HostThemeContext.Provider,
+    { value: normalizeToolUiHostTheme(theme) },
+    children,
+  );
+}
 const WATCHED_ATTRIBUTES = ['class', 'style', 'data-theme'];
 
 function darkQuery() {
@@ -88,7 +137,9 @@ const lightOnServer = () => 'light';
 
 /**
  * The host's colour scheme, 'light' or 'dark', for a Tool UI that was given
- * no explicit theme. A `dark`/`light` class on the nearest ancestor of
+ * no explicit theme. A `BaselodeToolUiThemeProvider` set to 'light' or
+ * 'dark' wins, and nothing is observed. Otherwise a `dark`/`light` class on
+ * the nearest ancestor of
  * `ref.current` wins; otherwise the page's scheme applies. Both are followed
  * live: class changes on the ancestors, <html> and <body>, and the operating
  * system's scheme. Server
@@ -107,14 +158,16 @@ const lightOnServer = () => 'light';
  * 'light' | 'dark'
  */
 export function useHostColorScheme(ref, enabled = true) {
+  const hostTheme = useContext(HostThemeContext);
+  const detect = enabled && hostTheme === 'auto';
   const page = useSyncExternalStore(
-    enabled ? subscribe : subscribeNever,
-    enabled ? readDocumentColorScheme : lightOnServer,
+    detect ? subscribe : subscribeNever,
+    detect ? readDocumentColorScheme : lightOnServer,
     lightOnServer,
   );
   const [ancestor, setAncestor] = useState(null);
   useIsomorphicLayoutEffect(() => {
-    if (!enabled) {
+    if (!detect) {
       setAncestor(null);
       return undefined;
     }
@@ -123,7 +176,8 @@ export function useHostColorScheme(ref, enabled = true) {
     const update = () => setAncestor(readAncestorColorScheme(parent));
     update();
     return observeAncestorClasses(parent, update);
-  }, [enabled, page, ref]);
+  }, [detect, page, ref]);
   if (!enabled) return 'light';
+  if (hostTheme !== 'auto') return hostTheme;
   return ancestor || page;
 }

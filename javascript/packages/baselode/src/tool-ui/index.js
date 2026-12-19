@@ -58,6 +58,8 @@ export {
   PlotlyChart,
 } from './PlotlyChart.jsx';
 
+export { BaselodeToolUiThemeProvider } from './hostTheme.js';
+
 export {
   BASELODE_TOOL_UI_CONTRACTS,
   BASELODE_TOOL_UI_KINDS,
