@@ -6,15 +6,21 @@
 
 The canonical files are ``python/src/baselode/geophysics/*.json`` and
 ``python/src/baselode/baselode_style.json``; run
-``python scripts/sync_shared_json.py`` after editing one. CI runs it with
-``--check``, which fails when a copy differs or is missing, or when the JS
-package keeps a geophysics file with no canonical source.
+``python scripts/sync_shared_json.py`` after editing one. Its ``--check``
+fails when a copy differs or is missing, or when the JS package keeps a
+geophysics file with no canonical source.
 """
 
 import pathlib
 import runpy
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def test_js_copies_match_the_python_sources(capsys):
+    script = runpy.run_path(str(ROOT / "scripts" / "sync_shared_json.py"))
+    status = script["main"](["--check"])
+    assert status == 0, capsys.readouterr().out + "\nRun python scripts/sync_shared_json.py"
 
 
 def test_sync_script_check_reports_drift_and_orphans(tmp_path, monkeypatch, capsys):

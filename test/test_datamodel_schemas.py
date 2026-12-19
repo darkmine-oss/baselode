@@ -109,7 +109,11 @@ class TestGenerator:
 
 
 class TestRegenerationCheck:
-    """CI runs ``regen_schemas --check``; this tests the check itself."""
+    """``regen_schemas --check`` and the committed JS copy."""
+
+    def test_committed_copy_is_current(self, capsys):
+        status = baselode.datamodel.regen_schemas.main(["--check"])
+        assert status == 0, capsys.readouterr().out
 
     def test_check_reports_a_stale_file(self, tmp_path, monkeypatch, capsys):
         stale = tmp_path / "javascript" / "baselode_schemas.json"

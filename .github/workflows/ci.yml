@@ -56,15 +56,6 @@ jobs:
         working-directory: javascript/packages/baselode
         run: npm ci
 
-      # The JS package ships copies of the shared JSON; the Python files are
-      # the source. Run scripts/sync_shared_json.py after editing one. Kept in
-      # this required job so a stale copy blocks the merge.
-      - name: Check the JS package's shared JSON copies match Python
-        run: python scripts/sync_shared_json.py --check
-
-      - name: Check the generated JS data model schema is current
-        run: PYTHONPATH=python/src python -m baselode.datamodel.regen_schemas --check
-
       - name: Run tests
         run: python -m pytest test -q -n auto
 

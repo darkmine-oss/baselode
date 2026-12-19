@@ -49,7 +49,8 @@ python -m pytest test -q -n auto   # -n auto runs in parallel (pytest-xdist)
 After editing shared JSON under `python/src/baselode/geophysics/` or
 `python/src/baselode/baselode_style.json`, run
 `python scripts/sync_shared_json.py`; after changing the data model, run
-`python -m baselode.datamodel.regen_schemas`. CI runs both with `--check`.
+`python -m baselode.datamodel.regen_schemas`. The Python tests fail while
+either generated copy is stale.
 
 **JavaScript**
 

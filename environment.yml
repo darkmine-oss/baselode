@@ -12,4 +12,4 @@ dependencies:
   - pip:
       - -r python/requirements.txt
       - -r demo-viewer-dash/requirements.txt
-      - -e ./python
+      - -e ./python[test]
