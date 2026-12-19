@@ -32,4 +32,17 @@ describe('Tool UI stylesheet', () => {
     expect(subgrid).toMatch(/\.baselode-tool-strip-log__track > \* \{\s*min-width: 0;/);
     expect(rule('.baselode-tool-strip-log__controls')).toMatch(/flex-wrap:\s*wrap/);
   });
+
+  it('lets a long legend name wrap inside its track', () => {
+    const css = read('../src/tool-ui/style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const at = css.indexOf('.baselode-tool-strip-log__chip {');
+    const chip = css.slice(at, css.indexOf('}', at));
+    expect(chip).not.toMatch(/white-space:\s*nowrap/);
+    expect(chip).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(chip).toMatch(/max-width:\s*100%/);
+    const titleAt = css.indexOf('.baselode-tool-strip-log__chips-title,');
+    const title = css.slice(titleAt, css.indexOf('}', titleAt));
+    expect(title).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(title).toMatch(/min-width:\s*0/);
+  });
 });

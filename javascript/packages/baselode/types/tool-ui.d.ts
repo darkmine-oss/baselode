@@ -57,7 +57,6 @@ export interface BaselodeStripLogTrack {
 export interface BaselodeStripLogResult {
   id: string;
   title?: string;
-  subtitle?: string;
   hole: {
     id: string;
     points: BaselodeJsonObject[];

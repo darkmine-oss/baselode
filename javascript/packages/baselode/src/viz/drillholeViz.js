@@ -67,6 +67,27 @@ export function commodityColourForProperty(property) {
 export const MULTI_SERIES_COLORWAY = BASELODE_STYLE.data_colours.multi_series;
 
 /**
+ * Colours given to categories (lithology bands and the like) that no colour
+ * map names, in order of first appearance.
+ */
+export const CATEGORY_PALETTE = Object.freeze([
+  '#1f77b4', // blue
+  '#ff7f0e', // orange
+  '#2ca02c', // green
+  '#d62728', // red
+  '#9467bd', // purple
+  '#17becf', // cyan
+  '#bcbd22', // olive
+  '#e377c2', // pink
+  '#8c564b', // brown
+  '#393b79', // indigo
+  '#e6550d', // deep orange
+  '#31a354', // deep green
+  '#756bb1', // violet
+  '#636363', // dark gray
+]);
+
+/**
  * Pick a stable colour for an assay series: its commodity colour when the
  * column name encodes one (e.g. "Au_ppm" → gold), else a colorway entry.
  * @param {string} property
@@ -377,26 +398,13 @@ function buildCategoricalConfig(points, property, colourMap, template, meta, pat
   const resolvedCmap = resolveColourMap(colourMap);
   const resolvedPmap = resolvePatternMap(patternMap);
 
-  const fallbackPalette = [
-    '#1f77b4', // blue
-    '#ff7f0e', // orange
-    '#2ca02c', // green
-    '#d62728', // red
-    '#9467bd', // purple
-    '#17becf', // cyan
-    '#bcbd22', // olive
-    '#e377c2', // pink
-    '#8c564b', // brown
-    '#393b79', // indigo
-    '#e6550d', // deep orange
-    '#31a354', // deep green
-    '#756bb1', // violet
-    '#636363', // dark gray
-  ];
+  const fallbackPalette = CATEGORY_PALETTE;
   const uniqueCategories = [...new Set(safe.map((point) => point.category))];
 
+  // Checked once, not per category: a map can name hundreds of them.
+  const hasColourMap = Boolean(resolvedCmap) && Object.keys(resolvedCmap).length > 0;
   function pickColour(cat, idx) {
-    if (resolvedCmap && Object.keys(resolvedCmap).length > 0) {
+    if (hasColourMap) {
       const c = getColour(cat, resolvedCmap, null);
       if (c !== null) return c;
     }
@@ -659,9 +667,10 @@ function buildCategoryColouredNumericConfig(points, property, chartType, colorBy
 
   const uniqueCats = [...new Set(categories.filter((c) => c != null))];
   const fallbackPalette = MULTI_SERIES_COLORWAY;
+  const hasColourMap = Boolean(resolvedCmap) && Object.keys(resolvedCmap).length > 0;
   const colourForCat = new Map(
     uniqueCats.map((cat, idx) => {
-      const mapped = resolvedCmap && Object.keys(resolvedCmap).length > 0
+      const mapped = hasColourMap
         ? getColour(cat, resolvedCmap, null)
         : null;
       return [cat, mapped || fallbackPalette[idx % fallbackPalette.length]];
@@ -688,8 +697,11 @@ function buildCategoryColouredNumericConfig(points, property, chartType, colorBy
       for (let i = start; i <= end; i += 1) runIdxs.push(i);
       if (end + 1 < points.length) runIdxs.push(end + 1); // bridge to the next run
       const name = nameForCat(categories[start]);
-      const showlegend = !seenLegend.has(name);
-      seenLegend.add(name);
+      // By category, not display name: a category named "Uncategorised" and
+      // the no-data runs each get a legend entry.
+      const legendKey = categories[start] == null ? null : String(categories[start]);
+      const showlegend = !seenLegend.has(legendKey);
+      seenLegend.add(legendKey);
       data.push({
         x: runIdxs.map((i) => points[i].val),
         y: runIdxs.map((i) => points[i].z),
@@ -699,7 +711,9 @@ function buildCategoryColouredNumericConfig(points, property, chartType, colorBy
         mode: 'lines',
         line: { color: colourForCatOrNull(categories[start]), width: 2 },
         name,
-        legendgroup: name,
+        // Grouped by category, so no-data runs toggle apart from a category
+        // that shares their display name.
+        legendgroup: legendKey ?? '\u0000uncategorised',
         showlegend,
       });
       start = end + 1;
@@ -786,6 +800,23 @@ function buildCategoryColouredNumericConfig(points, property, chartType, colorBy
  *   line / filled-line / step-line; other chart types ignore it.
  * @returns {{data: Array, layout: Object}} Plotly data and layout configuration
  */
+/**
+ * Whether a single numeric chart draws its points in colour-by categories.
+ * Graded colour, heat strips and stepped or filled lines keep their own
+ * colouring, so a colour-by setting kept from another chart does not apply.
+ *
+ * @param {string} chartType
+ * @param {{stepped?: boolean, fillArea?: boolean, graded?: boolean}} [options]
+ * @returns {boolean}
+ */
+export function numericChartUsesColorBy(chartType, { stepped = false, fillArea = false, graded = false } = {}) {
+  if (chartType === 'filled-line' || chartType === 'step-line' || chartType === 'colored-line') return false;
+  if (chartType === 'heat-strip') return false;
+  if (chartType === 'line' && (stepped === true || fillArea === true)) return false;
+  if (graded === true && ['markers', 'markers+line'].includes(chartType)) return false;
+  return true;
+}
+
 function buildNumericConfig(points, property, chartType, color, template, meta, colorBy, options = {}) {
   if (!points.length) return emptyStripLogConfig(template);
 
@@ -815,8 +846,8 @@ function buildNumericConfig(points, property, chartType, color, template, meta, 
   // Colour-by only composes with the chart types the category-coloured
   // builder implements; stepped / filled lines keep their geometry and
   // heat-strip's colour already encodes the value, so those win.
-  const chartTypeOverridesColorBy = stepped || fillArea || resolvedType === 'heat-strip';
-  if (colorBy && !chartTypeOverridesColorBy && Array.isArray(colorBy.segments) && colorBy.segments.length) {
+  const colorByApplies = numericChartUsesColorBy(resolvedType, { stepped, fillArea });
+  if (colorBy && colorByApplies && Array.isArray(colorBy.segments) && colorBy.segments.length) {
     const colouredConfig = buildCategoryColouredNumericConfig(points, property, resolvedType, colorBy, template, meta);
     if (logScale && ['bar', 'markers', 'markers+line', 'line'].includes(resolvedType)) {
       colouredConfig.layout = {

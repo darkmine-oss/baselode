@@ -180,13 +180,40 @@ function ChatHelpers() {
               onIntervalClick={handler('interval-click', 'strip-log')}
               id="chat-strip-log-assay"
               title="Assay strip log"
-              subtitle="9 intervals · ASSAY"
               hole={ASSAY_HOLE}
               propertyOptions={ASSAY_PROPERTY_OPTIONS}
               propertyMeta={ASSAY_PROPERTY_META}
               allowPropertySelection
               allowChartTypeSelection
               tracks={ASSAY_TRACKS}
+            />
+          </div>
+        </ChatMessage>
+
+        <ChatMessage role="user">
+          Colour the Au bars by lithology, and add Au and Cu together.
+        </ChatMessage>
+
+        <ChatMessage role="assistant">
+          <p>
+            Each lithology keeps one colour in every track, and the key above
+            the tracks lists them once. Click a category or an assay to hide
+            it.
+          </p>
+          <div className="chat-tool">
+            <BaselodeStripLogToolUI
+              id="chat-strip-log-legend"
+              title="Assay strip log"
+              hole={ASSAY_HOLE}
+              propertyOptions={['Au', 'Cu', 'lithology']}
+              propertyMeta={ASSAY_PROPERTY_META}
+              allowPropertySelection
+              allowChartTypeSelection
+              tracks={[
+                { id: 'grade', property: 'Au', displayType: 'numeric', chartType: 'bar', colorBy: 'lithology' },
+                { id: 'lith', property: 'lithology', displayType: 'categorical', chartType: 'categorical' },
+                { id: 'assays', property: 'Au', displayType: 'numeric', chartType: 'multi-line', multiProps: ['Au', 'Cu'] },
+              ]}
             />
           </div>
         </ChatMessage>
@@ -207,7 +234,6 @@ function ChatHelpers() {
               onIntervalClick={handler('interval-click', 'strip-log')}
               id="chat-strip-log-derived"
               title="Strip log"
-              subtitle="5 intervals · ASSAY"
               hole={DERIVED_HOLE}
               deriveMetaFromRows
               tracks={DERIVED_TRACKS}

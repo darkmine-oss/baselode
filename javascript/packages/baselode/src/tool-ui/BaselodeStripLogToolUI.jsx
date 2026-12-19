@@ -25,6 +25,12 @@ import {
 } from '../viz/drillholeViz.js';
 import { buildPointLogConfig } from '../viz/structuralViz.js';
 import {
+  buildSharedCategoryColours,
+  legendColumnForTrack,
+  mergeCategoryLegends,
+  seriesLegendItems,
+} from './stripLogLegend.js';
+import {
   DEFAULT_ATTRIBUTE_COLUMN,
   DEFAULT_UNIT_COLUMN,
   derivePropertyMeta,
@@ -182,23 +188,10 @@ function normalizeTrackConfig(track, {
     propertyOptions,
     allowPropertySelection: track.allowPropertySelection ?? allowPropertySelection ?? false,
     allowChartTypeSelection: track.allowChartTypeSelection ?? allowChartTypeSelection ?? false,
-    showLegend: track.showLegend ?? showLegend ?? displayType === DISPLAY_CATEGORICAL,
+    showLegend: track.showLegend ?? showLegend ?? true,
     logScale: track.logScale ?? false,
     usePatterns: track.usePatterns ?? false,
   };
-}
-
-function getLegendItems(plotData) {
-  if (!Array.isArray(plotData) || !plotData.length) return [];
-
-  return plotData
-    .map((trace) => {
-      const colour = trace?.marker?.color;
-      const label = trace?.name;
-      if (!label || typeof colour !== 'string') return null;
-      return { label, color: colour };
-    })
-    .filter(Boolean);
 }
 
 // A ref holding the latest committed value, so effects can call the current
@@ -225,6 +218,71 @@ function applyDepthRange(layout, depthRange) {
   };
 }
 
+// A legend entry's identity: its name and colour (two series can share a
+// name).
+function legendKey(item) {
+  return `${item.label}\u0000${item.color}`;
+}
+
+// Hide the traces whose legend entry is in *hidden* (keys from legendKey),
+// as Plotly's own legend does on a click.
+// With *hideUnnamed*, a hidden entry also hides the unnamed traces drawn
+// from the named ones (a two-curve chart's shading between its curves).
+function withHiddenTraces(data, hidden, { hideUnnamed = false } = {}) {
+  if (!hidden?.size) return data;
+  const isHidden = (trace) => {
+    const color = [trace.marker?.color, trace.line?.color, trace.fillcolor]
+      .find((value) => typeof value === 'string');
+    return hidden.has(legendKey({ label: String(trace.name), color }));
+  };
+  const anyHidden = data.some((trace) => trace?.name && isHidden(trace));
+  if (!anyHidden) return data;
+  return data.map((trace) => {
+    if (!trace) return trace;
+    if (!trace.name) return hideUnnamed ? { ...trace, visible: false } : trace;
+    return isHidden(trace) ? { ...trace, visible: 'legendonly' } : trace;
+  });
+}
+
+const EXPORT_LEGEND_SPACE = 28;
+
+// The camera button downloads the chart with Plotly's legend drawn in: the
+// card shows the legend as chips outside the chart, which an image would
+// otherwise leave out.
+const DOWNLOAD_WITH_LEGEND = {
+  modeBarButtonsToRemove: ['toImage'],
+  modeBarButtonsToAdd: [{
+    name: 'downloadWithLegend',
+    title: 'Download plot as a PNG',
+    icon: Plotly.Icons?.camera,
+    click: (graph) => {
+      const margin = graph.layout?.margin || {};
+      return Promise.resolve()
+        .then(() => Plotly.downloadImage(
+          {
+            // Category bands hide their legend entries on screen (the chips
+            // stand in); the image lists them.
+            data: (graph.data || []).map((trace) => (trace?.meta?.baselodeLegendInExport
+              ? { ...trace, showlegend: true }
+              : trace)),
+            layout: {
+              ...graph.layout,
+              showlegend: true,
+              margin: { ...margin, t: (margin.t ?? 0) + EXPORT_LEGEND_SPACE },
+            },
+          },
+          {
+            format: 'png',
+            filename: 'newplot',
+            width: graph._fullLayout?.width,
+            height: (graph._fullLayout?.height ?? 0) + EXPORT_LEGEND_SPACE,
+          },
+        ))
+        .catch((error) => console.warn('Plot download failed', error));
+    },
+  }],
+};
+
 function StripLogTrack({
   hole,
   track,
@@ -235,6 +293,10 @@ function StripLogTrack({
   template,
   showModeBar,
   depthRange,
+  categoryColours,
+  legendColumn,
+  sharedHidden,
+  onLegendChange,
   onTrackChange,
   onIntervalClick,
   onDepthRangeChange,
@@ -300,8 +362,9 @@ function StripLogTrack({
       && categoricalCols.includes(track.colorBy) ? track.colorBy : '';
     if (!column) return null;
     const segments = buildIntervalPoints(hole, column, true);
-    return segments.length ? { property: column, segments } : null;
-  }, [hole, isMulti, isCategorical, categoricalCols, track.colorBy]);
+    // The widget's shared colours, so a category matches the other tracks.
+    return segments.length ? { property: column, segments, colourMap: categoryColours?.colourMap } : null;
+  }, [hole, isMulti, isCategorical, categoricalCols, track.colorBy, categoryColours]);
 
   const plotConfig = useMemo(() => {
     // Point log renders the categorical interval points (category in `val`,
@@ -311,6 +374,7 @@ function StripLogTrack({
           rows: points,
           depthKey: 'z',
           categoryKey: 'val',
+          colourMap: categoryColours?.colourMap,
           startFromZero: track.startFromZero === true,
           template: resolvePlotTemplate(template),
         })
@@ -319,7 +383,7 @@ function StripLogTrack({
           isCategorical,
           property: track.label || track.property,
           chartType,
-          colourMap: track.colourMap,
+          colourMap: categoryColours?.colourMap ?? track.colourMap,
           template: resolvePlotTemplate(template),
           meta,
           colorBy,
@@ -336,13 +400,73 @@ function StripLogTrack({
     const layout = isMulti ? nextConfig.layout : withoutValueAxisTitle(nextConfig.layout);
     return {
       data: nextConfig.data,
-      layout: applyDepthRange(layout, depthRange),
+      // Legends are drawn by the widget in one style, not inside the chart.
+      layout: applyDepthRange({ ...layout, showlegend: false }, depthRange),
     };
-  }, [chartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  }, [categoryColours, chartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  // The categories this track drew, read from its traces: a colour-by
+  // chart's include any uncategorised points.
+  const categoryLegend = useMemo(() => {
+    if (!legendColumn || track.showLegend === false) return null;
+    // Only what the chart drew: bands skip zero-length rows, so a category
+    // found only there has no band and no chip.
+    const drawn = seriesLegendItems(plotConfig.data, { includeHidden: isCategorical });
+    // In the column's shared order, whatever order the chart drew them in.
+    const [legend] = mergeCategoryLegends(
+      [{ column: legendColumn, items: drawn }],
+      new Map(categoryColours ? [[legendColumn, categoryColours]] : [])
+    );
+    return legend ?? null;
+  }, [categoryColours, isCategorical, legendColumn, plotConfig.data, track.showLegend]);
+  const trackKey = track.id || track.property;
+  const onLegendChangeRef = useLatest(onLegendChange);
+  useEffect(() => {
+    onLegendChangeRef.current?.(trackKey, categoryLegend);
+  }, [categoryLegend, onLegendChangeRef, trackKey]);
+  useEffect(() => () => onLegendChangeRef.current?.(trackKey, null), [onLegendChangeRef, trackKey]);
+  // Categories go in the strip log's key; a chart's own series (assays)
+  // stay with their track.
   const legendItems = useMemo(
-    () => (track.showLegend && isCategorical ? getLegendItems(plotConfig.data) : []),
-    [isCategorical, plotConfig.data, track.showLegend]
+    () => (isMulti && track.showLegend !== false ? seriesLegendItems(plotConfig.data) : []),
+    [isMulti, plotConfig.data, track.showLegend]
   );
+  // Assays switched off from this track's chips. They belong to the chart
+  // the track shows now: a new property or chart type starts with every
+  // assay shown. Categories are hidden from the strip log's key.
+  const legendScope = [track.property, chartType].join('\u0000');
+  const [ownHidden, setOwnHidden] = useState(() => ({ scope: legendScope, keys: new Set() }));
+  const ownKeys = ownHidden.scope === legendScope ? ownHidden.keys : null;
+  // Cleared on a change, so returning to a chart also shows every assay.
+  useEffect(() => {
+    setOwnHidden((current) => (current.scope === legendScope ? current : { scope: legendScope, keys: new Set() }));
+  }, [legendScope]);
+  // A track drawing a key column follows the key, whether or not it adds
+  // entries to it.
+  const hidden = legendColumn && !isMulti ? sharedHidden : ownKeys;
+  const toggleOwn = useCallback((item) => {
+    setOwnHidden((current) => {
+      const next = new Set(current.scope === legendScope ? current.keys : []);
+      const key = legendKey(item);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return { scope: legendScope, keys: next };
+    });
+  }, [legendScope]);
+  const drawnData = useMemo(() => {
+    const data = withHiddenTraces(plotConfig.data, hidden, { hideUnnamed: chartType === 'two-curve' });
+    // Bands keep their legend entries hidden on screen; downloads show them.
+    if (!isCategorical) return data;
+    const seen = new Set();
+    return data.map((trace) => {
+      if (!trace?.name || trace.showlegend !== false || seen.has(trace.name)) return trace;
+      seen.add(trace.name);
+      return { ...trace, meta: { ...(trace.meta || {}), baselodeLegendInExport: true } };
+    });
+  }, [chartType, hidden, isCategorical, plotConfig.data]);
+  // A colour-by track says which column its colours follow, as the key may
+  // hold more than one.
+  const colourNote = !isMulti && !isCategorical && categoryLegend
+    ? formatPropertyLabel(legendColumn, propertyMeta?.[legendColumn])
+    : null;
   const chartOptions = useMemo(
     () => (track.allowChartTypeSelection
       ? trackChartOptions(track.displayType, track, classified, hole, requestedAtStart)
@@ -409,7 +533,7 @@ function StripLogTrack({
     const target = ref.current;
     if (!target) return undefined;
 
-    if (!plotConfig.data.length) {
+    if (!drawnData.length) {
       target.replaceChildren(document.createTextNode(`No data for ${trackLabel}`));
       return undefined;
     }
@@ -467,7 +591,7 @@ function StripLogTrack({
     try {
       plotLifecycleRef.current.track(Plotly.react(
         target,
-        plotConfig.data,
+        drawnData,
         {
           ...plotConfig.layout,
           height,
@@ -477,6 +601,7 @@ function StripLogTrack({
         {
           displayModeBar: showModeBar,
           responsive: false,
+          ...(showModeBar ? DOWNLOAD_WITH_LEGEND : {}),
         }
       ));
     } catch (error) {
@@ -499,7 +624,7 @@ function StripLogTrack({
     height,
     hasDepthRangeChange,
     hasIntervalClick,
-    plotConfig.data,
+    drawnData,
     plotConfig.layout,
     showModeBar,
     track.id,
@@ -585,27 +710,48 @@ function StripLogTrack({
         ref={ref}
       />
 
-      {legendItems.length > 0 ? (
+      {legendItems.length > 0 || colourNote ? (
         <div className="baselode-tool-strip-log__legend">
-          {legendItems.map((item) => (
-            <div key={item.label} className="baselode-tool-strip-log__legend-row">
-              <span
-                className="baselode-tool-strip-log__legend-swatch"
-                style={{ backgroundColor: item.color }}
-              />
-              <span>{item.label}</span>
-            </div>
-          ))}
+          {legendItems.length > 0 && (
+            <LegendChips items={legendItems} hidden={hidden} onToggle={toggleOwn} />
+          )}
+          {colourNote && <p className="baselode-tool-strip-log__legend-note">Coloured by {colourNote}</p>}
         </div>
       ) : <div className="baselode-tool-strip-log__legend" aria-hidden="true" />}
     </section>
   );
 }
 
+function LegendChips({ title, items, hidden, onToggle }) {
+  return (
+    <ul className="baselode-tool-strip-log__chips" aria-label={title ? `${title} legend` : 'Legend'}>
+      {title && <li className="baselode-tool-strip-log__chips-title">{title}</li>}
+      {items.map((item) => {
+        const key = legendKey(item);
+        const off = hidden?.has(key) === true;
+        return (
+          <li key={key} className="baselode-tool-strip-log__chip">
+            {/* Shows or hides the entry's traces, as Plotly's legend does. */}
+            <button
+              type="button"
+              className={`baselode-tool-strip-log__chip-toggle${off ? ' is-off' : ''}`}
+              aria-pressed={!off}
+              title={off ? `Show ${item.label}` : `Hide ${item.label}`}
+              onClick={() => onToggle?.(item)}
+            >
+              <span className="baselode-tool-strip-log__chip-swatch" style={{ backgroundColor: item.color }} />
+              {item.label}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function BaselodeStripLogToolUI({
   id,
   title,
-  subtitle,
   hole,
   tracks,
   height = 420,
@@ -689,6 +835,50 @@ export function BaselodeStripLogToolUI({
   }, [controlledDepthRange?.[0], controlledDepthRange?.[1]]);
 
   const resolvedDepthRange = controlledDepthRange ?? localDepthRange;
+  // One colour per category across the widget, whichever track draws it.
+  // Each column's entry keeps its identity while its colours are unchanged,
+  // so a change to one track does not redraw the others.
+  const sharedColoursRef = useRef(new Map());
+  const sharedColours = useMemo(() => {
+    const previous = sharedColoursRef.current;
+    const next = buildSharedCategoryColours(hole, trackState, classified.categoricalCols);
+    next.forEach((entry, column) => {
+      const before = previous.get(column);
+      if (before && JSON.stringify(before.items) === JSON.stringify(entry.items)) next.set(column, before);
+    });
+    sharedColoursRef.current = next;
+    return next;
+  }, [classified, hole, trackState]);
+  const legendColumns = trackState.map((track) => legendColumnForTrack(track, classified.categoricalCols));
+  // The category legends the tracks drew, for the shared key.
+  const [drawnLegends, setDrawnLegends] = useState(() => new Map());
+  const handleLegendChange = useCallback((trackKey, legend) => {
+    setDrawnLegends((current) => {
+      if (JSON.stringify(current.get(trackKey) ?? null) === JSON.stringify(legend ?? null)) return current;
+      const next = new Map(current);
+      if (legend) next.set(trackKey, legend);
+      else next.delete(trackKey);
+      return next;
+    });
+  }, []);
+  // Categories switched off in the shared key, per column; they hide in
+  // every track that draws the column.
+  const [sharedHidden, setSharedHidden] = useState(() => new Map());
+  const toggleShared = useCallback((column, item) => {
+    setSharedHidden((current) => {
+      const next = new Map(current);
+      const keys = new Set(next.get(column) ?? []);
+      const key = legendKey(item);
+      if (keys.has(key)) keys.delete(key); else keys.add(key);
+      next.set(column, keys);
+      return next;
+    });
+  }, []);
+  // One key for the strip log: each category column's categories once.
+  const sharedKey = mergeCategoryLegends(
+    trackState.map((track) => drawnLegends.get(track.id || track.property)),
+    sharedColours
+  );
   const controlledDepthRangeRef = useLatest(controlledDepthRange);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
   // Stable, so passing it to every track does not redraw them on each render.
@@ -757,10 +947,22 @@ export function BaselodeStripLogToolUI({
           <div className="baselode-tool__eyebrow baselode-tool-strip-log__eyebrow">{hole.id}</div>
           <h3 className="baselode-tool__title">{title || 'Strip log'}</h3>
         </div>
-        {subtitle && <p className="baselode-tool__subtitle">{subtitle}</p>}
       </header>
+      {sharedKey.length > 0 && (
+        <div className="baselode-tool-strip-log__key">
+          {sharedKey.map((group) => (
+            <LegendChips
+              key={group.column}
+              title={formatPropertyLabel(group.column, resolvedPropertyMeta?.[group.column])}
+              items={group.items}
+              hidden={sharedHidden.get(group.column)}
+              onToggle={(item) => toggleShared(group.column, item)}
+            />
+          ))}
+        </div>
+      )}
       <div className="baselode-tool-strip-log__tracks" style={{ '--baselode-tool-strip-log-height': `${height}px` }}>
-        {trackState.map((track) => (
+        {trackState.map((track, index) => (
           <StripLogTrack
             key={track.id || track.property}
             hole={hole}
@@ -772,6 +974,10 @@ export function BaselodeStripLogToolUI({
             template={template}
             showModeBar={showModeBar}
             depthRange={resolvedDepthRange}
+            categoryColours={legendColumns[index] ? sharedColours.get(legendColumns[index]) : undefined}
+            legendColumn={legendColumns[index]}
+            sharedHidden={legendColumns[index] ? sharedHidden.get(legendColumns[index]) : undefined}
+            onLegendChange={handleLegendChange}
             onTrackChange={handleTrackChange}
             onIntervalClick={onIntervalClick}
             onDepthRangeChange={handleDepthRangeChange}

@@ -160,7 +160,6 @@ function ToolUiStripLogSnapshot({ entry }) {
       <BaselodeStripLogToolUI
         id={entry.id}
         title={entry.title}
-        subtitle="TRK-241 GSWA fixture"
         hole={entry.hole}
         tracks={[entry.track]}
         height={420}
