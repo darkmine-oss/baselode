@@ -23,6 +23,7 @@ def test_a_payload_without_a_version_is_current():
 def test_a_newer_or_malformed_version_is_rejected():
     issues = baselode.tool_ui.validation.validate_tool_ui_payload("scatter-plot", {**SCATTER, "version": 2})
     assert [issue["path"] for issue in issues] == ["version"]
+    assert "newer payload format" in issues[0]["message"]
     for version in (0, 1.5, "1", True):
         assert baselode.tool_ui.validation.validate_tool_ui_payload("scatter-plot", {**SCATTER, "version": version})
 
@@ -54,3 +55,5 @@ def test_steps_run_from_the_saved_version_for_that_kind_only():
     for payload in (upgraded, {**upgraded, "version": 4}, {**upgraded, "version": "1"}, {**upgraded, "version": True}):
         assert versions._upgrade_with("scatter-plot", payload, steps, 3) is payload
     assert versions._upgrade_with("scatter-plot", None, steps, 3) is None
+    # 1.0 and 1 are the same JSON number, as in JavaScript.
+    assert versions._upgrade_with("scatter-plot", {**v1, "version": 1.0}, steps, 3) == upgraded

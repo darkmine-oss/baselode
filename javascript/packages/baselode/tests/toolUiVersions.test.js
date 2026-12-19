@@ -58,5 +58,8 @@ describe('Tool UI result versions', () => {
     const malformed = { ...current, version: '1' };
     expect(upgradeToolUiResultWith('scatter-plot', malformed, steps, 3)).toBe(malformed);
     expect(upgradeToolUiResultWith('scatter-plot', null, steps, 3)).toBeNull();
+    // Python reads a saved 1.0 as a float; both sides treat it as version 1.
+    expect(upgradeToolUiResultWith('scatter-plot', { ...v1, version: 1.0 }, steps, 3))
+      .toEqual({ id: 'xy', rows: [], xColumn: 'au', version: 3 });
   });
 });

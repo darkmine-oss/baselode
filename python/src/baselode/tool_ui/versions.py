@@ -55,6 +55,9 @@ def _upgrade_with(kind, payload, steps, current):
     if not isinstance(payload, dict):
         return payload
     start = payload.get("version", 1)
+    # JSON has one number type: 1.0 is version 1, as it is in JavaScript.
+    if isinstance(start, float) and start.is_integer():
+        start = int(start)
     if isinstance(start, bool) or not isinstance(start, int) or start < 1 or start >= current:
         return payload
     kind_steps = steps.get(kind, {})

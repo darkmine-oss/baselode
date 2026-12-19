@@ -109,6 +109,12 @@ def _json_issues(value, parts, issues):
 def _message(error):
     if error.context:
         error = _jsonschema.exceptions.best_match(error.context)
+    if list(error.absolute_path) == ["version"] and error.validator == "maximum":
+        version = baselode.tool_ui.versions.result_version()
+        return error, (
+            "This payload uses a newer payload format than this Baselode supports "
+            f"(version {version}); update baselode to show it."
+        )
     return error, error.message
 
 
