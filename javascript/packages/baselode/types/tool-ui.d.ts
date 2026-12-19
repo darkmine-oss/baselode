@@ -683,6 +683,12 @@ export const PlotlyChart: ComponentType<{
   style?: Record<string, string | number>;
   /** Extra Plotly config, such as mode-bar buttons. Keep it stable across renders. */
   config?: Record<string, unknown>;
+  /** Plotly event handlers; changing them never redraws the chart. */
+  events?: {
+    plotly_click?: (event: unknown) => void;
+    plotly_selected?: (event: unknown) => void;
+    plotly_deselect?: (event: unknown) => void;
+  };
 }>;
 
 /** 'auto' follows the page (a dark/light class or `color-scheme`); 'light' or 'dark' sets it. */

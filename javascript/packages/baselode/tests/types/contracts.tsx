@@ -7,6 +7,7 @@ import {
   BaselodeHistogramPlotToolUI,
   BaselodeScatterPlotToolUI,
   describeBaselodeToolUiEvent,
+  PlotlyChart,
   type BaselodeScatterPlotResult,
   type BaselodeToolUiKind,
 } from 'baselode/tool-ui';
@@ -137,5 +138,6 @@ void badScene;
 const describedEvent: string | null = describeBaselodeToolUiEvent({ type: BASELODE_TOOL_UI_EVENT_TYPES.onHoleClick, payload: { holeId: 'DH1' } });
 <BaselodeScatterPlotToolUI id="s" rows={[]} xProp="au" yProp="cu" onPointClick={(event) => event.rows[0]} />;
 <Baselode3DSceneToolUI id="scene" onStructureClick={(event) => event.hole_id} />;
+<PlotlyChart data={[]} layout={{}} events={{ plotly_click: (event) => event }} />;
 // @ts-expect-error rowIndexes are numbers
 <BaselodeHistogramPlotToolUI id="h" rows={[]} prop="au" onSelectionChange={(event: { rowIndexes: string[] }) => event} />;

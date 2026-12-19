@@ -73,6 +73,14 @@ export function primeRaycasterFromEvent(sceneCtx, event) {
   return true;
 }
 
+/** Whether *object* and every ancestor are visible. */
+function isShown(object) {
+  for (let node = object; node; node = node.parent) {
+    if (node.visible === false) return false;
+  }
+  return true;
+}
+
 /**
  * Nearest hit across every pickable layer: blocks, structural discs,
  * drillholes, terrain and raster overlays.
@@ -91,8 +99,10 @@ export function pickScene(sceneCtx) {
       candidates.push({ type: 'block', point: hit.point, distance: hit.distance, object: hit.object, block: blockData, faceIndex: hit.faceIndex });
     }
   }
-  if (sceneCtx.structuralMeshes.length > 0) {
-    const hit = raycaster.intersectObjects(sceneCtx.structuralMeshes, true)[0];
+  // Hiding the discs hides their group, which three.js raycasting ignores.
+  const shownDiscs = sceneCtx.structuralMeshes.filter(isShown);
+  if (shownDiscs.length > 0) {
+    const hit = raycaster.intersectObjects(shownDiscs, true)[0];
     const data = hit ? structuralDiscAt(hit) : null;
     if (data) {
       candidates.push({
