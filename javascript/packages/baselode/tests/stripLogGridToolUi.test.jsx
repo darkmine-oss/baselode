@@ -62,7 +62,7 @@ const text = (node) => node.children.map((child) => (typeof child === 'string' ?
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('document', { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  vi.stubGlobal('document', { addEventListener: vi.fn(), removeEventListener: vi.fn(), createTextNode: (value) => value });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -156,6 +156,29 @@ describe('BaselodeStripLogGridToolUI', () => {
     const dh2Grade = latestDraws()[2];
     dh2Grade.target.handlers.plotly_click({ points: [{ customdata: [0, 3], x: 0.9, pointIndex: 0 }] });
     expect(onIntervalClick).toHaveBeenCalledWith(expect.objectContaining({ holeId: 'DH2', from: 0, to: 3 }));
+  });
+});
+
+describe('BaselodeStripLogGridToolUI multi-assay tracks', () => {
+  it('draws the same assays in every hole, leaving out one a hole lacks', async () => {
+    const assayHoles = [
+      { id: 'A', points: [{ from: 0, to: 2, au: 0.1, cu: 1, zn: 5 }, { from: 2, to: 4, au: 0.2, cu: 2, zn: 6 }] },
+      { id: 'B', points: [{ from: 0, to: 2, au: 0.3, zn: 7 }, { from: 2, to: 4, au: 0.4, zn: 8 }] },
+    ];
+    await act(async () => {
+      create(
+        <BaselodeStripLogGridToolUI
+          id="assays"
+          holes={assayHoles}
+          tracks={[{ id: 'pair', property: 'au', chartType: 'two-curve', multiProps: ['au', 'cu'] }]}
+        />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    const names = latestDraws().map(({ data }) => data.map((trace) => trace.name).filter(Boolean));
+    expect(names[0]).toEqual(expect.arrayContaining(['au', 'cu']));
+    expect(names[1]).toContain('au');
+    expect(names[1]).not.toContain('zn');
   });
 });
 

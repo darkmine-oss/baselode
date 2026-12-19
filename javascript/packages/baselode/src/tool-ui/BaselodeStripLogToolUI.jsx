@@ -298,12 +298,16 @@ export function StripLogTrack({
   legendColumn,
   sharedHidden,
   legendKey: legendReportKey,
+  columnsHole,
   onLegendChange,
   onTrackChange,
   onIntervalClick,
   onDepthRangeChange,
 }) {
   const ref = useRef(null);
+  // The rows a multi-assay track picks its assays from: this hole, or in a
+  // multi-hole strip log every hole, so matching tracks draw the same assays.
+  const choiceHole = columnsHole ?? hole;
   const plotLifecycleRef = useRef(null);
   if (!plotLifecycleRef.current) {
     plotLifecycleRef.current = createPlotlyDrawLifecycle();
@@ -329,8 +333,8 @@ export function StripLogTrack({
   // any columns it was asked to draw.
   // Only multi-property charts draw from this list, so other tracks skip it.
   const assayOptions = useMemo(
-    () => (isMulti ? assayChoices(track, classified, hole, requestedAtStart) : []),
-    [classified, hole, isMulti, requestedAtStart, track.multiProps, track.propertyOptions]
+    () => (isMulti ? assayChoices(track, classified, choiceHole, requestedAtStart) : []),
+    [choiceHole, classified, isMulti, requestedAtStart, track.multiProps, track.propertyOptions]
   );
   // Two-curve draws exactly two assays; the other multi charts up to three
   // by default.
@@ -347,12 +351,26 @@ export function StripLogTrack({
       ? track.multiProps.filter((property) => numericCols.includes(property))
       : [];
     const seed = [...(assayOptions.includes(track.property) ? [track.property] : []), ...assayOptions];
+    let chosen;
     if (requested.length && chartType === 'two-curve') {
-      return buildAssaySeries(hole, [...requested, ...seed], 2);
+      chosen = buildAssaySeries(choiceHole, [...requested, ...seed], 2);
+    } else if (requested.length) {
+      chosen = buildAssaySeries(choiceHole, requested);
+    } else {
+      chosen = buildAssaySeries(choiceHole, seed, assayLimit);
     }
-    if (requested.length) return buildAssaySeries(hole, requested);
-    return buildAssaySeries(hole, seed, assayLimit);
-  }, [assayLimit, assayOptions, chartType, hole, isMulti, numericCols, track.multiProps, track.property]);
+    if (choiceHole === hole) return chosen;
+    // This hole draws the assays chosen; one it has no rows for is left out.
+    return chosen
+      .map(({ property }) => ({ property, points: buildIntervalPoints(hole, property, false) }))
+      .filter(({ points: drawn }) => drawn.length);
+  }, [assayLimit, assayOptions, chartType, choiceHole, hole, isMulti, numericCols, track.multiProps, track.property]);
+  // In a multi-hole strip log, a hole with only one of a two-curve track's
+  // assays draws that assay as a single curve instead of an empty track.
+  const drawnChartType = chartType === 'two-curve' && choiceHole !== hole && series?.length === 1
+    ? 'multi-line'
+    : chartType;
+  const drawnStackedAssay = isStackedAssay || drawnChartType === 'multi-line';
 
   // Colour-by: join the numeric track to a separate categorical column's
   // intervals at their mid-depths. Only for single numeric tracks.
@@ -384,7 +402,7 @@ export function StripLogTrack({
           points,
           isCategorical,
           property: track.label || track.property,
-          chartType,
+          chartType: drawnChartType,
           colourMap: categoryColours?.colourMap ?? track.colourMap,
           template: resolvePlotTemplate(template),
           meta,
@@ -405,7 +423,7 @@ export function StripLogTrack({
       // Legends are drawn by the widget in one style, not inside the chart.
       layout: applyDepthRange({ ...layout, showlegend: false }, depthRange),
     };
-  }, [categoryColours, chartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  }, [categoryColours, chartType, drawnChartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
   // The categories this track drew, read from its traces: a colour-by
   // chart's include any uncategorised points.
   const categoryLegend = useMemo(() => {
@@ -473,9 +491,9 @@ export function StripLogTrack({
     : null;
   const chartOptions = useMemo(
     () => (track.allowChartTypeSelection
-      ? trackChartOptions(track.displayType, track, classified, hole, requestedAtStart)
+      ? trackChartOptions(track.displayType, track, classified, choiceHole, requestedAtStart)
       : getChartOptions(track.displayType)),
-    [classified, hole, requestedAtStart, track.allowChartTypeSelection, track.displayType, track.multiProps, track.propertyOptions]
+    [choiceHole, classified, requestedAtStart, track.allowChartTypeSelection, track.displayType, track.multiProps, track.propertyOptions]
   );
   const colorByOptions = useMemo(
     () => categoricalCols.filter((column) => column !== track.property && !META_COLUMNS.has(column)),
@@ -556,16 +574,16 @@ export function StripLogTrack({
       let to = cd[1];
       let value = isCategorical ? point.data?.name : point.x;
       let property = track.property;
-      if (isStackedAssay) {
+      if (drawnStackedAssay) {
         [value, from, to] = cd;
         property = point.data?.name || track.property;
       } else if (chartType === 'composition') {
         [value, , from, to] = cd;
         property = point.data?.name || track.property;
-      } else if (chartType === 'two-curve' || chartType === 'point-log') {
+      } else if (drawnChartType === 'two-curve' || chartType === 'point-log') {
         from = point.y;
         to = point.y;
-        if (chartType === 'two-curve') property = point.data?.name || track.property;
+        if (drawnChartType === 'two-curve') property = point.data?.name || track.property;
       }
       handleIntervalClick({
         trackId: track.id || track.property,
@@ -635,7 +653,8 @@ export function StripLogTrack({
     track.property,
     trackLabel,
     isCategorical,
-    isStackedAssay,
+    drawnStackedAssay,
+    drawnChartType,
     chartType,
   ]);
 

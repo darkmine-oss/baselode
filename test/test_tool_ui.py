@@ -544,7 +544,7 @@ def test_strip_log_grid_builder_shares_max_points_between_holes():
     })
     payload = builders.strip_log_grid_payload(frame, max_points=4)
     assert [len(hole["points"]) for hole in payload["holes"]] == [2, 2]
-    with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="holes"):
+    with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="hole_ids with at most 10 holes"):
         builders.strip_log_grid_payload(pd.DataFrame({
             "hole_id": [f"H{index}" for index in range(11)], "depth": [1.0] * 11, "cu": [1.0] * 11,
         }))
@@ -560,3 +560,7 @@ def test_strip_log_grid_builder_errors():
         builders.strip_log_grid_payload(frame, hole_ids=["DH1", "DH1"])
     with pytest.raises(ValueError, match="copy them"):
         builders.strip_log_grid_payload(frame, tracks=["easting"])
+    with pytest.raises(ValueError, match="less than the 2 holes"):
+        builders.strip_log_grid_payload(frame, max_points=1)
+    with pytest.raises(ValueError, match="at least 1"):
+        builders.strip_log_grid_payload(frame, max_points=0)

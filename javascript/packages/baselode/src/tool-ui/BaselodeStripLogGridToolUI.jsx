@@ -130,7 +130,7 @@ export function BaselodeStripLogGridToolUI({
       >
         {holes.map((hole) => (
           <section key={hole.id} className="baselode-tool-strip-log-grid__hole" aria-label={`Hole ${holeLabel(hole)}`}>
-            <h4 className="baselode-tool-strip-log-grid__hole-title">{holeLabel(hole)}</h4>
+            <h4 className="baselode-tool-strip-log-grid__hole-title" title={holeLabel(hole)}>{holeLabel(hole)}</h4>
             <div className="baselode-tool-strip-log__tracks" style={{ '--baselode-tool-strip-log-height': `${height}px` }}>
               {trackState.map((track, index) => (
                 <StripLogTrack
@@ -148,6 +148,7 @@ export function BaselodeStripLogGridToolUI({
                   legendColumn={legendColumns[index]}
                   sharedHidden={legendColumns[index] ? sharedHidden.get(legendColumns[index]) : undefined}
                   legendKey={legendReportKey(hole.id, track)}
+                  columnsHole={allRows}
                   onLegendChange={handleLegendChange}
                   onTrackChange={handleTrackChange}
                   onIntervalClick={intervalClickByHole.get(hole.id)}

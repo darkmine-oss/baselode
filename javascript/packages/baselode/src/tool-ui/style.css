@@ -620,8 +620,23 @@
   padding: 8px 12px 4px;
   font-size: 13px;
   font-weight: 600;
+  /* One line in every hole, so the plots start at the same height. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
+/* Tracks stay side by side on narrow screens too: the holes scroll sideways. */
 .baselode-tool-strip-log-grid__hole .baselode-tool-strip-log__tracks {
+  display: grid;
   grid-template-columns: repeat(var(--baselode-tool-strip-log-grid-tracks, 1), minmax(140px, 1fr));
+}
+
+.baselode-tool-strip-log-grid__hole .baselode-tool-strip-log__track {
+  border-right: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  border-bottom: 0;
+}
+
+.baselode-tool-strip-log-grid__hole .baselode-tool-strip-log__track:last-child {
+  border-right: 0;
 }

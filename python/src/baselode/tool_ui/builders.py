@@ -798,11 +798,27 @@ def strip_log_grid_payload(intervals, hole_ids=None, tracks=None, title=None, *,
             raise ValueError(f"no rows for hole {hole!r}")
         frames[hole] = rows
 
+    if max_points is not None:
+        if isinstance(max_points, bool) or not isinstance(max_points, (int, np.integer)) or max_points < 1:
+            raise ValueError("max_points must be a whole number of at least 1")
+        if max_points < len(hole_ids):
+            raise ValueError(
+                f"max_points={max_points} is less than the {len(hole_ids)} holes; "
+                "each hole needs at least one row"
+            )
+
     combined = pd.concat(frames.values())
     plan = _strip_log_plan(combined, tracks)
-    _limit("strip-log-grid", "holes", len(hole_ids), None, "holes", "hole_ids")
+    recommended_holes = baselode.tool_ui.limits.size_limits()["strip-log-grid"]["holes"]
+    if len(hole_ids) > recommended_holes:
+        warnings.warn(
+            f"{len(hole_ids)} holes is more than the {recommended_holes} recommended for a "
+            f"strip-log-grid payload; pass hole_ids with at most {recommended_holes} holes",
+            baselode.tool_ui.limits.ToolUiSizeWarning,
+            stacklevel=2,
+        )
     _limit("strip-log-grid", "points", len(combined), max_points, "rows", "max_points")
-    share = None if max_points is None else max(1, int(max_points) // len(hole_ids))
+    share = None if max_points is None else int(max_points) // len(hole_ids)
     holes = []
     for hole in hole_ids:
         entry = {"id": hole}
