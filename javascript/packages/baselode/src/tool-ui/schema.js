@@ -89,7 +89,6 @@ export const SerializableBaselodeStripLogTrackSchema = z.object({
 export const SerializableBaselodeStripLogSchema = z.object({
   id: z.string().min(1).describe(ID_DESCRIPTION),
   title: z.string().optional().describe(TITLE_DESCRIPTION),
-  subtitle: z.string().optional().describe(SUBTITLE_DESCRIPTION),
   hole: z.object({
     id: z.string().min(1).describe('Hole id.'),
     points: z.array(JsonObjectSchema).describe(

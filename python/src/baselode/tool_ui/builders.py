@@ -461,7 +461,7 @@ def _check_tracks(tracks, types):
             raise ValueError(f"track column {column!r} {reason}")
 
 
-def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle=None,
+def strip_log_payload(intervals, hole_id=None, tracks=None, title=None,
                       property_meta=None, depth_range=None, default_depth_range=None,
                       allow_property_selection=None, allow_chart_type_selection=None,
                       show_legend=None, template=None, height=None, show_mode_bar=None,
@@ -488,7 +488,7 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
         row where ``to`` > ``from`` is drawn as a point log.
         ``property_options`` always starts with the track's own property.  Defaults to one track per numeric or
         categorical column with data, in column order.
-    title, subtitle : str, optional
+    title : str, optional
         Heading text.
     property_meta : dict, optional
         Column to ``{"label", "unit", "sourceAttribute"}``.
@@ -647,7 +647,6 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
     _check_tracks(built, baselode.tool_ui.limits.strip_log_column_types(points))
 
     payload = _base(result_id, title, template, height, show_mode_bar)
-    _set(payload, "subtitle", subtitle, str)
     hole = {"id": str(hole_id), "points": points}
     if metadata:
         hole["metadata"] = {str(key): json_value(value) for key, value in metadata.items()}

@@ -136,11 +136,6 @@
   align-items: flex-start;
 }
 
-.baselode-tool-strip-log__header .baselode-tool__subtitle {
-  margin-top: 0;
-  text-align: right;
-}
-
 .baselode-tool-strip-log__tracks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -457,11 +452,6 @@
   .baselode-tool-strip-log__header,
   .baselode-tool-strip-log__tracks {
     display: block;
-  }
-
-  .baselode-tool-strip-log__header .baselode-tool__subtitle {
-    margin-top: 2px;
-    text-align: left;
   }
 
   .baselode-tool-strip-log__track {

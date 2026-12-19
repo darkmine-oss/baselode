@@ -180,7 +180,6 @@ function ChatHelpers() {
               onIntervalClick={handler('interval-click', 'strip-log')}
               id="chat-strip-log-assay"
               title="Assay strip log"
-              subtitle="9 intervals · ASSAY"
               hole={ASSAY_HOLE}
               propertyOptions={ASSAY_PROPERTY_OPTIONS}
               propertyMeta={ASSAY_PROPERTY_META}
@@ -192,35 +191,31 @@ function ChatHelpers() {
         </ChatMessage>
 
         <ChatMessage role="user">
-          Colour the Au bars by lithology and compare the two legend layouts.
+          Colour the Au bars by lithology, and add Au and Cu together.
         </ChatMessage>
 
         <ChatMessage role="assistant">
           <p>
-            Each category keeps one colour across the tracks. The first strip
-            log puts a legend under each track; the second shows one key for
-            the whole widget.
+            Each lithology keeps one colour in every track, and the key above
+            the tracks lists them once. Click a category or an assay to hide
+            it.
           </p>
-          {['track', 'shared'].map((placement) => (
-            <div className="chat-tool" key={placement}>
-              <BaselodeStripLogToolUI
-                id={`chat-strip-log-legend-${placement}`}
-                title={placement === 'shared' ? 'One shared key' : 'Legend per track'}
-                subtitle="9 intervals · ASSAY"
-                hole={ASSAY_HOLE}
-                propertyOptions={['Au', 'Cu', 'lithology']}
-                propertyMeta={ASSAY_PROPERTY_META}
-                allowPropertySelection
-                allowChartTypeSelection
-                legendPlacement={placement}
-                tracks={[
-                  { id: 'grade', property: 'Au', displayType: 'numeric', chartType: 'bar', colorBy: 'lithology' },
-                  { id: 'lith', property: 'lithology', displayType: 'categorical', chartType: 'categorical' },
-                  { id: 'assays', property: 'Au', displayType: 'numeric', chartType: 'multi-line', multiProps: ['Au', 'Cu'] },
-                ]}
-              />
-            </div>
-          ))}
+          <div className="chat-tool">
+            <BaselodeStripLogToolUI
+              id="chat-strip-log-legend"
+              title="Assay strip log"
+              hole={ASSAY_HOLE}
+              propertyOptions={['Au', 'Cu', 'lithology']}
+              propertyMeta={ASSAY_PROPERTY_META}
+              allowPropertySelection
+              allowChartTypeSelection
+              tracks={[
+                { id: 'grade', property: 'Au', displayType: 'numeric', chartType: 'bar', colorBy: 'lithology' },
+                { id: 'lith', property: 'lithology', displayType: 'categorical', chartType: 'categorical' },
+                { id: 'assays', property: 'Au', displayType: 'numeric', chartType: 'multi-line', multiProps: ['Au', 'Cu'] },
+              ]}
+            />
+          </div>
         </ChatMessage>
 
         <ChatMessage role="user">
@@ -239,7 +234,6 @@ function ChatHelpers() {
               onIntervalClick={handler('interval-click', 'strip-log')}
               id="chat-strip-log-derived"
               title="Strip log"
-              subtitle="5 intervals · ASSAY"
               hole={DERIVED_HOLE}
               deriveMetaFromRows
               tracks={DERIVED_TRACKS}

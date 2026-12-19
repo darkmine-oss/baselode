@@ -287,7 +287,6 @@ function StripLogTrack({
   depthRange,
   categoryColours,
   legendColumn,
-  legendPlacement,
   sharedHidden,
   onLegendChange,
   onTrackChange,
@@ -417,23 +416,19 @@ function StripLogTrack({
     onLegendChangeRef.current?.(trackKey, categoryLegend);
   }, [categoryLegend, onLegendChangeRef, trackKey]);
   useEffect(() => () => onLegendChangeRef.current?.(trackKey, null), [onLegendChangeRef, trackKey]);
-  // Categories go in the shared key when there is one; a chart's own series
-  // (assays) always stay with their track.
-  const legendItems = useMemo(() => {
-    if (track.showLegend === false) return [];
-    if (isMulti) return seriesLegendItems(plotConfig.data);
-    if (legendPlacement === 'shared') return [];
-    return categoryLegend?.items ?? [];
-  }, [categoryLegend, isMulti, legendPlacement, plotConfig.data, track.showLegend]);
-  // Entries switched off from this track's chips. They belong to the legend
-  // the track shows now: a new property, chart, colour column or placement
-  // starts with everything shown. With a shared key, the key alone hides
-  // categories.
-  const legendScope = [legendPlacement, legendColumn, track.property, chartType].join('\u0000');
+  // Categories go in the strip log's key; a chart's own series (assays)
+  // stay with their track.
+  const legendItems = useMemo(
+    () => (isMulti && track.showLegend !== false ? seriesLegendItems(plotConfig.data) : []),
+    [isMulti, plotConfig.data, track.showLegend]
+  );
+  // Assays switched off from this track's chips. They belong to the chart
+  // the track shows now: a new property or chart type starts with every
+  // assay shown. Categories are hidden from the strip log's key.
+  const legendScope = [track.property, chartType].join('\u0000');
   const [ownHidden, setOwnHidden] = useState(() => ({ scope: legendScope, keys: new Set() }));
   const ownKeys = ownHidden.scope === legendScope ? ownHidden.keys : null;
-  const sharedControls = legendPlacement === 'shared' && Boolean(categoryLegend) && !isMulti;
-  const hidden = sharedControls ? sharedHidden : ownKeys;
+  const hidden = categoryLegend && !isMulti ? sharedHidden : ownKeys;
   const toggleOwn = useCallback((item) => {
     setOwnHidden((current) => {
       const next = new Set(current.scope === legendScope ? current.keys : []);
@@ -453,13 +448,11 @@ function StripLogTrack({
       return { ...trace, meta: { ...(trace.meta || {}), baselodeLegendInExport: true } };
     });
   }, [hidden, isCategorical, plotConfig.data]);
-  // A colour-by legend names its column, which the track's dropdown does not.
-  // With a shared key the track still says which column its colours follow.
-  const colourColumnLabel = !isMulti && !isCategorical && categoryLegend
+  // A colour-by track says which column its colours follow, as the key may
+  // hold more than one.
+  const colourNote = !isMulti && !isCategorical && categoryLegend
     ? formatPropertyLabel(legendColumn, propertyMeta?.[legendColumn])
     : null;
-  const legendTitle = legendItems.length ? colourColumnLabel : null;
-  const colourNote = legendPlacement === 'shared' ? colourColumnLabel : null;
   const chartOptions = useMemo(
     () => (track.allowChartTypeSelection
       ? trackChartOptions(track.displayType, track, classified, hole, requestedAtStart)
@@ -706,7 +699,7 @@ function StripLogTrack({
       {legendItems.length > 0 || colourNote ? (
         <div className="baselode-tool-strip-log__legend">
           {legendItems.length > 0 && (
-            <LegendChips title={legendTitle} items={legendItems} hidden={hidden} onToggle={toggleOwn} />
+            <LegendChips items={legendItems} hidden={hidden} onToggle={toggleOwn} />
           )}
           {colourNote && <p className="baselode-tool-strip-log__legend-note">Coloured by {colourNote}</p>}
         </div>
@@ -745,7 +738,6 @@ function LegendChips({ title, items, hidden, onToggle }) {
 export function BaselodeStripLogToolUI({
   id,
   title,
-  subtitle,
   hole,
   tracks,
   height = 420,
@@ -757,7 +749,6 @@ export function BaselodeStripLogToolUI({
   allowPropertySelection = false,
   allowChartTypeSelection = false,
   showLegend,
-  legendPlacement = 'track',
   depthRange,
   defaultDepthRange,
   onPropertyChange,
@@ -869,12 +860,11 @@ export function BaselodeStripLogToolUI({
       return next;
     });
   }, []);
-  const sharedKey = legendPlacement === 'shared'
-    ? mergeCategoryLegends(
-        trackState.map((track) => drawnLegends.get(track.id || track.property)),
-        sharedColours
-      )
-    : [];
+  // One key for the strip log: each category column's categories once.
+  const sharedKey = mergeCategoryLegends(
+    trackState.map((track) => drawnLegends.get(track.id || track.property)),
+    sharedColours
+  );
   const controlledDepthRangeRef = useLatest(controlledDepthRange);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
   // Stable, so passing it to every track does not redraw them on each render.
@@ -943,7 +933,6 @@ export function BaselodeStripLogToolUI({
           <div className="baselode-tool__eyebrow baselode-tool-strip-log__eyebrow">{hole.id}</div>
           <h3 className="baselode-tool__title">{title || 'Strip log'}</h3>
         </div>
-        {subtitle && <p className="baselode-tool__subtitle">{subtitle}</p>}
       </header>
       {sharedKey.length > 0 && (
         <div className="baselode-tool-strip-log__key">
@@ -973,8 +962,7 @@ export function BaselodeStripLogToolUI({
             depthRange={resolvedDepthRange}
             categoryColours={legendColumns[index] ? sharedColours.get(legendColumns[index]) : undefined}
             legendColumn={legendColumns[index]}
-            legendPlacement={legendPlacement}
-            sharedHidden={legendPlacement === 'shared' && legendColumns[index] ? sharedHidden.get(legendColumns[index]) : undefined}
+            sharedHidden={legendColumns[index] ? sharedHidden.get(legendColumns[index]) : undefined}
             onLegendChange={handleLegendChange}
             onTrackChange={handleTrackChange}
             onIntervalClick={onIntervalClick}

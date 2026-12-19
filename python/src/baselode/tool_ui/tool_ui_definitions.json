@@ -16,10 +16,6 @@
             "description": "Heading shown above the visualisation.",
             "type": "string"
           },
-          "subtitle": {
-            "description": "Smaller text under the title.",
-            "type": "string"
-          },
           "hole": {
             "type": "object",
             "properties": {

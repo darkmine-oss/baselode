@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, create } from 'react-test-renderer';
 import Plotly from 'plotly.js-dist-min';
 import { BaselodeStripLogToolUI } from '../src/tool-ui/BaselodeStripLogToolUI.jsx';
+import { SerializableBaselodeStripLogSchema } from '../src/tool-ui/schema.js';
 import {
   buildSharedCategoryColours,
   categoriesByDepth,
@@ -166,20 +167,18 @@ describe('strip-log Tool UI legends', () => {
     Plotly.react.mock.calls.forEach(([, , layout]) => expect(layout.showlegend).toBe(false));
   });
 
-  it('puts a chip row under each track by default', async () => {
+  it('shows one key for the strip log, above the tracks', async () => {
     const renderer = await mount({ tracks });
-    expect(renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__key' })).toHaveLength(0);
+    const keys = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__key' });
+    expect(keys).toHaveLength(1);
     const lists = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__chips' });
-    expect(lists).toHaveLength(2);
-    expect(lists.map(chipLabels)).toEqual([['SH', 'BIF'], ['SH', 'BIF']]);
-    // The colour-by legend names its column; the category track's dropdown already does.
-    expect(lists[0].findAllByProps({ className: 'baselode-tool-strip-log__chips-title' }).map(text)).toEqual(['lith']);
-    expect(lists[1].findAllByProps({ className: 'baselode-tool-strip-log__chips-title' })).toHaveLength(0);
+    expect(lists).toHaveLength(1);
+    expect(chipLabels(lists[0])).toEqual(['SH', 'BIF']);
+    expect(text(lists[0].findByProps({ className: 'baselode-tool-strip-log__chips-title' }))).toBe('lith');
   });
 
-  it('shows one shared key per column, and keeps assay legends with their track', async () => {
+  it('shows one key group per column, and keeps assay legends with their track', async () => {
     const renderer = await mount({
-      legendPlacement: 'shared',
       tracks: [
         ...tracks,
         { id: 'alt', property: 'alt', displayType: 'categorical', chartType: 'categorical' },
@@ -209,7 +208,7 @@ describe('strip-log Tool UI legends', () => {
     let renderer;
     await act(async () => {
       renderer = create(
-        <BaselodeStripLogToolUI hole={gappy} legendPlacement="shared" tracks={[tracks[0]]} />,
+        <BaselodeStripLogToolUI hole={gappy} tracks={[tracks[0]]} />,
         { createNodeMock: nodeMock },
       );
     });
@@ -239,9 +238,8 @@ describe('strip-log Tool UI legends', () => {
     expect(new Set(swatches).size).toBe(3);
   });
 
-  it('says which column a colour-by track follows when the key is shared', async () => {
+  it('says which column a colour-by track follows', async () => {
     const renderer = await mount({
-      legendPlacement: 'shared',
       tracks: [tracks[0], { id: 'g2', property: 'cu', chartType: 'markers', colorBy: 'alt' }],
     });
     const notes = renderer.root.findAllByProps({ className: 'baselode-tool-strip-log__legend-note' }).map(text);
@@ -272,7 +270,6 @@ describe('strip-log Tool UI legends', () => {
 
   it('leaves out a track whose legend is switched off', async () => {
     const renderer = await mount({
-      legendPlacement: 'shared',
       tracks: [tracks[0], { ...tracks[1], showLegend: false }, { id: 'alt', property: 'alt', displayType: 'categorical', chartType: 'categorical', showLegend: false }],
     });
     const groups = renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' })
@@ -294,8 +291,8 @@ describe('strip-log Tool UI legends', () => {
     expect(visibility()).toEqual([true, true]);
   });
 
-  it('hides a category in every track from the shared key', async () => {
-    const renderer = await mount({ legendPlacement: 'shared', tracks });
+  it('hides a category in every track from the key', async () => {
+    const renderer = await mount({ tracks });
     const bif = toggles(renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' }))[1];
     expect(text(bif)).toBe('BIF');
     await act(async () => bif.props.onClick());
@@ -337,19 +334,16 @@ describe('strip-log Tool UI legends', () => {
     expect(groups.size).toBe(2);
   });
 
-  it('starts a new legend with everything shown, and lets the shared key alone hide categories', async () => {
-    const renderer = await mount({ tracks: [tracks[1]] });
-    const bifVisible = () => Plotly.react.mock.lastCall[1].find((trace) => trace.name === 'BIF').visible ?? true;
+  it('shows every assay again when the track changes chart', async () => {
+    const multi = { id: 'm', property: 'au', chartType: 'multi-line', multiProps: ['au', 'cu'] };
+    const renderer = await mount({ tracks: [multi] });
+    const cuVisible = () => Plotly.react.mock.lastCall[1].find((trace) => trace.name === 'cu')?.visible ?? true;
     await act(async () => toggles(renderer.root)[1].props.onClick());
-    expect(bifVisible()).toBe('legendonly');
+    expect(cuVisible()).toBe('legendonly');
     await act(async () => renderer.update(
-      <BaselodeStripLogToolUI hole={hole} tracks={[tracks[1]]} legendPlacement="shared" />,
+      <BaselodeStripLogToolUI hole={hole} tracks={[{ ...multi, chartType: 'multi-stacked' }]} />,
     ));
-    expect(bifVisible()).toBe(true);
-    const keyToggle = toggles(renderer.root.findByProps({ className: 'baselode-tool-strip-log__key' }))[1];
-    expect(keyToggle.props['aria-pressed']).toBe(true);
-    await act(async () => keyToggle.props.onClick());
-    expect(bifVisible()).toBe('legendonly');
+    expect(cuVisible()).toBe(true);
   });
 
   it('lists category bands in a downloaded image', async () => {
@@ -360,5 +354,12 @@ describe('strip-log Tool UI legends', () => {
     await button.click({ data, layout, _fullLayout: { width: 300, height: 400 } });
     const [figure] = Plotly.downloadImage.mock.lastCall;
     expect(figure.data.filter((trace) => trace.showlegend !== false).map((trace) => trace.name)).toEqual(['SH', 'BIF']);
+  });
+
+  it('has no subtitle', async () => {
+    const renderer = await mount({ tracks, subtitle: '9 intervals · ASSAY' });
+    expect(renderer.root.findAll((node) => node.props.className === 'baselode-tool__subtitle')).toHaveLength(0);
+    const parsed = SerializableBaselodeStripLogSchema.parse({ id: 's', subtitle: 'x', hole, tracks: [{ property: 'au' }] });
+    expect(parsed).not.toHaveProperty('subtitle');
   });
 });

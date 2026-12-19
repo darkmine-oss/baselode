@@ -516,3 +516,11 @@ def test_json_value_converts_numpy_and_pandas():
     assert builders.json_value(float("-inf")) is None
     assert builders.json_value(pd.Timestamp("2024-01-02")) == "2024-01-02T00:00:00"
     assert builders.json_value({1: np.array([1, np.nan])}) == {"1": [1.0, None]}
+
+
+def test_strip_log_payload_has_no_subtitle():
+    payload = builders.strip_log_payload(intervals(), hole_id="DH1", title="DH1", result_id="s1")
+    assert "subtitle" not in payload
+    assert "subtitle" not in baselode.tool_ui.definitions.tool_ui_json_schema("strip-log")["properties"]
+    with pytest.raises(TypeError):
+        builders.strip_log_payload(intervals(), hole_id="DH1", subtitle="9 intervals")

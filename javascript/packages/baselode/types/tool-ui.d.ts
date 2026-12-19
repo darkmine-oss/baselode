@@ -57,7 +57,6 @@ export interface BaselodeStripLogTrack {
 export interface BaselodeStripLogResult {
   id: string;
   title?: string;
-  subtitle?: string;
   hole: {
     id: string;
     points: BaselodeJsonObject[];
@@ -105,12 +104,7 @@ export interface BaselodeStripLogCallbacks {
   onDepthRangeChange?: (event: BaselodeDepthRangeChangeEvent) => void;
 }
 
-export interface BaselodeStripLogLegendOptions {
-  /** Category legends under each track (`track`, the default) or one key for the widget under its header (`shared`). Assay legends stay with their track. */
-  legendPlacement?: 'track' | 'shared';
-}
-
-export type BaselodeStripLogToolUiProps = BaselodeStripLogResult & BaselodeStripLogCallbacks & BaselodeStripLogLegendOptions;
+export type BaselodeStripLogToolUiProps = BaselodeStripLogResult & BaselodeStripLogCallbacks;
 
 export type BaselodeSceneHoleId = string | number;
 
