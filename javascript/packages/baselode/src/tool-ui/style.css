@@ -157,6 +157,25 @@
   border-right: 0;
 }
 
+/* Each track spans three shared rows (header, plot, legend), so side-by-side
+   plots start at the same height whatever their headers hold. */
+@supports (grid-template-rows: subgrid) {
+  .baselode-tool-strip-log__track {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .baselode-tool-strip-log__head {
+    align-self: end;
+  }
+}
+
+.baselode-tool-strip-log__legend:empty {
+  padding: 0;
+}
+
 .baselode-tool-strip-log__track-title {
   padding: 12px 14px 0;
   color: var(--baselode-tool-ink);
@@ -164,24 +183,33 @@
   font-weight: 600;
 }
 
+/* One row per track: the property dropdown (or the track title when there
+   is none) and the settings gear. */
 .baselode-tool-strip-log__controls {
-  display: grid;
-  gap: 10px;
+  /* The settings menu is placed against this row, so it never outgrows a
+     narrow track. */
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 10px 14px 4px;
 }
 
-.baselode-tool-strip-log__control {
-  display: grid;
-  gap: 4px;
-  color: var(--baselode-tool-ink-soft);
-  font-size: 12px;
+.baselode-tool-strip-log__controls > select,
+.baselode-tool-strip-log__controls > .baselode-tool-strip-log__track-title {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
-.baselode-tool-strip-log__control span {
-  font-weight: 600;
+.baselode-tool-strip-log__controls > .baselode-tool-strip-log__track-title {
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.baselode-tool-strip-log__control select {
+.baselode-tool-strip-log__controls select,
+.baselode-tool .plot-settings-field select {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
@@ -200,17 +228,112 @@
   color: var(--baselode-tool-ink);
   font: inherit;
   font-size: 13px;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition: border-color 120ms ease;
 }
 
-.baselode-tool-strip-log__control select:hover {
+.baselode-tool-strip-log__controls select:hover,
+.baselode-tool .plot-settings-field select:hover,
+.baselode-tool .plot-settings-button:hover {
   border-color: var(--baselode-tool-muted-1);
 }
 
-.baselode-tool-strip-log__control select:focus-visible {
+.baselode-tool-strip-log__controls select:focus-visible,
+.baselode-tool .plot-settings-field select:focus-visible,
+.baselode-tool .plot-settings-button:focus-visible,
+.baselode-tool .plot-toggle input:focus-visible {
   outline: 2px solid var(--baselode-tool-accent);
   outline-offset: 1px;
+}
+
+/* Track settings gear and its menu (shared markup with the standard strip
+   log; styled here in the Tool UI palette). */
+.baselode-tool .plot-card__settings {
+  flex: 0 0 auto;
+  display: flex;
+  margin-left: auto;
+}
+
+.baselode-tool .plot-settings-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--baselode-tool-line);
+  border-radius: var(--baselode-tool-control-radius, 8px);
+  background: var(--baselode-tool-control-bg, var(--baselode-tool-bg));
+  color: var(--baselode-tool-ink-soft);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.baselode-tool .plot-settings-button.open {
+  border-color: var(--baselode-tool-accent);
+  color: var(--baselode-tool-ink);
+}
+
+.baselode-tool .plot-settings-popover {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 14px;
+  z-index: 20;
+  display: grid;
+  gap: 10px;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(180px, calc(100% - 28px));
+  max-width: min(260px, calc(100% - 28px));
+  /* Stays inside the card (which clips) on short charts; scrolls beyond. */
+  max-height: max(160px, calc(var(--baselode-tool-strip-log-height, 420px) - 8px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border: 1px solid var(--baselode-tool-line);
+  border-radius: calc(var(--baselode-tool-control-radius, 8px) + 2px);
+  background: var(--baselode-tool-bg);
+  color: var(--baselode-tool-ink);
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.baselode-tool .plot-settings-field {
+  display: grid;
+  gap: 4px;
+  color: var(--baselode-tool-ink-soft);
+  font-size: 12px;
+}
+
+.baselode-tool .plot-settings-field > span {
+  font-weight: 600;
+}
+
+/* Assay checklist of a multi-property chart: scrolls past a few rows. */
+.baselode-tool .plot-settings-assays {
+  margin: 0;
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--baselode-tool-line);
+  gap: 6px;
+  max-height: 11rem;
+  overflow: hidden auto;
+}
+
+.baselode-tool .plot-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--baselode-tool-ink);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.baselode-tool .plot-toggle input {
+  margin: 0;
+  accent-color: var(--baselode-tool-accent);
 }
 
 .baselode-tool-strip-log__plot {

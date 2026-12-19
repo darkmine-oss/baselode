@@ -82,7 +82,7 @@ export const SerializableBaselodeStripLogTrackSchema = z.object({
   allowPropertySelection: z.boolean().optional()
     .describe('Show a property picker on this track.'),
   allowChartTypeSelection: z.boolean().optional()
-    .describe('Show a chart-type picker on this track.'),
+    .describe('Show a settings button on this track for its chart type and display options (colour, steps and fill, log scale, patterns, start at 0).'),
   showLegend: z.boolean().optional().describe('Show the track legend.'),
 }).describe('One column of the strip log.');
 
@@ -116,7 +116,7 @@ export const SerializableBaselodeStripLogSchema = z.object({
   allowPropertySelection: z.boolean().optional()
     .describe('Show property pickers on every track.'),
   allowChartTypeSelection: z.boolean().optional()
-    .describe('Show chart-type pickers on every track.'),
+    .describe('Show a settings button on every track for its chart type and display options (colour, steps and fill, log scale, patterns, start at 0).'),
   showLegend: z.boolean().optional().describe('Show track legends.'),
   depthRange: DepthRangeSchema.optional()
     .describe('Depth window set by the caller and reapplied whenever the result changes.'),

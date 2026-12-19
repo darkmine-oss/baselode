@@ -496,7 +496,9 @@ def strip_log_payload(intervals, hole_id=None, tracks=None, title=None, subtitle
         ``(top, bottom)`` in metres: a window the caller sets, or the first
         window the user can zoom from.
     allow_property_selection, allow_chart_type_selection, show_legend : bool, optional
-        Pickers and legends on every track.
+        On every track: a property picker; a settings button for the chart
+        type and display options (colour, steps and fill, log scale,
+        patterns, start at 0); the legend.
     template, height, show_mode_bar, result_id : optional
         As for ``scatter_plot_payload``.
     metadata : dict, optional

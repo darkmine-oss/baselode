@@ -245,7 +245,22 @@
   border-radius: var(--glass-pane-radius);
   background: var(--glass-pane);
   box-shadow: var(--glass-pane-shadow);
-  overflow: hidden;
+  /* Not clipped: the track settings menu opens over the pane's edge. */
+  overflow: visible;
+}
+
+/* Track settings gear and menu: a glass control and a frosted card. */
+.glass .baselode-tool .plot-settings-button {
+  box-shadow: inset 0 1px 0 var(--glass-specular);
+}
+
+.glass .baselode-tool .plot-settings-popover {
+  border-color: var(--glass-rim);
+  border-radius: var(--glass-radius-sm);
+  background: var(--glass-sheen), var(--glass-tint-strong);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-specular);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
 }
 
 .glass .baselode-tool-3d-scene__viewport {

@@ -16,7 +16,6 @@ import {
 import {
   getChartOptions,
   isMultiPropertyChartType,
-  LOG_SCALE_CHART_TYPES,
   GRADED_COLOR_BY,
   DISPLAY_COMMENT,
   DISPLAY_CATEGORICAL,
@@ -31,6 +30,7 @@ import {
   filterHolesByGroup,
 } from './tracePlotState.js';
 import { createPlotlyDrawLifecycle } from './plotlyDrawLifecycle.js';
+import { resolveTrackSettings, TrackSettingsMenu } from './TrackSettings.jsx';
 import './TracePlot.css';
 
 export {
@@ -42,6 +42,10 @@ export {
 };
 
 const DEFAULT_NUMERIC_CHART_TYPE = 'markers+line';
+
+// Top margin that keeps the always-visible Plotly mode bar above the data,
+// clear of the dropdowns over the chart.
+const MODE_BAR_CLEARANCE = 28;
 
 function normaliseDepthRange(value) {
   if (!Array.isArray(value) || value.length !== 2) return null;
@@ -257,30 +261,6 @@ function TracePlot({
   const [plotSize, setPlotSize] = useState({ width: 0, height: 0 });
   const hasPlotSize = plotSize.width > 0 && plotSize.height > 0;
 
-  // Secondary display options (chart type, colour-by, log/patterns toggles)
-  // collapse behind a per-track settings popover so the always-visible
-  // controls stay light: hole + property only.
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsRef = useRef(null);
-  useEffect(() => {
-    if (!settingsOpen) return undefined;
-    const onPointerDown = (event) => {
-      if (settingsRef.current && !settingsRef.current.contains(event.target)) {
-        setSettingsOpen(false);
-      }
-    };
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') setSettingsOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [settingsOpen]);
-
-
   // Multi-assay charts draw from `multiSeries`, not the primary `points`, so
   // gate the body on the first series when in a multi chart type.
   const bodyPoints = isMultiChart && multiSeries?.length ? multiSeries[0].points : points;
@@ -304,27 +284,22 @@ function TracePlot({
   });
   const propertySelectEnabled = propertyOptions.length > 0;
 
-  // What the settings popover has to offer for the current track.
-  const isSteppedLine = effectiveChartType === 'line' && config?.stepped === true;
-  const isFilledLine = effectiveChartType === 'line' && config?.fillArea === true;
-  const gradedAvailable = ['markers', 'markers+line'].includes(effectiveChartType);
-  // Stepped / filled geometry and heat-strip don't compose with colouring.
-  const showColorBy = visibility.property && !isMultiChart
-    && displayType === DISPLAY_NUMERIC
-    && effectiveChartType !== 'heat-strip'
-    && !isSteppedLine && !isFilledLine
-    && (colorByOptions.length > 0 || gradedAvailable);
-  const showLogToggle = visibility.property && displayType === DISPLAY_NUMERIC
-    && LOG_SCALE_CHART_TYPES.has(effectiveChartType);
-  const showLineToggles = visibility.property && !isMultiChart
-    && displayType === DISPLAY_NUMERIC && effectiveChartType === 'line';
-  const showPatternsToggle = visibility.property
-    && displayType === DISPLAY_CATEGORICAL && effectiveChartType === 'categorical';
-  // Depth-axis pinning: lets every track of a hole align vertically even when
-  // sampling starts down-hole. Offered on every chart-bearing display type.
-  const showStartFromZero = visibility.property;
-  const hasSettings = visibility.chartType || showColorBy || showLogToggle
-    || showLineToggles || showPatternsToggle || showStartFromZero;
+  // What the settings menu offers for the current track: chart type, colour,
+  // line, log, patterns and start at 0 (shared with the Tool UI strip log).
+  const settings = resolveTrackSettings({
+    displayType,
+    chartType: effectiveChartType,
+    chartOptions,
+    allowChartType: visibility.chartType,
+    displayOptions: visibility.property,
+    stepped: config?.stepped === true,
+    fillArea: config?.fillArea === true,
+    colorBy: selectedColorBy,
+    logScale: config?.logScale === true,
+    depthWindow: Boolean(normaliseDepthRange(config?.depthRange)),
+    colorByOptions,
+  });
+  const hasSettings = settings.any;
 
   useEffect(() => {
     const body = bodyRef.current;
@@ -423,6 +398,10 @@ function TracePlot({
     };
     const layout = applyDepthRange({
       ...plotData.layout,
+      margin: {
+        ...(plotData.layout?.margin || {}),
+        t: Math.max(plotData.layout?.margin?.t ?? 0, MODE_BAR_CLEARANCE),
+      },
       autosize: false,
       width: plotSize.width,
       height: plotSize.height,
@@ -559,112 +538,24 @@ function TracePlot({
                 ))}
               </select>
             )}
-            {/* Secondary display options (chart type, colour-by, log /
-                patterns) collapse behind a settings popover so the
-                always-visible controls stay light. Anchored here so the
-                popover opens under the gear. */}
-            {hasSettings && (
-              <div className="plot-card__settings" ref={settingsRef}>
-                <button
-                  type="button"
-                  className={`plot-settings-button${settingsOpen ? ' open' : ''}`}
-                  onClick={() => setSettingsOpen((open) => !open)}
-                  aria-label="Track settings"
-                  aria-expanded={settingsOpen}
-                  title="Track settings"
-                >
-                  ⚙
-                </button>
-                {settingsOpen && (
-                  <div className="plot-settings-popover" role="menu">
-                    {visibility.chartType && (
-                      <label className="plot-settings-field">
-                        <span>Chart</span>
-                        <select
-                          className="plot-select plot-select--chart-type"
-                          value={effectiveChartType}
-                          onChange={(e) => onConfigChange && onConfigChange({ chartType: e.target.value })}
-                          aria-label="Chart type"
-                        >
-                          {chartOptions.map((opt) => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    {showColorBy && (
-                      <label className="plot-settings-field">
-                        <span>Colour</span>
-                        <select
-                          className="plot-select plot-select--colorby"
-                          value={selectedColorBy}
-                          onChange={(e) => onConfigChange && onConfigChange({ colorBy: e.target.value })}
-                          aria-label="Colour by"
-                        >
-                          <option value="">Default</option>
-                          {gradedAvailable && (
-                            <option value={GRADED_COLOR_BY}>By value (graded)</option>
-                          )}
-                          {colorByOptions.map((c) => (
-                            <option key={c} value={c}>{formatPropertyLabel(c, propertyMeta?.[c])}</option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    {showLineToggles && (
-                      <label className="plot-toggle">
-                        <input
-                          type="checkbox"
-                          checked={config?.stepped === true}
-                          onChange={(e) => onConfigChange && onConfigChange({ stepped: e.target.checked })}
-                        />
-                        <span>Stepped</span>
-                      </label>
-                    )}
-                    {showLineToggles && (
-                      <label className="plot-toggle">
-                        <input
-                          type="checkbox"
-                          checked={config?.fillArea === true}
-                          onChange={(e) => onConfigChange && onConfigChange({ fillArea: e.target.checked })}
-                        />
-                        <span>Fill</span>
-                      </label>
-                    )}
-                    {showLogToggle && (
-                      <label className="plot-toggle">
-                        <input
-                          type="checkbox"
-                          checked={config?.logScale === true}
-                          onChange={(e) => onConfigChange && onConfigChange({ logScale: e.target.checked })}
-                        />
-                        <span>Log scale</span>
-                      </label>
-                    )}
-                    {showPatternsToggle && (
-                      <label className="plot-toggle">
-                        <input
-                          type="checkbox"
-                          checked={config?.usePatterns === true}
-                          onChange={(e) => onConfigChange && onConfigChange({ usePatterns: e.target.checked })}
-                        />
-                        <span>Hatch patterns</span>
-                      </label>
-                    )}
-                    {showStartFromZero && (
-                      <label className="plot-toggle">
-                        <input
-                          type="checkbox"
-                          checked={config?.startFromZero === true}
-                          onChange={(e) => onConfigChange && onConfigChange({ startFromZero: e.target.checked })}
-                        />
-                        <span>Start at 0</span>
-                      </label>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {/* Chart type and display options sit behind a settings
+                gear so the always-visible controls stay light. */}
+            <TrackSettingsMenu
+              settings={settings}
+              chartOptions={chartOptions}
+              chartType={effectiveChartType}
+              values={{
+                colorBy: selectedColorBy,
+                stepped: config?.stepped,
+                fillArea: config?.fillArea,
+                logScale: config?.logScale,
+                usePatterns: config?.usePatterns,
+                startFromZero: config?.startFromZero,
+              }}
+              colorByOptions={colorByOptions}
+              propertyMeta={propertyMeta}
+              onChange={(patch) => onConfigChange && onConfigChange(patch)}
+            />
           </div>
         )}
       </header>

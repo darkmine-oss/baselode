@@ -798,8 +798,14 @@ function buildNumericConfig(points, property, chartType, color, template, meta, 
   let resolvedType = chartType;
   if (chartType === 'filled-line') { resolvedType = 'line'; fillArea = true; }
   if (chartType === 'step-line') { resolvedType = 'line'; stepped = true; }
-  const graded = options.graded === true || chartType === 'colored-line';
+  // Settings kept from another chart type do not change this one: steps and
+  // fill belong to lines, graded colour to markers (the colored-line spelling
+  // is graded markers + line).
+  if (resolvedType !== 'line') { stepped = false; fillArea = false; }
+  const graded = chartType === 'colored-line'
+    || (options.graded === true && ['markers', 'markers+line'].includes(resolvedType));
   if (graded) {
+    // Graded colour keeps a linear value axis (log scale is not offered with it).
     return buildGradedLineConfig(
       points, property, template, meta,
       resolvedType === 'markers' ? 'markers' : 'lines+markers'

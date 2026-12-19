@@ -6,11 +6,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import Plotly from 'plotly.js-dist-min';
 import {
   DISPLAY_CATEGORICAL,
+  GRADED_COLOR_BY,
   classifyColumns,
   defaultChartType,
   getChartOptions,
   isMultiPropertyChartType,
 } from '../data/columnMeta.js';
+import { resolveTrackSettings, TrackSettingsMenu } from '../viz/TrackSettings.jsx';
 import {
   BASELODE_TEMPLATE,
 } from '../viz/baselodeTemplate.js';
@@ -67,8 +69,71 @@ function extractDepthRange(update) {
   return null;
 }
 
+// Top margin of a track: room for the Plotly mode bar when it shows.
+const MODE_BAR_CLEARANCE = 28;
+const PLAIN_TOP_MARGIN = 12;
+
+// Row metadata columns: never offered to colour by.
+const META_COLUMNS = new Set([DEFAULT_UNIT_COLUMN, DEFAULT_ATTRIBUTE_COLUMN]);
+
+// The track's property already names the track above the chart (in its
+// dropdown or title), so a single-property chart drops its value-axis title.
+function withoutValueAxisTitle(layout) {
+  const xaxis = layout?.xaxis;
+  if (!xaxis?.title) return layout;
+  return { ...layout, xaxis: { ...xaxis, title: { ...(typeof xaxis.title === 'object' ? xaxis.title : {}), text: '' } } };
+}
+
 function isCustomTrackLabel(label, property) {
   return Boolean(label && label !== property);
+}
+
+// Whether a column has any interval to draw in a hole, remembered per hole so
+// every track and render asks once.
+const drawableColumns = new WeakMap();
+function isDrawableColumn(hole, property) {
+  if (!hole) return false;
+  let known = drawableColumns.get(hole);
+  if (!known) {
+    known = new Map();
+    drawableColumns.set(hole, known);
+  }
+  if (!known.has(property)) known.set(property, buildIntervalPoints(hole, property, false).length > 0);
+  return known.get(property);
+}
+
+// Numeric columns with something to draw that a multi-property track may
+// show: its numeric property options plus the columns it was first asked to
+// draw and is drawing now (`multiProps`), once each. Keeping the first
+// request lets a user tick an unticked requested assay again.
+function assayChoices(track, classified, hole, requestedAtStart = []) {
+  const numeric = classified.numericCols;
+  const options = track.propertyOptions?.length ? track.propertyOptions : numeric;
+  const requested = Array.isArray(track.multiProps) ? track.multiProps : [];
+  return [...new Set([...options, ...requestedAtStart, ...requested])]
+    .filter((property) => numeric.includes(property) && isDrawableColumn(hole, property));
+}
+
+// Interval series for the candidate columns in order, skipping columns with
+// nothing to draw, until `limit` are built.
+function buildAssaySeries(hole, candidates, limit = Infinity) {
+  const built = [];
+  for (const property of new Set(candidates)) {
+    if (built.length >= limit) break;
+    const points = buildIntervalPoints(hole, property, false);
+    if (points.length) built.push({ property, points });
+  }
+  return built;
+}
+
+// Chart types a track can draw: two-curve needs two distinct columns with
+// something to draw.
+function trackChartOptions(displayType, track, classified, hole, requestedAtStart) {
+  const options = getChartOptions(displayType);
+  if (!options.some((option) => option.value === 'two-curve')) return options;
+  return assayChoices(track, classified, hole, requestedAtStart).length < 2
+    ? options.filter((option) => option.value !== 'two-curve')
+    : options;
 }
 
 function getSelectableProperties(classified, explicitOptions) {
@@ -81,6 +146,8 @@ function getSelectableProperties(classified, explicitOptions) {
 
 function normalizeTrackConfig(track, {
   trackIndex = 0,
+  hole,
+  requestedAtStart,
   selectableProperties,
   classified,
   allowPropertySelection,
@@ -97,7 +164,10 @@ function normalizeTrackConfig(track, {
   const displayType = track.chartType === 'categorical' || track.displayType === DISPLAY_CATEGORICAL
     ? DISPLAY_CATEGORICAL
     : inferredDisplayType;
-  const chartOptions = getChartOptions(displayType);
+  // Only a two-curve request needs the drawable-columns check here.
+  const chartOptions = track.chartType === 'two-curve'
+    ? trackChartOptions(displayType, { ...track, propertyOptions }, classified, hole, requestedAtStart)
+    : getChartOptions(displayType);
   const chartType = chartOptions.some((option) => option.value === track.chartType)
     ? track.chartType
     : defaultChartType(displayType);
@@ -158,6 +228,7 @@ function applyDepthRange(layout, depthRange) {
 function StripLogTrack({
   hole,
   track,
+  requestedAtStart,
   classified,
   propertyMeta,
   height,
@@ -190,25 +261,43 @@ function StripLogTrack({
     [hole, isCategorical, track.property]
   );
 
-  // Multi-assay: one numeric series per selected column, seeded from the track
-  // property + other numeric columns when `multiProps` is not supplied.
+  // Assays a multi-property chart may draw: the track's numeric options and
+  // any columns it was asked to draw.
+  // Only multi-property charts draw from this list, so other tracks skip it.
+  const assayOptions = useMemo(
+    () => (isMulti ? assayChoices(track, classified, hole, requestedAtStart) : []),
+    [classified, hole, isMulti, requestedAtStart, track.multiProps, track.propertyOptions]
+  );
+  // Two-curve draws exactly two assays; the other multi charts up to three
+  // by default.
+  const assayLimit = chartType === 'two-curve' ? 2 : 3;
+
+  // Multi-assay: one numeric series per selected column. Without `multiProps`
+  // it starts from the track property and the next eligible columns; a
+  // two-curve chart tops a shorter selection up to two. Columns are built one
+  // at a time, skipping empty ones, until there are enough.
   const series = useMemo(() => {
     if (!isMulti) return null;
+    // Requested columns are drawn as asked, whatever the property picker offers.
     const requested = Array.isArray(track.multiProps)
       ? track.multiProps.filter((property) => numericCols.includes(property))
       : [];
-    const seed = numericCols.includes(track.property) ? [track.property] : [];
-    const properties = requested.length ? requested : [...new Set([...seed, ...numericCols])].slice(0, 3);
-    return properties
-      .map((property) => ({ property, points: buildIntervalPoints(hole, property, false) }))
-      .filter((entry) => entry.points.length);
-  }, [hole, isMulti, numericCols, track.multiProps, track.property]);
+    const seed = [...(assayOptions.includes(track.property) ? [track.property] : []), ...assayOptions];
+    if (requested.length && chartType === 'two-curve') {
+      return buildAssaySeries(hole, [...requested, ...seed], 2);
+    }
+    if (requested.length) return buildAssaySeries(hole, requested);
+    return buildAssaySeries(hole, seed, assayLimit);
+  }, [assayLimit, assayOptions, chartType, hole, isMulti, numericCols, track.multiProps, track.property]);
 
   // Colour-by: join the numeric track to a separate categorical column's
   // intervals at their mid-depths. Only for single numeric tracks.
+  const graded = !isMulti && !isCategorical && track.colorBy === GRADED_COLOR_BY
+    && ['markers', 'markers+line'].includes(chartType);
   const colorBy = useMemo(() => {
     if (isMulti || isCategorical) return null;
-    const column = track.colorBy && categoricalCols.includes(track.colorBy) ? track.colorBy : '';
+    const column = track.colorBy && track.colorBy !== track.property
+      && categoricalCols.includes(track.colorBy) ? track.colorBy : '';
     if (!column) return null;
     const segments = buildIntervalPoints(hole, column, true);
     return segments.length ? { property: column, segments } : null;
@@ -222,6 +311,7 @@ function StripLogTrack({
           rows: points,
           depthKey: 'z',
           categoryKey: 'val',
+          startFromZero: track.startFromZero === true,
           template: resolvePlotTemplate(template),
         })
       : buildPlotConfig({
@@ -233,6 +323,7 @@ function StripLogTrack({
           template: resolvePlotTemplate(template),
           meta,
           colorBy,
+          graded,
           series,
           metaByProperty: propertyMeta,
           logScale: track.logScale === true,
@@ -242,19 +333,72 @@ function StripLogTrack({
           // Hatch categorical bands with the built-in lithology patterns on opt-in.
           patternMap: isCategorical && track.usePatterns === true ? 'lithology' : undefined,
         });
+    const layout = isMulti ? nextConfig.layout : withoutValueAxisTitle(nextConfig.layout);
     return {
       data: nextConfig.data,
-      layout: applyDepthRange(nextConfig.layout, depthRange),
+      layout: applyDepthRange(layout, depthRange),
     };
-  }, [chartType, colorBy, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  }, [chartType, colorBy, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, series, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
   const legendItems = useMemo(
     () => (track.showLegend && isCategorical ? getLegendItems(plotConfig.data) : []),
     [isCategorical, plotConfig.data, track.showLegend]
   );
   const chartOptions = useMemo(
-    () => getChartOptions(track.displayType),
-    [track.displayType]
+    () => (track.allowChartTypeSelection
+      ? trackChartOptions(track.displayType, track, classified, hole, requestedAtStart)
+      : getChartOptions(track.displayType)),
+    [classified, hole, requestedAtStart, track.allowChartTypeSelection, track.displayType, track.multiProps, track.propertyOptions]
   );
+  const colorByOptions = useMemo(
+    () => categoricalCols.filter((column) => column !== track.property && !META_COLUMNS.has(column)),
+    [categoricalCols, track.property]
+  );
+  // The chart type and display options (colour, line, log, patterns,
+  // start at 0) sit behind the same settings gear as the standard strip log.
+  const settings = track.allowChartTypeSelection
+    ? resolveTrackSettings({
+        displayType: track.displayType,
+        chartType,
+        chartOptions,
+        stepped: track.stepped === true,
+        fillArea: track.fillArea === true,
+        colorBy: track.colorBy,
+        logScale: track.logScale === true,
+        depthWindow: Boolean(depthRange),
+        colorByOptions,
+      })
+    : { any: false };
+  const showPropertySelect = track.allowPropertySelection && track.propertyOptions.length > 0;
+  // Multi-property charts choose their assays in the settings menu, so every
+  // track header stays one row tall and the depth axes line up.
+  const showAssays = showPropertySelect && isMulti && assayOptions.length > 0;
+  const plotted = (series || []).map((entry) => entry.property);
+  // A multi chart keeps at least one assay; two-curve keeps exactly two (a
+  // new pick replaces the older one, and neither can just be removed).
+  const pickAssays = (selected) => {
+    if (chartType !== 'two-curve') return selected.length ? selected : null;
+    if (selected.length < 2) return null;
+    const added = selected.filter((property) => !plotted.includes(property));
+    const kept = plotted.filter((property) => selected.includes(property));
+    return [...added, ...kept].slice(0, 2);
+  };
+  // Settings back to defaults leave the track without them (a reset colour
+  // is no colorBy, not an empty one).
+  const applySettings = (patch) => {
+    onTrackChange?.({ ...track, ...patch, ...(patch.colorBy === '' ? { colorBy: undefined } : {}) });
+  };
+  // The title names the track only when no dropdown already does, or when
+  // the track has its own label.
+  const showDropdown = showPropertySelect && !isMulti;
+  const showTitle = !showDropdown || Boolean(track.label);
+  const hasControls = showDropdown || settings.any || showAssays;
+  // Without a dropdown the title shares its row with the gear; with one, a
+  // custom label sits on its own line above the dropdown.
+  const titleInControls = showTitle && !showDropdown && hasControls;
+  // A multi-property track is named by the assays it draws.
+  const titleText = isMulti && !track.label && plotted.length
+    ? plotted.map((property) => formatPropertyLabel(property, propertyMeta?.[property])).join(', ')
+    : trackLabel;
 
   const onIntervalClickRef = useLatest(onIntervalClick);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
@@ -328,7 +472,7 @@ function StripLogTrack({
           ...plotConfig.layout,
           height,
           title: undefined,
-          margin: { ...plotConfig.layout.margin, t: 12 },
+          margin: { ...plotConfig.layout.margin, t: showModeBar ? MODE_BAR_CLEARANCE : PLAIN_TOP_MARGIN },
         },
         {
           displayModeBar: showModeBar,
@@ -374,55 +518,74 @@ function StripLogTrack({
 
   return (
     <section className="baselode-tool-strip-log__track" aria-label={trackLabel}>
-      <div className="baselode-tool-strip-log__track-title">{trackLabel}</div>
-
-      {(track.allowPropertySelection || (track.allowChartTypeSelection && chartOptions.length > 1)) && (
-        <div className="baselode-tool-strip-log__controls">
-          {track.allowPropertySelection && track.propertyOptions.length > 0 && (
-            <label className="baselode-tool-strip-log__control">
-              <span>Property</span>
-              <select
-                value={track.property}
-                onChange={(event) => {
-                  onTrackChange?.({
-                    ...track,
-                    property: event.target.value,
-                  });
-                }}
-              >
-                {track.propertyOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {formatPropertyLabel(option, propertyMeta?.[option])}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {track.allowChartTypeSelection && chartOptions.length > 1 && (
-            <label className="baselode-tool-strip-log__control">
-              <span>Chart</span>
-              <select
-                value={track.chartType}
-                onChange={(event) => {
-                  onTrackChange?.({
-                    ...track,
-                    chartType: event.target.value,
-                  });
-                }}
-              >
-                {chartOptions.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
+      {/* Title and controls share one header cell, so the plots of side-by-side
+          tracks start at the same height whatever each header holds. */}
+      <div className="baselode-tool-strip-log__head">
+      {showTitle && !titleInControls && (
+        <div className="baselode-tool-strip-log__track-title">{titleText}</div>
       )}
 
-      <div className={`baselode-tool-strip-log__plot ${toolUiChartClassName(template)}`} ref={ref} />
+      {hasControls && (
+        <div className="baselode-tool-strip-log__controls">
+          {titleInControls && (
+            <div className="baselode-tool-strip-log__track-title" title={titleText}>{titleText}</div>
+          )}
+          {showDropdown && (
+            <select
+              aria-label="Property"
+              value={track.property}
+              onChange={(event) => {
+                onTrackChange?.({
+                  ...track,
+                  property: event.target.value,
+                });
+              }}
+            >
+              {track.propertyOptions.map((option) => (
+                <option key={option} value={option}>
+                  {formatPropertyLabel(option, propertyMeta?.[option])}
+                </option>
+              ))}
+            </select>
+          )}
+          <TrackSettingsMenu
+            settings={settings}
+            chartOptions={chartOptions}
+            chartType={chartType}
+            values={{
+              colorBy: track.colorBy,
+              stepped: track.stepped,
+              fillArea: track.fillArea,
+              logScale: track.logScale,
+              usePatterns: track.usePatterns,
+              startFromZero: track.startFromZero,
+            }}
+            colorByOptions={colorByOptions}
+            propertyMeta={propertyMeta}
+            assays={showAssays ? {
+              options: assayOptions,
+              selected: plotted,
+              onChange: (selected) => {
+                const multiProps = pickAssays(selected);
+                if (multiProps) onTrackChange?.({ ...track, multiProps });
+              },
+            } : undefined}
+            onChange={applySettings}
+          />
+        </div>
+      )}
+      </div>
 
-      {legendItems.length > 0 && (
+      {/* Sized to the chart, not to what Plotly has drawn so far: the resize
+          observer reads this box, and a grid row would otherwise settle it
+          at its minimum before the first draw. */}
+      <div
+        className={`baselode-tool-strip-log__plot ${toolUiChartClassName(template)}`}
+        style={{ height }}
+        ref={ref}
+      />
+
+      {legendItems.length > 0 ? (
         <div className="baselode-tool-strip-log__legend">
           {legendItems.map((item) => (
             <div key={item.label} className="baselode-tool-strip-log__legend-row">
@@ -434,7 +597,7 @@ function StripLogTrack({
             </div>
           ))}
         </div>
-      )}
+      ) : <div className="baselode-tool-strip-log__legend" aria-hidden="true" />}
     </section>
   );
 }
@@ -493,19 +656,26 @@ export function BaselodeStripLogToolUI({
   const normalizedInitialTracks = useMemo(
     () => tracks.map((track, trackIndex) => normalizeTrackConfig(track, {
       trackIndex,
+      hole,
       selectableProperties,
       classified,
       allowPropertySelection,
       allowChartTypeSelection,
       showLegend,
     })),
-    [allowChartTypeSelection, allowPropertySelection, classified, selectableProperties, showLegend, tracks]
+    [allowChartTypeSelection, allowPropertySelection, classified, hole, selectableProperties, showLegend, tracks]
   );
   // A new controlled range redraws the tracks even when its depths are
   // unchanged, which restores a track whose zoom the parent rejected.
   const controlledDepthRange = normalizeDepthRange(depthRange);
   const initialDepthRange = controlledDepthRange ?? normalizeDepthRange(defaultDepthRange);
   const [trackState, setTrackState] = useState(normalizedInitialTracks);
+  // The assays each track was first asked to draw, kept as choices after the
+  // user unticks them.
+  const requestedAssays = useMemo(() => new Map(normalizedInitialTracks.map((track) => [
+    track.id || track.property,
+    Array.isArray(track.multiProps) ? track.multiProps : undefined,
+  ])), [normalizedInitialTracks]);
   const [localDepthRange, setLocalDepthRange] = useState(initialDepthRange);
 
   useEffect(() => {
@@ -549,12 +719,17 @@ export function BaselodeStripLogToolUI({
           : nextTrack.chartType ?? track.chartType,
         label: isCustomTrackLabel(track.label, track.property) ? track.label : undefined,
       }, {
+        hole,
+        requestedAtStart: requestedAssays.get(track.id || track.property),
         selectableProperties,
         classified,
         allowPropertySelection,
         allowChartTypeSelection,
         showLegend,
       });
+      // A cleared colour leaves the track without colorBy (the schema has no
+      // empty value for it).
+      if (normalized.colorBy === undefined) delete normalized.colorBy;
       onTrackChange?.(normalized);
       if (property !== track.property) {
         onPropertyChange?.({
@@ -584,12 +759,13 @@ export function BaselodeStripLogToolUI({
         </div>
         {subtitle && <p className="baselode-tool__subtitle">{subtitle}</p>}
       </header>
-      <div className="baselode-tool-strip-log__tracks">
+      <div className="baselode-tool-strip-log__tracks" style={{ '--baselode-tool-strip-log-height': `${height}px` }}>
         {trackState.map((track) => (
           <StripLogTrack
             key={track.id || track.property}
             hole={hole}
             track={track}
+            requestedAtStart={requestedAssays.get(track.id || track.property)}
             classified={classified}
             propertyMeta={resolvedPropertyMeta}
             height={height}

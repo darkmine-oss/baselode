@@ -23,6 +23,8 @@
   gap: 6px;
   min-width: 0;
   width: 100%;
+  /* Keeps the dropdowns off the chart below them. */
+  padding-bottom: 6px;
 }
 
 /* Strict row layout: one row per logical group (project, hole,
