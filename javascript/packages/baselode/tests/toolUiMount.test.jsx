@@ -100,14 +100,31 @@ describe('mountBaselodeToolUi', () => {
     expect(root.renderer.root.findByType(BaselodeToolUiThemeProvider).props.theme).toBe('auto');
     await settle();
     Plotly.purge.mockClear();
-    widget.update(SCATTER, { theme: 'dark' });
+    const parsedRows = root.renderer.root.findByType(BaselodeScatterPlotToolUI).props.rows;
+    widget.setOptions({ theme: 'dark' });
     await settle();
+    // Not re-parsed: the widget gets the same data objects, so nothing resets.
+    expect(root.renderer.root.findByType(BaselodeScatterPlotToolUI).props.rows).toBe(parsedRows);
     expect(root.renderer.root.findByType(BaselodeToolUiThemeProvider).props.theme).toBe('dark');
     // A remount would tear the chart down (and lose widget state).
     expect(Plotly.purge).not.toHaveBeenCalled();
     widget.unmount();
     await settle();
     expect(Plotly.purge).toHaveBeenCalled();
+  });
+
+  it('starts a widget afresh for a different result id, keeps it for the same id', async () => {
+    const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+    const widget = mountBaselodeToolUi(element, 'scatter-plot', SCATTER);
+    await settle();
+    Plotly.purge.mockClear();
+    widget.update({ ...SCATTER, rows: [ROWS[0]] });
+    await settle();
+    expect(Plotly.purge).not.toHaveBeenCalled();
+    widget.update({ ...SCATTER, id: 'other' });
+    await settle();
+    // The old widget was unmounted, taking its zoom and selections with it.
+    expect(Plotly.purge).toHaveBeenCalledTimes(1);
   });
 
   it('re-reads a result changed in place when update is called', () => {
@@ -125,6 +142,7 @@ describe('mountBaselodeToolUi', () => {
     widget.unmount();
     expect(roots[0].unmount).toHaveBeenCalledTimes(1);
     expect(() => widget.update(SCATTER)).toThrow(/unmounted/);
+    expect(() => widget.setOptions({ theme: 'dark' })).toThrow(/unmounted/);
   });
 
   it('rejects a missing element, an unknown kind and bad options', () => {

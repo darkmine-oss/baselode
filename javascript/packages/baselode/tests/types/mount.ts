@@ -23,6 +23,7 @@ const widget: BaselodeToolUiMountHandle<'scatter-plot'> = mountBaselodeToolUi(
   },
 );
 widget.update({ id: 'xy', rows: [] }, { theme: 'light' });
+widget.setOptions({ theme: 'dark', onEvent: () => {} });
 widget.unmount();
 
 // @ts-expect-error unknown kinds are rejected

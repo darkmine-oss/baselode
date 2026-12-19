@@ -67,8 +67,13 @@ export interface BaselodeToolUiMountOptions<K extends BaselodeToolUiKind = Basel
 }
 
 export interface BaselodeToolUiMountHandle<K extends BaselodeToolUiKind = BaselodeToolUiKind> {
-  /** Redraw with a new result; options are merged over the current ones. */
+  /**
+   * Draw new data: the result is checked again even when it is the same
+   * object changed in place. Options are merged over the current ones.
+   */
   update(result: unknown, options?: BaselodeToolUiMountOptions<K>): void;
+  /** Change the theme or handlers only, keeping the widget's zoom, tracks and camera. */
+  setOptions(options: BaselodeToolUiMountOptions<K>): void;
   /** Remove the widget and free its resources. Safe to call twice. */
   unmount(): void;
 }

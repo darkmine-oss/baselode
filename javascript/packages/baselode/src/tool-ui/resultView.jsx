@@ -163,7 +163,9 @@ export function BaselodeToolUiResultView({
       renderState={renderState}
       onRenderError={onRenderError}
     >
-      <contract.Component {...parsed.data} {...eventProps} />
+      {/* Keyed by the result id: a different result starts the widget
+          afresh (zoom, selected tracks, camera); the same id keeps them. */}
+      <contract.Component key={parsed.data.id} {...parsed.data} {...eventProps} />
     </BaselodeToolErrorBoundary>
   );
 }

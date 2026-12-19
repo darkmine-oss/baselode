@@ -49,9 +49,12 @@ function checkOptions(options) {
  * @param {string} [options.toolName] - Reported on events; defaults to the
  *   kind's tool name.
  * @param {string} [options.toolCallId] - Reported on events.
- * @returns {{ update: function, unmount: function }} `update(result,
- *   options?)` redraws with a new result (and options merged over the
- *   current ones); `unmount()` removes the widget and frees its resources.
+ * @returns {{ update: function, setOptions: function, unmount: function }}
+ *   `update(result, options?)` draws new data: the result is checked again
+ *   even when it is the same object changed in place, and options are
+ *   merged over the current ones. `setOptions(options)` changes the theme or
+ *   handlers only, keeping the widget's state (zoom, selected tracks,
+ *   camera). `unmount()` removes the widget and frees its resources.
  */
 export function mountBaselodeToolUi(element, kind, result, options = {}) {
   if (!element || typeof element.appendChild !== 'function') {
@@ -90,12 +93,22 @@ export function mountBaselodeToolUi(element, kind, result, options = {}) {
   }
 
   render();
+  function requireMounted() {
+    if (!mounted) throw new Error('This Baselode Tool UI widget has been unmounted.');
+  }
+
   return Object.freeze({
     update(nextResult, nextOptions = {}) {
-      if (!mounted) throw new Error('This Baselode Tool UI widget has been unmounted.');
+      requireMounted();
       checkOptions(nextOptions);
       current = { result: nextResult, options: { ...current.options, ...nextOptions } };
       revision += 1;
+      render();
+    },
+    setOptions(nextOptions) {
+      requireMounted();
+      checkOptions(nextOptions);
+      current = { ...current, options: { ...current.options, ...nextOptions } };
       render();
     },
     unmount() {

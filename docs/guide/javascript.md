@@ -984,7 +984,8 @@ const widget = mountBaselodeToolUi(document.getElementById('chart'), 'scatter-pl
   onEvent: (event) => sendToModel(describeBaselodeToolUiEvent(event)),
 });
 
-widget.update(nextResult);     // redraw; options passed here merge over the current ones
+widget.update(nextResult);     // new data; options passed here merge over the current ones
+widget.setOptions({ theme: 'dark' }); // theme or handlers only: keeps zoom, tracks and camera
 widget.unmount();              // remove it and free the chart or 3D scene
 ```
 
@@ -992,7 +993,9 @@ widget.unmount();              // remove it and free the chart or 3D scene
 toolkit does: an invalid or empty result shows the same state card, listing
 the problems, rather than throwing. It throws only for a missing element,
 an unknown kind or an unknown option. Events have the same shape as the
-toolkit's `onEvent`.
+toolkit's `onEvent`. A result with a different `id` starts the widget
+afresh; `update` with the same `id` keeps the user's zoom and selections
+where the new data allows.
 
 The entry adds about 55 kB gzipped of Baselode code, shared with
 `baselode/tool-ui/registry` and `baselode/assistant-ui`. The 3D scene and
