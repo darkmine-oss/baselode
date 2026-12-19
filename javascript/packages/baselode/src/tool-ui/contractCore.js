@@ -13,6 +13,7 @@ import {
   SerializableBaselodeTernaryPlotSchema,
   SerializableBaselodeViolinPlotSchema,
 } from './schema.js';
+import { upgradeBaselodeToolUiResult } from './versions.js';
 
 export const BASELODE_TOOL_UI_KINDS = Object.freeze({
   STRIP_LOG: 'strip-log',
@@ -144,7 +145,7 @@ export function parseBaselodeToolUiResult(kind, value) {
   if (!resolved) {
     throw new TypeError(`Unknown Baselode Tool UI kind: ${String(kind)}`);
   }
-  return resolved.schema.safeParse(value);
+  return resolved.schema.safeParse(upgradeBaselodeToolUiResult(kind, value));
 }
 
 export function isBaselodeToolUiResultEmpty(kind, value) {

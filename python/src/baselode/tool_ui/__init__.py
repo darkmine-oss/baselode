@@ -17,6 +17,9 @@ tool's payload.  This package gives Python backends the same contract:
     Check a payload before sending it (needs the ``toolui`` extra).
 ``baselode.tool_ui.builders``
     Build strip log and chart payloads from pandas DataFrames.
+``baselode.tool_ui.versions``
+    The payload format version, and upgrades of payloads saved in an older
+    format.
 ``baselode.tool_ui.limits``
     Recommended payload sizes, and seeded sampling and interval merging to
     keep payloads under them.
@@ -29,3 +32,4 @@ import baselode.tool_ui.builders
 import baselode.tool_ui.definitions
 import baselode.tool_ui.limits
 import baselode.tool_ui.validation
+import baselode.tool_ui.versions

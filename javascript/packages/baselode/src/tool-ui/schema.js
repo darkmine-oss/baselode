@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import geophysicsScales from '../data/geophysics_color_scales.json';
 import { BASELODE_TOOL_UI_SIZE_LIMITS, formatSizeLimit } from './sizeLimits.js';
+import { BASELODE_TOOL_UI_RESULT_VERSION, upgradeBaselodeToolUiResult } from './versions.js';
 
 const LIMIT = (kind, part) => formatSizeLimit(BASELODE_TOOL_UI_SIZE_LIMITS[kind][part]);
 
@@ -19,6 +20,16 @@ const TITLE_DESCRIPTION = 'Heading shown above the visualisation.';
 const SUBTITLE_DESCRIPTION = 'Smaller text under the title.';
 const TEMPLATE_DESCRIPTION = 'Chart style: baselode (light), baselode-dark, or plotly-default. Omit it to follow the light or dark theme of the app showing the chart.';
 const COLOUR_MAP_DESCRIPTION = 'Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour.';
+
+// Results without a version are version 1; older results are upgraded
+// before they reach the schema (see versions.js), so only a result from a
+// newer Baselode fails here.
+const VersionSchema = z.number().int().min(1)
+  .max(BASELODE_TOOL_UI_RESULT_VERSION, {
+    error: `This result uses a newer payload format than this Baselode supports (version ${BASELODE_TOOL_UI_RESULT_VERSION}); update baselode to show it.`,
+  })
+  .optional()
+  .describe(`Payload format version. Omit it; a result without one is read as version 1. The current version is ${BASELODE_TOOL_UI_RESULT_VERSION}.`);
 
 const PropertyMetaSchema = z.object({
   label: z.string().optional().describe('Display name for the property.'),
@@ -88,6 +99,7 @@ export const SerializableBaselodeStripLogTrackSchema = z.object({
 
 export const SerializableBaselodeStripLogSchema = z.object({
   id: z.string().min(1).describe(ID_DESCRIPTION),
+  version: VersionSchema,
   title: z.string().optional().describe(TITLE_DESCRIPTION),
   hole: z.object({
     id: z.string().min(1).describe('Hole id.'),
@@ -124,7 +136,7 @@ export const SerializableBaselodeStripLogSchema = z.object({
 }).describe('Downhole strip log for one drillhole: data tracks side by side against depth.');
 
 export function safeParseSerializableBaselodeStripLog(value) {
-  const parsed = SerializableBaselodeStripLogSchema.safeParse(value);
+  const parsed = SerializableBaselodeStripLogSchema.safeParse(upgradeBaselodeToolUiResult('strip-log', value));
   return parsed.success ? parsed.data : null;
 }
 
@@ -330,6 +342,7 @@ const ViewStateSchema = z.looseObject({
 
 export const SerializableBaselode3DSceneSchema = z.object({
   id: z.string().min(1).describe(ID_DESCRIPTION),
+  version: VersionSchema,
   title: z.string().optional().describe(TITLE_DESCRIPTION),
   subtitle: z.string().optional().describe(SUBTITLE_DESCRIPTION),
   height: z.number().positive().max(1400).optional().describe('Height in pixels (default 520).'),
@@ -409,7 +422,7 @@ export const SerializableBaselode3DSceneSchema = z.object({
 }).describe('Interactive 3D scene of drillholes, structural discs, block models and map overlays. Give at least one layer.');
 
 export function safeParseSerializableBaselode3DScene(value) {
-  const parsed = SerializableBaselode3DSceneSchema.safeParse(value);
+  const parsed = SerializableBaselode3DSceneSchema.safeParse(upgradeBaselodeToolUiResult('3d-scene', value));
   return parsed.success ? parsed.data : null;
 }
 
@@ -442,6 +455,7 @@ const GeophysicsStretchSchema = z.discriminatedUnion('mode', [
 
 export const SerializableBaselodeGeophysicsRasterSchema = z.object({
   id: z.string().min(1).describe(ID_DESCRIPTION),
+  version: VersionSchema,
   title: z.string().optional().describe(TITLE_DESCRIPTION),
   subtitle: z.string().optional().describe(SUBTITLE_DESCRIPTION),
   raster: z.object({
@@ -483,7 +497,7 @@ export const SerializableBaselodeGeophysicsRasterSchema = z.object({
 }).describe('Gridded geophysics image (magnetics, gravity, radiometrics and similar) with a colour scale.');
 
 export function safeParseSerializableBaselodeGeophysicsRaster(value) {
-  const parsed = SerializableBaselodeGeophysicsRasterSchema.safeParse(value);
+  const parsed = SerializableBaselodeGeophysicsRasterSchema.safeParse(upgradeBaselodeToolUiResult('geophysics-raster', value));
   return parsed.success ? parsed.data : null;
 }
 
@@ -494,6 +508,7 @@ const CategoricalColourMap = z.union([z.string(), z.record(z.string(), z.string(
 
 const BaseAnalyticsSchema = z.object({
   id: z.string().min(1).describe(ID_DESCRIPTION),
+  version: VersionSchema,
   title: z.string().optional().describe(TITLE_DESCRIPTION),
   rows: z.array(JsonObjectSchema).describe(
     'Data rows, one object per sample, keyed by column name. '
@@ -524,7 +539,7 @@ export const SerializableBaselodeScatterPlotSchema = BaseAnalyticsSchema.extend(
 }).describe('Scatter plot of two numeric columns, optionally coloured by a categorical column.');
 
 export function safeParseSerializableBaselodeScatterPlot(value) {
-  const parsed = SerializableBaselodeScatterPlotSchema.safeParse(value);
+  const parsed = SerializableBaselodeScatterPlotSchema.safeParse(upgradeBaselodeToolUiResult('scatter-plot', value));
   return parsed.success ? parsed.data : null;
 }
 
@@ -539,7 +554,7 @@ export const SerializableBaselodeHistogramPlotSchema = BaseAnalyticsSchema.exten
 }).describe('Histogram of one numeric column, optionally overlaid by group.');
 
 export function safeParseSerializableBaselodeHistogramPlot(value) {
-  const parsed = SerializableBaselodeHistogramPlotSchema.safeParse(value);
+  const parsed = SerializableBaselodeHistogramPlotSchema.safeParse(upgradeBaselodeToolUiResult('histogram-plot', value));
   return parsed.success ? parsed.data : null;
 }
 
@@ -553,7 +568,7 @@ export const SerializableBaselodeBoxPlotSchema = BaseAnalyticsSchema.extend({
 }).describe('Box-and-whisker plot of one numeric column, optionally one box per group.');
 
 export function safeParseSerializableBaselodeBoxPlot(value) {
-  const parsed = SerializableBaselodeBoxPlotSchema.safeParse(value);
+  const parsed = SerializableBaselodeBoxPlotSchema.safeParse(upgradeBaselodeToolUiResult('box-plot', value));
   return parsed.success ? parsed.data : null;
 }
 
@@ -568,7 +583,7 @@ export const SerializableBaselodeViolinPlotSchema = BaseAnalyticsSchema.extend({
 }).describe('Violin plot showing the distribution of one numeric column, optionally per group.');
 
 export function safeParseSerializableBaselodeViolinPlot(value) {
-  const parsed = SerializableBaselodeViolinPlotSchema.safeParse(value);
+  const parsed = SerializableBaselodeViolinPlotSchema.safeParse(upgradeBaselodeToolUiResult('violin-plot', value));
   return parsed.success ? parsed.data : null;
 }
 
@@ -585,6 +600,6 @@ export const SerializableBaselodeTernaryPlotSchema = BaseAnalyticsSchema.extend(
 }).describe('Ternary plot of three columns as proportions of their sum.');
 
 export function safeParseSerializableBaselodeTernaryPlot(value) {
-  const parsed = SerializableBaselodeTernaryPlotSchema.safeParse(value);
+  const parsed = SerializableBaselodeTernaryPlotSchema.safeParse(upgradeBaselodeToolUiResult('ternary-plot', value));
   return parsed.success ? parsed.data : null;
 }

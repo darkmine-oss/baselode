@@ -17,6 +17,7 @@ import math
 import sys
 
 import baselode.tool_ui.definitions
+import baselode.tool_ui.versions
 
 try:
     import jsonschema as _jsonschema   # provided by the `toolui` extra
@@ -108,6 +109,12 @@ def _json_issues(value, parts, issues):
 def _message(error):
     if error.context:
         error = _jsonschema.exceptions.best_match(error.context)
+    if list(error.absolute_path) == ["version"] and error.validator == "maximum":
+        version = baselode.tool_ui.versions.result_version()
+        return error, (
+            "This payload uses a newer payload format than this Baselode supports "
+            f"(version {version}); update baselode to show it."
+        )
     return error, error.message
 
 
@@ -260,6 +267,9 @@ def validate_tool_ui_payload(kind, payload):
         return issues
     # Check what the browser receives: tuples become lists, and so on.
     payload = json.loads(json.dumps(payload))
+    # The widgets upgrade a saved payload from an older format before
+    # drawing it, so check the upgraded payload.
+    payload = baselode.tool_ui.versions.upgrade_tool_ui_payload(kind, payload)
     errors = sorted(_validator(kind).iter_errors(payload), key=lambda error: [str(part) for part in error.absolute_path])
     for error in errors:
         detail, message = _message(error)

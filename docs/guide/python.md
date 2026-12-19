@@ -1033,6 +1033,11 @@ tool_ui_validation.check_tool_ui_payload('scatter-plot', scatter)  # raises Tool
 ```
 
 The check also catches values JSON cannot hold, such as NaN or NumPy numbers.
+It first upgrades a payload saved in an older format, as the widgets do:
+`baselode.tool_ui.versions.result_version()` is the current payload format
+version (1), a payload without `version` is version 1, and
+`upgrade_tool_ui_payload(kind, payload)` does the upgrade on its own. The
+JavaScript guide's "Payload versions" section describes the policy.
 
 Keep payloads small: they go into the chat transcript and usually back into
 the model's context. `baselode.tool_ui.limits.size_limits()` gives the

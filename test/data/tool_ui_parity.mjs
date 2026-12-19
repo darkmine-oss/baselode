@@ -27,6 +27,7 @@ await withLibraryModules(async (load) => {
     const document = {
       tools: api.getBaselodeToolDefinitions(),
       sizeLimits: api.BASELODE_TOOL_UI_SIZE_LIMITS,
+      resultVersion: api.BASELODE_TOOL_UI_RESULT_VERSION,
     };
     fs.writeFileSync(paths[0], `${JSON.stringify(document, null, 2)}\n`);
     return;

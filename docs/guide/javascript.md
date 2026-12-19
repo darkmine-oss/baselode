@@ -1084,6 +1084,34 @@ const points = mergeBaselodeStripLogPoints(holeRows, BASELODE_TOOL_UI_SIZE_LIMIT
 
 Python's `baselode.tool_ui.limits` picks exactly the same rows.
 
+#### Payload versions
+
+Tool results are saved in chat transcripts, so a result written for an older
+payload format must still draw after Baselode changes the format. Every
+result may carry `version`, and a result without one is version 1.
+`BASELODE_TOOL_UI_RESULT_VERSION` is the current version, also 1.
+
+`parseBaselodeToolUiResult`, the `safeParseSerializable*` helpers and the
+assistant-ui toolkit upgrade an older result to the current format before
+checking it, so old transcripts keep drawing. A result from a newer format
+than the installed Baselode is rejected with a message on `version` saying
+to update. `upgradeBaselodeToolUiResult(kind, result)` does the upgrade on
+its own, for code that reads an old result's fields directly.
+
+How Baselode changes the format:
+
+- **Additive changes** (a new optional field, a new chart type, a looser
+  limit) keep the version. Older results are still valid.
+- **Breaking changes** (a renamed, removed or reinterpreted field, or a newly
+  required one) raise the version by one, for every widget kind at once,
+  and add an upgrade step for the changed kind from the previous version,
+  in both JavaScript and Python. Kinds that did not change pass through.
+- From the first breaking change on, the tool definitions require `version`
+  with the new number, so model-written results say which format they use.
+  A result without a version is always read as version 1.
+- Each breaking change is listed in the release notes with the version it
+  introduced.
+
 #### Per-property unit metadata
 
 `BaselodeStripLogToolUI` accepts an optional `propertyMeta` map that attaches a value unit and raw source attribute to each property. The formatted label (`Au (ppm)`, or `Au (ppm, source: Au_ppb)` when the source attribute differs from the display label — i.e. `meta.label` if provided, otherwise the bare property key) names the track once, in its property dropdown or, when the property is fixed, its title, and labels the hover tooltip; selection identity and `track.property` still use the bare property key. A single-property track leaves its value axis untitled, since the label above already names it.

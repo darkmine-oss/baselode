@@ -12,6 +12,12 @@
             "minLength": 1,
             "description": "Unique id for this visualisation, stable across re-renders of the same result."
           },
+          "version": {
+            "description": "Payload format version. Omit it; a result without one is read as version 1. The current version is 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
           "title": {
             "description": "Heading shown above the visualisation.",
             "type": "string"
@@ -281,6 +287,12 @@
             "type": "string",
             "minLength": 1,
             "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "version": {
+            "description": "Payload format version. Omit it; a result without one is read as version 1. The current version is 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
           },
           "title": {
             "description": "Heading shown above the visualisation.",
@@ -1106,6 +1118,12 @@
             "minLength": 1,
             "description": "Unique id for this visualisation, stable across re-renders of the same result."
           },
+          "version": {
+            "description": "Payload format version. Omit it; a result without one is read as version 1. The current version is 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
           "title": {
             "description": "Heading shown above the visualisation.",
             "type": "string"
@@ -1361,6 +1379,12 @@
             "minLength": 1,
             "description": "Unique id for this visualisation, stable across re-renders of the same result."
           },
+          "version": {
+            "description": "Payload format version. Omit it; a result without one is read as version 1. The current version is 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
           "title": {
             "description": "Heading shown above the visualisation.",
             "type": "string"
@@ -1471,6 +1495,12 @@
             "minLength": 1,
             "description": "Unique id for this visualisation, stable across re-renders of the same result."
           },
+          "version": {
+            "description": "Payload format version. Omit it; a result without one is read as version 1. The current version is 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
           "title": {
             "description": "Heading shown above the visualisation.",
             "type": "string"
@@ -1566,6 +1596,12 @@
             "minLength": 1,
             "description": "Unique id for this visualisation, stable across re-renders of the same result."
           },
+          "version": {
+            "description": "Payload format version. Omit it; a result without one is read as version 1. The current version is 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
           "title": {
             "description": "Heading shown above the visualisation.",
             "type": "string"
@@ -1652,6 +1688,12 @@
             "type": "string",
             "minLength": 1,
             "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "version": {
+            "description": "Payload format version. Omit it; a result without one is read as version 1. The current version is 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
           },
           "title": {
             "description": "Heading shown above the visualisation.",
@@ -1743,6 +1785,12 @@
             "type": "string",
             "minLength": 1,
             "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "version": {
+            "description": "Payload format version. Omit it; a result without one is read as version 1. The current version is 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
           },
           "title": {
             "description": "Heading shown above the visualisation.",
@@ -1864,5 +1912,6 @@
     "ternary-plot": {
       "rows": 2000
     }
-  }
+  },
+  "resultVersion": 1
 }
