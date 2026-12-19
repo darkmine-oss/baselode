@@ -136,6 +136,17 @@ describe('BaselodeStripLogGridToolUI', () => {
     expect(onTrackChange).toHaveBeenCalledTimes(1);
   });
 
+  it('puts a zoomed plot back on a fixed depth window the app did not change', async () => {
+    await mount({ depthRange: [0, 5] });
+    const [first] = latestDraws();
+    const drawsBefore = Plotly.react.mock.calls.filter(([target]) => target === first.target).length;
+    await act(async () => {
+      first.target.handlers.plotly_relayout({ 'yaxis.range[0]': 3, 'yaxis.range[1]': 1 });
+    });
+    expect(Plotly.react.mock.calls.filter(([target]) => target === first.target).length).toBeGreaterThan(drawsBefore);
+    for (const { layout } of latestDraws()) expect(layout.yaxis.range).toEqual([5, 0]);
+  });
+
   it('starts every hole on the depths of all the holes', async () => {
     await mount();
     for (const { layout } of latestDraws()) {

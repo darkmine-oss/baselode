@@ -134,6 +134,19 @@ function buildAssaySeries(hole, candidates, limit = Infinity) {
   return built;
 }
 
+// The assay names a multi-hole track draws, chosen from every hole's rows as
+// buildAssaySeries would. It uses the cached per-column check, so ten holes
+// sharing the rows do not each rebuild every hole's intervals; each hole
+// builds intervals only from its own rows.
+function chooseAssayNames(rows, candidates, limit = Infinity) {
+  const chosen = [];
+  for (const property of new Set(candidates)) {
+    if (chosen.length >= limit) break;
+    if (isDrawableColumn(rows, property)) chosen.push({ property });
+  }
+  return chosen;
+}
+
 // Chart types a track can draw: two-curve needs two distinct columns with
 // something to draw.
 function trackChartOptions(displayType, track, classified, hole, requestedAtStart) {
@@ -351,12 +364,13 @@ export function StripLogTrack({
       ? track.multiProps.filter((property) => numericCols.includes(property))
       : [];
     const seed = [...(assayOptions.includes(track.property) ? [track.property] : []), ...assayOptions];
+    const choose = choiceHole === hole ? buildAssaySeries : chooseAssayNames;
     if (requested.length && chartType === 'two-curve') {
-      return buildAssaySeries(choiceHole, [...requested, ...seed], 2);
+      return choose(choiceHole, [...requested, ...seed], 2);
     }
-    if (requested.length) return buildAssaySeries(choiceHole, requested);
-    return buildAssaySeries(choiceHole, seed, assayLimit);
-  }, [assayLimit, assayOptions, chartType, choiceHole, isMulti, numericCols, track.multiProps, track.property]);
+    if (requested.length) return choose(choiceHole, requested);
+    return choose(choiceHole, seed, assayLimit);
+  }, [assayLimit, assayOptions, chartType, choiceHole, hole, isMulti, numericCols, track.multiProps, track.property]);
   // The series this hole draws: the chosen assays, leaving out any it has no
   // rows for. The settings menu works on the chosen assays, so a change made
   // in one hole keeps the others' assays.
@@ -901,9 +915,16 @@ export function useStripLogState({
   const defaultDepthRangeRef = useLatest(defaultDepthRange);
   const onDepthRangeChangeRef = useLatest(onDepthRangeChange);
   // Stable, so passing it to every track does not redraw them on each render.
+  // A render after a zoom of a controlled window. Every track then redraws on
+  // the parent's window: the new one if it accepted the zoom (its update lands
+  // in the same render), or the old one if it did not, so a zoomed track
+  // never stays out of line with the others.
+  const [, setZoomRender] = useState(0);
   const handleDepthRangeChange = useCallback((event) => {
     if (!controlledDepthRangeRef.current && event?.depthRange) {
       setLocalDepthRange(event.depthRange);
+    } else if (controlledDepthRangeRef.current) {
+      setZoomRender((count) => count + 1);
     }
     onDepthRangeChangeRef.current?.(event);
   }, [controlledDepthRangeRef, onDepthRangeChangeRef]);
