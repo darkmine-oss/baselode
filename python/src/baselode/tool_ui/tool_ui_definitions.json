@@ -2166,6 +2166,157 @@
           "cProp"
         ]
       }
+    },
+    {
+      "kind": "collar-map",
+      "name": "baselode_collar_map",
+      "description": "Show drillhole collars on a map in plan, optionally coloured by a grade or a category, sized by a property, with hole traces. Use it for where holes are and how a property varies across a prospect. Give x and y with their crs (EPSG code), or longitude and latitude.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique id for this visualisation, stable across re-renders of the same result."
+          },
+          "version": {
+            "description": "Payload format version. Omit it; a result without one is read as version 1. The current version is 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          "title": {
+            "description": "Heading shown above the visualisation.",
+            "type": "string"
+          },
+          "subtitle": {
+            "description": "Smaller text under the title.",
+            "type": "string"
+          },
+          "collars": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Hole id; unique within the result."
+                },
+                "x": {
+                  "type": "number",
+                  "description": "Longitude, or easting in the crs."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Latitude, or northing in the crs."
+                }
+              },
+              "required": [
+                "id",
+                "x",
+                "y"
+              ],
+              "additionalProperties": {},
+              "description": "One collar: id, x and y, plus any other values to show, colour or size by (depth, project, grade, ...)."
+            },
+            "description": "Drillhole collars to place on the map. Send at most 2,000 collars."
+          },
+          "crs": {
+            "description": "Coordinate system of x and y: an EPSG code such as EPSG:28350 (MGA zone 50) or a proj4 definition. Omit it when x is longitude and y latitude (EPSG:4326).",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            ]
+          },
+          "colorBy": {
+            "description": "Property to colour collars by: numbers (such as a grade) use a colour ramp, text (such as hole type or project) one colour per value.",
+            "type": "string",
+            "minLength": 1
+          },
+          "colourMap": {
+            "description": "Category colours: the built-in map commodity or lithology, or an object mapping each category value to a CSS colour. Colours colorBy as categories.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "sizeBy": {
+            "description": "Numeric property to size collars by, such as depth.",
+            "type": "string",
+            "minLength": 1
+          },
+          "labels": {
+            "description": "Write hole ids beside the collars (default: only for 30 collars or fewer).",
+            "type": "boolean"
+          },
+          "traces": {
+            "description": "Optional hole traces in plan, for inclined holes. Send at most 20,000 points in all.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "holeId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Id of the collar this trace belongs to."
+                },
+                "path": {
+                  "minItems": 2,
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "description": "The hole's path in plan, [x, y] pairs from the collar down, in the crs."
+                }
+              },
+              "required": [
+                "holeId",
+                "path"
+              ],
+              "description": "A hole's trace in plan."
+            }
+          },
+          "basemap": {
+            "description": "Map under the collars: satellite imagery (default) or none.",
+            "type": "string",
+            "enum": [
+              "satellite",
+              "none"
+            ]
+          },
+          "height": {
+            "description": "Map height in pixels (default 360).",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1200
+          }
+        },
+        "required": [
+          "id",
+          "collars"
+        ]
+      }
     }
   ],
   "sizeLimits": {
@@ -2200,6 +2351,10 @@
     },
     "ternary-plot": {
       "rows": 2000
+    },
+    "collar-map": {
+      "collars": 2000,
+      "tracePoints": 20000
     }
   },
   "resultVersion": 1

@@ -1704,7 +1704,7 @@ packages describe the same payloads.
 
 | Function | Description |
 |---|---|
-| `widget_kinds()` | The nine widget kinds, in registry order |
+| `widget_kinds()` | The ten widget kinds, in registry order |
 | `tool_name(kind)` | Default tool name, e.g. `baselode_strip_log` |
 | `resolve_tool_names(overrides=None)` | Kind to tool name for every widget, with renames; names must be unique |
 | `kind_for_tool_name(name, overrides=None)` | Widget kind for a tool name, or `None` |
@@ -1736,10 +1736,12 @@ columns drawn. Common options: `title`, `template` (`baselode`,
 | `box_plot_payload(frame, column, group_by=None, show_outliers=None, ...)` | `baselode_box_plot` |
 | `violin_plot_payload(frame, column, group_by=None, show_box=None, show_mean_line=None, ...)` | `baselode_violin_plot` |
 | `ternary_plot_payload(frame, a, b, c, color_by=None, ...)` | `baselode_ternary_plot` |
+| `collar_map_payload(collars, x=None, y=None, crs=None, *, hole_id=None, color_by=None, colour_map=None, size_by=None, properties=None, labels=None, traces=None, basemap=None, ...)` | `baselode_collar_map`; one row per hole, easting and northing with their crs or longitude and latitude |
 | `json_value(value)` | One cell as plain JSON (`None` for missing) |
 
-The chart builders also take `max_rows` and `seed`, and the strip-log builders
-take `max_points` (for several holes, split equally between them), to thin a payload to that size; without them a payload
+The chart builders also take `max_rows` and `seed`, the strip-log builders
+take `max_points` (for several holes, split equally between them), and
+`collar_map_payload` takes `max_collars`, `seed` and `max_trace_points`, to thin a payload to that size; without them a payload
 larger than the recommended size gives a `ToolUiSizeWarning`.
 
 ### baselode.tool_ui.limits

@@ -8,6 +8,7 @@ import type {
   BaselodeToolUiCallbacksMap,
   BaselodeToolUiHostTheme,
   BaselodeToolUiKind,
+  BaselodeToolUiPropsMap,
   BaselodeToolUiResultMap,
 } from 'baselode/tool-ui';
 
@@ -15,6 +16,7 @@ export {
   BASELODE_TOOL_UI_EVENT_TYPES,
   BaselodeToolUiThemeProvider,
   describeBaselodeToolUiEvent,
+  setBaselodeMapLibre,
 } from 'baselode/tool-ui';
 
 export type BaselodeAssistantToolStateName =
@@ -67,6 +69,11 @@ export interface BaselodeAssistantUiToolkitOptions {
    * time, wrap the thread in BaselodeToolUiThemeProvider instead.
    */
   theme?: BaselodeToolUiHostTheme;
+  /**
+   * Props drawn over each result of a kind, such as
+   * `{ 'collar-map': { basemap: 'none' } }` or a MapLibre style URL for the basemap.
+   */
+  widgetProps?: { [P in BaselodeToolUiKind]?: Partial<BaselodeToolUiPropsMap[P]> };
 }
 
 export const BASELODE_TOOL_UI_KINDS: Readonly<{
@@ -79,6 +86,7 @@ export const BASELODE_TOOL_UI_KINDS: Readonly<{
   BOX_PLOT: 'box-plot';
   VIOLIN_PLOT: 'violin-plot';
   TERNARY_PLOT: 'ternary-plot';
+  COLLAR_MAP: 'collar-map';
 }>;
 export const BASELODE_TOOL_UI_TOOL_NAMES: Readonly<Record<BaselodeToolUiKind, string>>;
 

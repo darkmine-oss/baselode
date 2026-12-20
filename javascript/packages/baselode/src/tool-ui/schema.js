@@ -643,3 +643,57 @@ export function safeParseSerializableBaselodeTernaryPlot(value) {
   const parsed = SerializableBaselodeTernaryPlotSchema.safeParse(upgradeBaselodeToolUiResult('ternary-plot', value));
   return parsed.success ? parsed.data : null;
 }
+
+// --- Collar map ------------------------------------------------------------
+
+const CollarSchema = z.looseObject({
+  id: z.string().min(1).describe('Hole id; unique within the result.'),
+  x: z.number().describe('Longitude, or easting in the crs.'),
+  y: z.number().describe('Latitude, or northing in the crs.'),
+}).describe('One collar: id, x and y, plus any other values to show, colour or size by (depth, project, grade, ...).');
+
+const CollarTraceSchema = z.object({
+  holeId: z.string().min(1).describe('Id of the collar this trace belongs to.'),
+  path: z.array(z.tuple([z.number(), z.number()])).min(2)
+    .describe('The hole\'s path in plan, [x, y] pairs from the collar down, in the crs.'),
+}).describe('A hole\'s trace in plan.');
+
+export const SerializableBaselodeCollarMapSchema = z.object({
+  id: z.string().min(1).describe(ID_DESCRIPTION),
+  version: VersionSchema,
+  title: z.string().optional().describe(TITLE_DESCRIPTION),
+  subtitle: z.string().optional().describe(SUBTITLE_DESCRIPTION),
+  collars: z.array(CollarSchema).min(1).describe(
+    `Drillhole collars to place on the map. Send at most ${LIMIT('collar-map', 'collars')} collars.`,
+  ),
+  crs: z.union([z.string().min(1), z.number().int().positive()]).optional().describe(
+    'Coordinate system of x and y: an EPSG code such as EPSG:28350 (MGA zone 50) or a proj4 '
+    + 'definition. Omit it when x is longitude and y latitude (EPSG:4326).',
+  ),
+  colorBy: z.string().min(1).optional().describe(
+    'Property to colour collars by: numbers (such as a grade) use a colour ramp, text (such as '
+    + 'hole type or project) one colour per value.',
+  ),
+  colourMap: CategoricalColourMap.optional().describe(`${COLOUR_MAP_DESCRIPTION} Colours colorBy as categories.`),
+  sizeBy: z.string().min(1).optional().describe('Numeric property to size collars by, such as depth.'),
+  labels: z.boolean().optional().describe('Write hole ids beside the collars (default: only for 30 collars or fewer).'),
+  traces: z.array(CollarTraceSchema).optional().describe(
+    `Optional hole traces in plan, for inclined holes. Send at most ${LIMIT('collar-map', 'tracePoints')} points in all.`,
+  ),
+  basemap: z.enum(['satellite', 'none']).optional()
+    .describe('Map under the collars: satellite imagery (default) or none.'),
+  height: z.number().positive().max(1200).optional().describe('Map height in pixels (default 360).'),
+}).superRefine((value, ctx) => {
+  const seen = new Set();
+  value.collars.forEach((collar, index) => {
+    if (seen.has(collar.id)) {
+      ctx.addIssue({ code: 'custom', path: ['collars', index, 'id'], message: `Collar id ${collar.id} is repeated; each collar needs its own id.` });
+    }
+    seen.add(collar.id);
+  });
+}).describe('Drillhole collars on a map in plan, optionally coloured or sized by a property, with hole traces.');
+
+export function safeParseSerializableBaselodeCollarMap(value) {
+  const parsed = SerializableBaselodeCollarMapSchema.safeParse(upgradeBaselodeToolUiResult('collar-map', value));
+  return parsed.success ? parsed.data : null;
+}

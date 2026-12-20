@@ -140,15 +140,57 @@ export function toolUiEventProps(kind, toolIdentity, options) {
 }
 
 /**
+ * Check a host's `widgetProps` option: an object mapping widget kinds to
+ * props drawn over each result of that kind, such as
+ * `{ 'collar-map': { basemap: 'none' } }`.
+ *
+ * @throws {TypeError} For anything else.
+ */
+// A callback in widgetProps and the same event's handler both run.
+function withHostCallbacks(eventProps, hostProps) {
+  if (!hostProps || !eventProps) return eventProps;
+  const merged = { ...eventProps };
+  Object.keys(eventProps).forEach((name) => {
+    const own = hostProps[name];
+    const handler = eventProps[name];
+    if (typeof own === 'function' && typeof handler === 'function') {
+      merged[name] = (...args) => {
+        own(...args);
+        handler(...args);
+      };
+    }
+  });
+  return merged;
+}
+
+export function checkWidgetProps(widgetProps) {
+  if (widgetProps === undefined) return;
+  const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!plain(widgetProps)) {
+    throw new TypeError('widgetProps must be an object mapping widget kinds to props.');
+  }
+  Object.entries(widgetProps).forEach(([kind, props]) => {
+    if (!Object.hasOwn(BASELODE_TOOL_UI_CONTRACTS, kind)) {
+      throw new TypeError(`widgetProps names an unknown Baselode Tool UI kind: ${kind}`);
+    }
+    if (!plain(props)) {
+      throw new TypeError(`widgetProps['${kind}'] must be an object of props.`);
+    }
+  });
+}
+
+/**
  * Parse and draw a completed tool result, or the state card for an empty,
  * invalid or failing one. A new `revision` re-parses the same payload
  * object, for callers that change a result in place and redraw it.
+ * `hostProps` are drawn over the result's own props.
  */
 export function BaselodeToolUiResultView({
   kind,
   payload,
   revision,
   eventProps,
+  hostProps,
   renderState = renderDefaultState,
   onRenderError,
   part,
@@ -191,7 +233,8 @@ export function BaselodeToolUiResultView({
     >
       {/* Keyed by the result id: a different result starts the widget
           afresh (zoom, selected tracks, camera); the same id keeps them. */}
-      <contract.Component key={parsed.data.id} {...parsed.data} {...eventProps} />
+      {/* The host's props (widgetProps) win over the result's own. */}
+      <contract.Component key={parsed.data.id} {...parsed.data} {...hostProps} {...withHostCallbacks(eventProps, hostProps)} />
     </BaselodeToolErrorBoundary>
   );
 }

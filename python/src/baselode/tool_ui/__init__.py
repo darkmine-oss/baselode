@@ -4,8 +4,9 @@
 
 """Chat Tool UI support: model tool definitions, payload checks and builders.
 
-The JavaScript package draws nine Tool UI widgets in chat (single- and
-multi-hole strip logs, 3D scene, geophysics raster and five charts).  A chat backend asks a model to
+The JavaScript package draws ten Tool UI widgets in chat (single- and
+multi-hole strip logs, 3D scene, geophysics raster, collar map and five
+charts).  A chat backend asks a model to
 call a ``baselode_*`` tool, or calls one itself, and the widget draws the
 tool's payload.  This package gives Python backends the same contract:
 
@@ -16,7 +17,7 @@ tool's payload.  This package gives Python backends the same contract:
 ``baselode.tool_ui.validation``
     Check a payload before sending it (needs the ``toolui`` extra).
 ``baselode.tool_ui.builders``
-    Build strip log and chart payloads from pandas DataFrames.
+    Build strip log, collar map and chart payloads from pandas DataFrames.
 ``baselode.tool_ui.versions``
     The payload format version, and upgrades of payloads saved in an older
     format.

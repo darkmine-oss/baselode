@@ -20,6 +20,7 @@ import warnings
 
 import numpy as np
 import pandas as pd
+import pyproj
 
 import baselode.datamodel
 import baselode.drill.columns
@@ -839,3 +840,320 @@ def strip_log_grid_payload(intervals, hole_ids=None, tracks=None, title=None, *,
     _strip_log_options(payload, plan, property_meta, depth_range, default_depth_range,
                        allow_property_selection, allow_chart_type_selection, show_legend)
     return json_value(payload)
+
+
+BASEMAPS = ("satellite", "none")
+
+
+def _widget_knows_epsg(code):
+    """Whether the widget's coordinate conversion (proj4) knows an EPSG code.
+
+    The JavaScript package registers WGS84, Web Mercator, GDA94, GDA2020,
+    AGD66 and AGD84 with their MGA and AMG zones, and the WGS84 UTM zones.
+    """
+    if code in (4326, 3857, 4283, 7844, 4202, 4203):
+        return True
+    if any(base + 49 <= code <= base + 58 for base in (28300, 7800, 20200, 20300)):
+        return True
+    return 32601 <= code <= 32660 or 32701 <= code <= 32760
+
+
+def _parse_crs(crs):
+    try:
+        return pyproj.CRS.from_user_input(crs)
+    except pyproj.exceptions.CRSError as error:
+        raise ValueError(f"unknown crs {crs!r}: {error}") from error
+
+
+def _widget_crs(crs):
+    """Return ``EPSG:N`` when the widget can convert the CRS itself, else None.
+
+    Parameters
+    ----------
+    crs : pyproj.CRS
+
+    Returns
+    -------
+    str or None
+    """
+    code = crs.to_epsg()
+    return f"EPSG:{code}" if code is not None and _widget_knows_epsg(code) else None
+
+
+def _frame_crs(frame):
+    """The one CRS a frame's ``crs`` column holds, or None."""
+    if baselode.datamodel.CRS not in frame.columns:
+        return None
+    codes = frame[baselode.datamodel.CRS].dropna().unique()
+    if len(codes) != 1:
+        return None
+    code = codes[0]
+    # A numeric column with gaps holds EPSG codes as floats, e.g. 28350.0.
+    if isinstance(code, (float, np.floating)) and float(code).is_integer():
+        return int(code)
+    return code
+
+
+def _finite_pairs(frame, x, y):
+    """A boolean Series: rows whose x and y are finite numbers."""
+    xs = pd.to_numeric(frame[x], errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+    ys = pd.to_numeric(frame[y], errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+    return pd.Series(np.isfinite(xs) & np.isfinite(ys), index=frame.index)
+
+
+def _placeable(frame, x, y, crs):
+    """How many rows have x and y that land on the map in the given CRS."""
+    usable = _finite_pairs(frame, x, y)
+    xs = pd.to_numeric(frame.loc[usable, x]).to_numpy(dtype=float)
+    ys = pd.to_numeric(frame.loc[usable, y]).to_numpy(dtype=float)
+    if crs is not None:
+        try:
+            transformer = pyproj.Transformer.from_crs(_parse_crs(crs), "EPSG:4326", always_xy=True)
+        except ValueError:
+            return 0
+        xs, ys = transformer.transform(xs, ys)
+        xs, ys = np.asarray(xs, dtype=float), np.asarray(ys, dtype=float)
+    return int((np.isfinite(xs) & np.isfinite(ys) & (np.abs(xs) <= 180) & (np.abs(ys) <= 90)).sum())
+
+
+def _id_text(values):
+    """Hole ids as text; whole numbers a column holds as floats lose the .0."""
+    def text(value):
+        if isinstance(value, (float, np.floating)) and float(value).is_integer():
+            return str(int(value))
+        return str(value)
+    return values.map(text, na_action="ignore")
+
+
+def _looks_projected(frame, x, y):
+    usable = _finite_pairs(frame, x, y)
+    xs = pd.to_numeric(frame.loc[usable, x])
+    ys = pd.to_numeric(frame.loc[usable, y])
+    return bool(xs.abs().gt(180).any() or ys.abs().gt(90).any())
+
+
+def _collar_columns(frame, x, y, crs):
+    """Return the x and y columns and their CRS (None for longitude and latitude).
+
+    Without x and y, uses easting and northing when their CRS is known and
+    they place at least as many collars as longitude and latitude, else
+    longitude and latitude.  Columns other than longitude and latitude take
+    the frame's ``crs`` column when no crs is given.
+    """
+    if (x is None) != (y is None):
+        raise ValueError("give both x and y, or neither")
+    columns = set(frame.columns)
+    easting, northing = baselode.datamodel.EASTING, baselode.datamodel.NORTHING
+    longitude, latitude = baselode.datamodel.LONGITUDE, baselode.datamodel.LATITUDE
+    if x is None:
+        has_projected = {easting, northing} <= columns
+        has_geographic = {longitude, latitude} <= columns
+        projected_crs = crs if crs is not None else _frame_crs(frame)
+        geographic = _placeable(frame, longitude, latitude, None) if has_geographic else 0
+        # Without a crs, eastings can't be placed; with one, compare the
+        # collars each pair places once converted.
+        projected = (_placeable(frame, easting, northing, projected_crs)
+                     if has_projected and projected_crs is not None else 0)
+        if has_projected and (not has_geographic or (projected_crs is not None and projected >= geographic)
+                              or (not geographic and not _finite_pairs(frame, longitude, latitude).any())):
+            x, y = easting, northing
+        elif has_geographic:
+            x, y = longitude, latitude
+        else:
+            raise ValueError("no easting and northing, or longitude and latitude, columns; give x and y")
+    _require_columns(frame, [x, y])
+    if (x, y) == (longitude, latitude):
+        # A crs given for eastings does not apply to longitude and latitude.
+        if crs is not None and not _parse_crs(crs).is_geographic:
+            crs = None
+        return x, y, crs
+    if crs is None:
+        crs = _frame_crs(frame)
+    if crs is None and ((x, y) == (easting, northing) or _looks_projected(frame, x, y)):
+        raise ValueError("these coordinates look like eastings and northings, which need their crs, "
+                         "e.g. crs='EPSG:28350'")
+    return x, y, crs
+
+
+def _thin_path(path, keep):
+    """Return at most *keep* points of a path, evenly spaced, with both ends."""
+    if len(path) <= keep:
+        return path
+    step = (len(path) - 1) / (keep - 1)
+    return [path[round(index * step)] for index in range(keep)]
+
+
+def _trace_paths(traces, hole_column, x, y, hole_ids, max_trace_points, convert):
+    _require_frame(traces)
+    _require_columns(traces, [hole_column, x, y], "trace column")
+    rows = traces.loc[_finite_pairs(traces, x, y), [hole_column, x, y]].copy()
+    rows[x] = pd.to_numeric(rows[x]).astype(float)
+    rows[y] = pd.to_numeric(rows[y]).astype(float)
+    rows[hole_column] = _id_text(rows[hole_column])
+    rows = rows[rows[hole_column].notna() & rows[hole_column].isin(hole_ids)]
+    paths = []
+    for hole_id, group in rows.groupby(rows[hole_column], sort=False):
+        path = [[px, py] for px, py in convert(group[x].to_numpy(), group[y].to_numpy())
+                if np.isfinite(px) and np.isfinite(py)]
+        if len(path) >= 2:
+            paths.append({"holeId": hole_id, "path": path})
+    total = sum(len(trace["path"]) for trace in paths)
+    _limit("collar-map", "tracePoints", total, max_trace_points, "trace points", "max_trace_points")
+    if max_trace_points is not None and total > max_trace_points:
+        ends = 2 * len(paths)
+        if max_trace_points < ends:
+            raise ValueError(f"max_trace_points={max_trace_points} cannot keep the two ends of "
+                             f"{len(paths)} traces; allow at least {ends}")
+        # Every trace keeps its ends; the points between share what is left.
+        spare = max_trace_points - ends
+        between = total - ends
+        for trace in paths:
+            keep = 2 + int(spare * (len(trace["path"]) - 2) / between)
+            trace["path"] = _thin_path(trace["path"], keep)
+    return paths
+
+
+def collar_map_payload(collars, x=None, y=None, crs=None, *, hole_id=None, color_by=None,
+                       colour_map=None, size_by=None, properties=None, labels=None,
+                       traces=None, basemap=None, title=None, subtitle=None, height=None,
+                       result_id=None, max_collars=None, max_trace_points=None, seed=0):
+    """Return a ``baselode_collar_map`` payload: drillhole collars on a map.
+
+    Parameters
+    ----------
+    collars : pandas.DataFrame
+        One row per hole.
+    x, y : str, optional
+        Coordinate columns.  Default ``easting`` and ``northing`` when they
+        hold coordinates and their crs is known, else ``longitude`` and
+        ``latitude``.
+    crs : str, int or pyproj.CRS, optional
+        Coordinate system of x and y.  Projected coordinates default to the
+        ``crs`` column when it holds one value; omit it for longitude and
+        latitude.  Collars in a system the widget cannot convert itself
+        (outside the Australian MGA and AMG zones and WGS84 UTM) are sent
+        as longitude and latitude, converted by pyproj.
+    hole_id : str, optional
+        Hole id column (default ``hole_id``).  Each id must appear once.
+    color_by : str, optional
+        Column to colour collars by: numbers on a colour ramp, text one
+        colour per value.
+    colour_map : str or dict, optional
+        ``commodity``, ``lithology`` or a dict of value to CSS colour, for
+        colouring ``color_by`` as categories.
+    size_by : str, optional
+        Numeric column to size collars by.
+    properties : list of str, optional
+        Further columns to send, shown when the user points at a collar.
+    labels : bool, optional
+        Write hole ids beside collars (the widget's default: 30 collars or
+        fewer).
+    traces : pandas.DataFrame, optional
+        Hole paths in plan: rows with the hole id, x and y columns (same
+        names and crs as the collars), in order down each hole.
+    basemap : str, optional
+        ``satellite`` (the widget's default) or ``none``.  An app can also
+        choose its own map style for every collar map it shows.
+    title, subtitle, height, result_id : optional
+        Heading, smaller text under it, map height in pixels, and a stable
+        id (a random UUID by default).
+    max_collars : int, optional
+        Keep a seeded random sample of at most this many collars.  Without
+        it, more than the recommended number (2,000) gives a
+        ``ToolUiSizeWarning``.
+    max_trace_points : int, optional
+        Thin the traces to about this many points in all, keeping each
+        trace's ends.  Without it, more than the recommended number
+        (20,000) gives a ``ToolUiSizeWarning``.
+    seed : int, optional
+        Seed for the collar sample (default 0).
+
+    Returns
+    -------
+    dict
+
+    Raises
+    ------
+    ValueError
+        For missing columns, missing or repeated hole ids, no collar with
+        coordinates, properties named id, x or y, an unknown crs or
+        basemap, or projected coordinates without a crs.
+    """
+    _require_frame(collars)
+    hole_column = hole_id or baselode.datamodel.HOLE_ID
+    _require_columns(collars, [hole_column])
+    x, y, crs = _collar_columns(collars, x, y, crs)
+    extra = [column for column in [color_by, size_by, *(properties or [])] if column]
+    _require_columns(collars, [hole_column, x, y, *extra])
+    if basemap is not None and basemap not in BASEMAPS:
+        raise ValueError(f"unknown basemap {basemap!r}; expected one of {list(BASEMAPS)}")
+    # Systems the widget cannot convert itself go as longitude and latitude,
+    # converted by pyproj with its datum transformations.
+    sent_crs = None
+    transformer = None
+    if crs is not None:
+        parsed = _parse_crs(crs)
+        sent_crs = _widget_crs(parsed)
+        if sent_crs is None:
+            transformer = pyproj.Transformer.from_crs(parsed, "EPSG:4326", always_xy=True)
+
+    def convert(xs, ys):
+        xs = np.asarray(xs, dtype=float)
+        ys = np.asarray(ys, dtype=float)
+        if transformer is not None:
+            xs, ys = transformer.transform(xs, ys)
+        return zip(np.asarray(xs, dtype=float).tolist(), np.asarray(ys, dtype=float).tolist())
+
+    # The widget reads id, x and y as the hole and its position.  Converted
+    # coordinates are no longer the columns' values, so those columns go
+    # under their own names.
+    sent_as = {hole_column: "id"} if transformer is not None else {hole_column: "id", x: "x", y: "y"}
+    clashing = sorted({column for column in extra if column in ("id", "x", "y") and column not in sent_as})
+    if clashing:
+        raise ValueError(f"columns named {', '.join(clashing)} would replace the collar's id or position; rename them")
+    ids = collars[hole_column]
+    blank = ids.isna() | ids.astype(str).str.strip().eq("")
+    if blank.any():
+        raise ValueError(f"{int(blank.sum())} collars have no hole id")
+    ids = _id_text(ids)
+    repeated = sorted(set(ids[ids.duplicated()]))
+    if repeated:
+        raise ValueError(f"hole ids appear more than once: {', '.join(repeated[:5])}")
+    usable = _finite_pairs(collars, x, y)
+    if usable.any():
+        # A conversion can fail for a point far outside the system's area.
+        converted = list(convert(pd.to_numeric(collars.loc[usable, x]), pd.to_numeric(collars.loc[usable, y])))
+        usable.loc[usable] = [bool(np.isfinite(px) and np.isfinite(py)) for px, py in converted]
+    if not usable.any():
+        raise ValueError("no collar has coordinates that can be placed on the map")
+    if not usable.all():
+        warnings.warn(f"{int((~usable).sum())} collars without usable coordinates are left out", stacklevel=2)
+    placed = collars.loc[usable].assign(**{hole_column: ids[usable]})
+    _limit("collar-map", "collars", len(placed), max_collars, "collars", "max_collars")
+    if max_collars is not None:
+        placed = baselode.tool_ui.limits.sample_rows(placed, max_collars, seed)
+    numeric = [column for column in [size_by] if column and column != hole_column]
+    rows = _records(placed, [hole_column, *extra], numeric=numeric)
+    positions = list(convert(pd.to_numeric(placed[x]), pd.to_numeric(placed[y])))
+    collar_rows = []
+    for row, (px, py) in zip(rows, positions):
+        hole = row.pop(hole_column)
+        values = {key: value for key, value in row.items() if key not in sent_as}
+        # Columns that are also the id or position are sent under those names.
+        collar_rows.append({"id": hole, "x": float(px), "y": float(py), **values})
+    payload = {"id": str(result_id) if result_id else str(uuid.uuid4())}
+    _set(payload, "title", title, str)
+    _set(payload, "subtitle", subtitle, str)
+    payload["collars"] = collar_rows
+    _set(payload, "crs", sent_crs)
+    _set(payload, "colorBy", sent_as.get(color_by, color_by))
+    _set(payload, "colourMap", colour_map, _colour_map)
+    _set(payload, "sizeBy", sent_as.get(size_by, size_by))
+    _set(payload, "labels", labels, bool)
+    if traces is not None:
+        hole_ids = {collar["id"] for collar in collar_rows}
+        payload["traces"] = _trace_paths(traces, hole_column, x, y, hole_ids, max_trace_points, convert)
+    _set(payload, "basemap", basemap)
+    _set(payload, "height", height)
+    return json_value(payload)
+

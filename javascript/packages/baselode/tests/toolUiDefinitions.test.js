@@ -76,6 +76,14 @@ const VALID = {
   'box-plot': { id: 'b', rows, prop: 'au_ppm', groupBy: 'lithology', showOutliers: true },
   'violin-plot': { id: 'v', rows, prop: 'au_ppm', showBox: true },
   'ternary-plot': { id: 't', rows, aProp: 'au_ppm', bProp: 'cu_pct', cProp: 'ni_pct' },
+  'collar-map': {
+    id: 'c',
+    collars: [{ id: 'H1', x: 400100, y: 6500200, depth: 120 }, { id: 'H2', x: 400300, y: 6500250 }],
+    crs: 'EPSG:28350',
+    colorBy: 'depth',
+    traces: [{ holeId: 'H1', path: [[400100, 6500200], [400140, 6500210]] }],
+    basemap: 'none',
+  },
 };
 
 // Payloads that break a required field or type in each schema.
@@ -89,6 +97,7 @@ const INVALID = {
   'box-plot': { id: 'b', rows: 'not rows', prop: 'au_ppm' },
   'violin-plot': { id: '', rows, prop: 'au_ppm' },
   'ternary-plot': { id: 't', rows, aProp: 'au_ppm', bProp: 'cu_pct' },
+  'collar-map': { id: 'c', collars: [{ id: 'H1', x: 'east', y: 1 }] },
 };
 
 // Every property of every object in the schema carries a description.

@@ -27,6 +27,7 @@ export type {
 } from './tool-ui.js';
 
 export {
+  setBaselodeMapLibre,
   BaselodeToolUiThemeProvider,
   BASELODE_TOOL_UI_EVENT_TYPES,
   describeBaselodeToolUiEvent,

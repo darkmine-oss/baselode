@@ -10,9 +10,14 @@
 import { createRoot } from 'react-dom/client';
 import { BaselodeToolUiThemeProvider, normalizeToolUiHostTheme } from './hostTheme.js';
 import { BASELODE_TOOL_UI_CONTRACTS, resolveBaselodeToolUiToolNames } from './contracts.js';
-import { BaselodeToolUiResultView, renderDefaultState, toolUiEventProps } from './resultView.jsx';
+import {
+  BaselodeToolUiResultView,
+  checkWidgetProps,
+  renderDefaultState,
+  toolUiEventProps,
+} from './resultView.jsx';
 
-const OPTION_KEYS = new Set(['onEvent', 'callbacks', 'theme', 'toolName', 'toolCallId', 'renderState', 'onRenderError']);
+const OPTION_KEYS = new Set(['onEvent', 'callbacks', 'theme', 'toolName', 'toolCallId', 'renderState', 'onRenderError', 'widgetProps']);
 
 function checkOptions(options) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
@@ -29,6 +34,7 @@ function checkOptions(options) {
     throw new TypeError('renderState must be a function returning a React node.');
   }
   normalizeToolUiHostTheme(options.theme);
+  checkWidgetProps(options.widgetProps);
 }
 
 /**
@@ -49,6 +55,8 @@ function checkOptions(options) {
  * @param {string} [options.toolName] - Reported on events; defaults to the
  *   kind's tool name.
  * @param {string} [options.toolCallId] - Reported on events.
+ * @param {object} [options.widgetProps] - Props drawn over the result's
+ *   own, per widget kind, such as `{ 'collar-map': { basemap: 'none' } }`.
  * @returns {{ update: function, setOptions: function, unmount: function }}
  *   `update(result, options?)` draws new data: the result is checked again
  *   even when it is the same object changed in place, and options are
@@ -83,6 +91,7 @@ export function mountBaselodeToolUi(element, kind, result, options = {}) {
         payload={current.result}
         revision={revision}
         eventProps={eventProps}
+        hostProps={currentOptions.widgetProps?.[kind]}
         renderState={currentOptions.renderState || renderDefaultState}
         onRenderError={currentOptions.onRenderError}
       />
@@ -121,3 +130,4 @@ export function mountBaselodeToolUi(element, kind, result, options = {}) {
 
 export { BASELODE_TOOL_UI_KINDS, BASELODE_TOOL_UI_TOOL_NAMES } from './contracts.js';
 export { BASELODE_TOOL_UI_EVENT_TYPES, describeBaselodeToolUiEvent } from './events.js';
+export { setBaselodeMapLibre } from './maplibre.js';

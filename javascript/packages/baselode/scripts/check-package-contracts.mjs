@@ -105,6 +105,13 @@ for (const entry of ['baselode.js', 'extent.js', 'geophysics.js']) {
     assert(!optionalPeers.includes(packageName(specifier)), `${entry} reaches optional peer ${specifier}`);
   }
 }
+// The app passes MapLibre in (setBaselodeMapLibre): an import of it, even in
+// a lazily loaded chunk, would fail to build in apps that do not install it.
+for (const entry of entryFiles) {
+  for (const specifier of importGraph(entry)) {
+    assert(packageName(specifier) !== 'maplibre-gl', `${entry} reaches maplibre-gl, which apps pass to setBaselodeMapLibre`);
+  }
+}
 for (const entry of entryFiles.filter((file) => file !== 'tool-ui-mount.js')) {
   for (const specifier of importGraph(entry)) {
     assert(packageName(specifier) !== 'react-dom', `${entry} reaches react-dom, which only baselode/tool-ui/mount needs`);

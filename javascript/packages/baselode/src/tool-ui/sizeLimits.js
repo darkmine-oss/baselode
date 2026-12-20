@@ -20,6 +20,8 @@ import { classifyColumns, DISPLAY_CATEGORICAL, DISPLAY_NUMERIC } from '../data/c
 //            blocks      rows in blocks.data
 // raster     cells       cells in each band (rows x columns)
 // charts     rows        entries in rows
+// collar-map collars     entries in collars
+//            tracePoints path points summed over all traces
 export const BASELODE_TOOL_UI_SIZE_LIMITS = Object.freeze({
   'strip-log': Object.freeze({ points: 1000 }),
   'strip-log-grid': Object.freeze({ holes: 10, points: 3000 }),
@@ -36,6 +38,7 @@ export const BASELODE_TOOL_UI_SIZE_LIMITS = Object.freeze({
   'box-plot': Object.freeze({ rows: 2000 }),
   'violin-plot': Object.freeze({ rows: 2000 }),
   'ternary-plot': Object.freeze({ rows: 2000 }),
+  'collar-map': Object.freeze({ collars: 2000, tracePoints: 20000 }),
 });
 
 /** A whole number with thousands separators, as the descriptions print it. */
