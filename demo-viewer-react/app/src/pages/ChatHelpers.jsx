@@ -13,6 +13,7 @@ import {
   BaselodeBoxPlotToolUI,
   BaselodeViolinPlotToolUI,
   BaselodeTernaryPlotToolUI,
+  BaselodeCollarMapToolUI,
 } from 'baselode/tool-ui';
 import 'baselode/tool-ui/style.css';
 import './ChatHelpers.css';
@@ -155,6 +156,42 @@ const SECTION_TRACKS = [
   { id: 'lith', property: 'lithology', displayType: 'categorical', chartType: 'categorical' },
 ];
 
+// Collars on a made-up prospect, in MGA zone 51 (GDA94) eastings and
+// northings: an RC grid, with the three section holes drilled as inclined
+// diamond holes along its centre line.
+const PROSPECT_ORIGIN = [352400, 6597200];
+const PROSPECT_COLLARS = [];
+for (let row = 0; row < 4; row += 1) {
+  for (let column = 0; column < 5; column += 1) {
+    const grade = 0.1 + 2.4 * Math.exp(-((column - 2.2) ** 2 + (row - 1.5) ** 2) / 2.5);
+    PROSPECT_COLLARS.push({
+      id: `BLRC-${String(row * 5 + column + 1).padStart(3, '0')}`,
+      x: PROSPECT_ORIGIN[0] + column * 80 + (row % 2) * 40,
+      y: PROSPECT_ORIGIN[1] + row * 80,
+      type: 'RC',
+      depth: 60 + ((row + column) % 3) * 12,
+      max_au_ppm: Number(grade.toFixed(2)),
+    });
+  }
+}
+const SECTION_COLLARS = SECTION_HOLES.map((hole, index) => ({
+  id: hole.id,
+  x: PROSPECT_ORIGIN[0] + 60 + index * 120,
+  y: PROSPECT_ORIGIN[1] + 120,
+  type: 'DD',
+  depth: hole.points.at(-1).to,
+  max_au_ppm: Math.max(...hole.points.map((point) => point.Au)),
+}));
+const MAP_COLLARS = [...PROSPECT_COLLARS, ...SECTION_COLLARS];
+// The diamond holes dip 60° towards the north-east.
+const MAP_TRACES = SECTION_COLLARS.map((collar) => ({
+  holeId: collar.id,
+  path: [0, 0.5, 1].map((share) => {
+    const reach = collar.depth * Math.cos(Math.PI / 3) * share;
+    return [collar.x + reach * Math.SQRT1_2, collar.y + reach * Math.SQRT1_2];
+  }),
+}));
+
 const MAX_EVENTS = 5;
 
 /**
@@ -288,6 +325,30 @@ function ChatHelpers() {
               propertyMeta={ASSAY_PROPERTY_META}
               allowPropertySelection
               tracks={SECTION_TRACKS}
+            />
+          </div>
+        </ChatMessage>
+
+        <ChatMessage role="user">Where are these holes on the prospect?</ChatMessage>
+
+        <ChatMessage role="assistant">
+          <p>
+            Here are the prospect's {MAP_COLLARS.length} collars on satellite
+            imagery, coloured by their best Au assay. The three diamond holes on
+            the section are drawn with their traces. Point at a collar for its
+            details, click it to tell the assistant, and click the map to zoom
+            with the scroll wheel.
+          </p>
+          <div className="chat-tool">
+            <BaselodeCollarMapToolUI
+              id="chat-collar-map"
+              title="Collars, Section A prospect"
+              subtitle="MGA zone 51 (GDA94)"
+              collars={MAP_COLLARS}
+              crs="EPSG:28351"
+              colorBy="max_au_ppm"
+              traces={MAP_TRACES}
+              onHoleClick={handler('hole-click', 'collar-map')}
             />
           </div>
         </ChatMessage>

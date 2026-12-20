@@ -38,6 +38,9 @@ export const BASELODE_TOOL_UI_DESCRIPTIONS = Object.freeze({
     + 'Use it to compare distribution shapes across groups.',
   [K.TERNARY_PLOT]: 'Show a ternary plot of three columns as proportions of their sum, '
     + 'optionally coloured by a categorical column. Use it for three-part compositions.',
+  [K.COLLAR_MAP]: 'Show drillhole collars on a map in plan, optionally coloured by a grade or a '
+    + 'category, sized by a property, with hole traces. Use it for where holes are and how a '
+    + 'property varies across a prospect. Give x and y with their crs (EPSG code), or longitude and latitude.',
 });
 
 const jsonSchemaCache = new Map();

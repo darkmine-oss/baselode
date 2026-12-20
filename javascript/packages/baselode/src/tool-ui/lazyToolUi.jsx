@@ -8,7 +8,8 @@ import { Suspense, lazy } from 'react';
  * Wrap a heavy Tool UI so its module loads on first render.
  *
  * The contract registry uses this so that apps rendering only 2D plot
- * results never download three.js (3D scene) or the raster viewer. The
+ * results never download three.js (3D scene), MapLibre (collar map) or the
+ * raster viewer. The
  * wrapper owns its Suspense boundary, so callers render it like any other
  * component, and reserves the component's height while the chunk loads.
  *
@@ -67,5 +68,12 @@ export const LazyBaselode3DSceneToolUI = lazyToolUi(
 export const LazyBaselodeGeophysicsRasterToolUI = lazyToolUi(
   () => import('./BaselodeGeophysicsRasterToolUI.jsx'),
   'BaselodeGeophysicsRasterToolUI',
+  360,
+);
+
+// maplibre-gl is an optional peer: only apps that show a collar map need it.
+export const LazyBaselodeCollarMapToolUI = lazyToolUi(
+  () => import('./BaselodeCollarMapToolUI.jsx'),
+  'BaselodeCollarMapToolUI',
   360,
 );

@@ -229,21 +229,20 @@ def _scene_issues(payload, issues):
             })
 
 
-def _strip_log_grid_issues(payload, issues):
-    holes = payload.get("holes")
-    if not isinstance(holes, list):
+def _repeated_id_issues(items, field, what, issues):
+    if not isinstance(items, list):
         return
     seen = set()
-    for index, hole in enumerate(holes):
-        hole_id = hole.get("id") if isinstance(hole, dict) else None
-        if not isinstance(hole_id, str):
+    for index, item in enumerate(items):
+        item_id = item.get("id") if isinstance(item, dict) else None
+        if not isinstance(item_id, str):
             continue
-        if hole_id in seen:
+        if item_id in seen:
             issues.append({
-                "path": f"holes[{index}].id",
-                "message": f"Hole id {hole_id} is repeated; each hole needs its own id.",
+                "path": f"{field}[{index}].id",
+                "message": f"{what} id {item_id} is repeated; each {what.lower()} needs its own id.",
             })
-        seen.add(hole_id)
+        seen.add(item_id)
 
 
 def validate_tool_ui_payload(kind, payload):
@@ -255,7 +254,7 @@ def validate_tool_ui_payload(kind, payload):
     increasing stretch limits; for the 3D scene, colour intervals for the
     selected property, strip logs on a drillhole of the scene with two or
     more depths with values and one value per depth, and overlay bounds the scene can read;
-    for the multi-hole strip log, hole ids used once each.
+    for the multi-hole strip log and the collar map, hole ids used once each.
 
     Parameters
     ----------
@@ -297,7 +296,9 @@ def validate_tool_ui_payload(kind, payload):
     if kind == "3d-scene" and isinstance(payload, dict):
         _scene_issues(payload, issues)
     if kind == "strip-log-grid" and isinstance(payload, dict):
-        _strip_log_grid_issues(payload, issues)
+        _repeated_id_issues(payload.get("holes"), "holes", "Hole", issues)
+    if kind == "collar-map" and isinstance(payload, dict):
+        _repeated_id_issues(payload.get("collars"), "collars", "Collar", issues)
     return issues
 
 

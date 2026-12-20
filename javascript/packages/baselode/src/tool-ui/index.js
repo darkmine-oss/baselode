@@ -13,6 +13,7 @@ export {
   SerializableBaselodeBoxPlotSchema,
   SerializableBaselodeViolinPlotSchema,
   SerializableBaselodeTernaryPlotSchema,
+  SerializableBaselodeCollarMapSchema,
   safeParseSerializableBaselode3DScene,
   safeParseSerializableBaselodeGeophysicsRaster,
   safeParseSerializableBaselodeStripLog,
@@ -22,6 +23,7 @@ export {
   safeParseSerializableBaselodeBoxPlot,
   safeParseSerializableBaselodeViolinPlot,
   safeParseSerializableBaselodeTernaryPlot,
+  safeParseSerializableBaselodeCollarMap,
 } from './schema.js';
 
 export {
@@ -59,6 +61,14 @@ export {
 export {
   BaselodeTernaryPlotToolUI,
 } from './BaselodeTernaryPlotToolUI.jsx';
+
+// Loaded on first render, so importing baselode/tool-ui never needs the
+// optional maplibre-gl peer.
+export {
+  LazyBaselodeCollarMapToolUI as BaselodeCollarMapToolUI,
+} from './lazyToolUi.jsx';
+
+export { BASELODE_COLLAR_MAP_BASEMAPS } from '../viz/collarMap.js';
 
 export {
   PlotlyChart,

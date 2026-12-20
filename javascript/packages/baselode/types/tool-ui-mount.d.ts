@@ -8,6 +8,7 @@ import type {
   BaselodeToolUiCallbacksMap,
   BaselodeToolUiHostTheme,
   BaselodeToolUiKind,
+  BaselodeToolUiPropsMap,
 } from './tool-ui.js';
 
 export type {
@@ -61,6 +62,11 @@ export interface BaselodeToolUiMountOptions<K extends BaselodeToolUiKind = Basel
   toolName?: string;
   /** Reported on events. */
   toolCallId?: string;
+  /**
+   * Props drawn over each result of a kind, such as
+   * `{ 'collar-map': { basemap: 'none' } }` or a MapLibre style URL for the basemap.
+   */
+  widgetProps?: { [P in BaselodeToolUiKind]?: Partial<BaselodeToolUiPropsMap[P]> };
   /** Replaces the default state card; returns a React node. */
   renderState?: (state: BaselodeToolUiMountStateInfo) => ReactNode;
   onRenderError?: (error: unknown, info: unknown) => void;

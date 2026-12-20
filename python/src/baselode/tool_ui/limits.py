@@ -38,8 +38,9 @@ def size_limits():
         Kind to limits: ``strip-log`` ``points`` (rows in ``hole.points``);
         ``3d-scene`` ``holes``, ``tracePoints`` (summed over all holes),
         ``stripLogs``, ``structures`` and ``blocks``; ``geophysics-raster``
-        ``cells`` (per band); and ``rows`` for the five charts.  A fresh
-        copy each call.
+        ``cells`` (per band); ``collar-map`` ``collars`` and
+        ``tracePoints``; and ``rows`` for the five charts.  A fresh copy
+        each call.
     """
     return copy.deepcopy(baselode.tool_ui.definitions._document()["sizeLimits"])
 

@@ -12,6 +12,7 @@ import {
   getChartOptions,
   isMultiPropertyChartType,
 } from '../data/columnMeta.js';
+import { LegendChips, legendKey } from './LegendChips.jsx';
 import { resolveTrackSettings, TrackSettingsMenu } from '../viz/TrackSettings.jsx';
 import {
   BASELODE_TEMPLATE,
@@ -234,11 +235,6 @@ function applyDepthRange(layout, depthRange) {
   };
 }
 
-// A legend entry's identity: its name and colour (two series can share a
-// name).
-function legendKey(item) {
-  return `${item.label}\u0000${item.color}`;
-}
 
 // Hide the traces whose legend entry is in *hidden* (keys from legendKey),
 // as Plotly's own legend does on a click.
@@ -770,33 +766,6 @@ export function StripLogTrack({
         </div>
       ) : <div className="baselode-tool-strip-log__legend" aria-hidden="true" />}
     </section>
-  );
-}
-
-export function LegendChips({ title, items, hidden, onToggle }) {
-  return (
-    <ul className="baselode-tool-strip-log__chips" aria-label={title ? `${title} legend` : 'Legend'}>
-      {title && <li className="baselode-tool-strip-log__chips-title">{title}</li>}
-      {items.map((item) => {
-        const key = legendKey(item);
-        const off = hidden?.has(key) === true;
-        return (
-          <li key={key} className="baselode-tool-strip-log__chip">
-            {/* Shows or hides the entry's traces, as Plotly's legend does. */}
-            <button
-              type="button"
-              className={`baselode-tool-strip-log__chip-toggle${off ? ' is-off' : ''}`}
-              aria-pressed={!off}
-              title={off ? `Show ${item.label}` : `Hide ${item.label}`}
-              onClick={() => onToggle?.(item)}
-            >
-              <span className="baselode-tool-strip-log__chip-swatch" style={{ backgroundColor: item.color }} />
-              {item.label}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

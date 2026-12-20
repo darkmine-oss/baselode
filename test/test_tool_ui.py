@@ -98,6 +98,12 @@ def built_payloads():
         ("violin-plot", builders.violin_plot_payload(table, "si", show_box=True, show_mean_line=False, result_id="p4")),
         ("ternary-plot", builders.ternary_plot_payload(table, "cu", "fe", "si", color_by="zone", result_id="p5")),
         ("geophysics-raster", raster_payload()),
+        ("collar-map", builders.collar_map_payload(
+            pd.DataFrame({"hole_id": ["A", "B"], "easting": [400000, 400100], "northing": [6500000, 6500050],
+                          "crs": ["EPSG:28350", "EPSG:28350"], "depth": [np.int64(120), 80], "type": ["RC", "DD"]}),
+            color_by="type", size_by="depth", basemap="none", result_id="m1",
+            traces=pd.DataFrame({"hole_id": ["A", "A"], "easting": [400000, 400020], "northing": [6500000, 6500010]}),
+        )),
     ]
 
 
@@ -130,9 +136,12 @@ VALID = [
                    "tracks": [{"property": "cu"}], "depthRange": [0, 10]}),
     ("geophysics-raster", {"id": "x", "raster": {"data": [[[1, None], [3, 4]]]},
                            "stretch": {"mode": "absolute", "min": 0, "max": 5}}),
+    ("collar-map", {"id": "x", "collars": [{"id": "A", "x": 117.5, "y": -31.2, "au": None}]}),
 ]
 
 INVALID = [
+    ("collar-map", {"id": "x", "collars": [{"id": "A", "x": 1, "y": 2}, {"id": "A", "x": 3, "y": 4}]}, "collars[1].id"),
+    ("collar-map", {"id": "x", "collars": [{"id": "A", "x": 1, "y": 2}], "basemap": "streets"}, "basemap"),
     ("strip-log-grid", {"id": "x", "holes": [], "tracks": [{"property": "cu"}]}, "holes"),
     ("strip-log-grid", {"id": "x", "holes": [{"id": "A", "points": []}, {"id": "A", "points": []}],
                         "tracks": [{"property": "cu"}]}, "holes[1].id"),
@@ -193,7 +202,7 @@ INVALID = [
 def test_widget_kinds_and_names():
     assert definitions.widget_kinds() == [
         "strip-log", "strip-log-grid", "3d-scene", "geophysics-raster", "scatter-plot",
-        "histogram-plot", "box-plot", "violin-plot", "ternary-plot",
+        "histogram-plot", "box-plot", "violin-plot", "ternary-plot", "collar-map",
     ]
     assert definitions.tool_name("strip-log") == "baselode_strip_log"
     assert definitions.kind_for_tool_name("baselode_box_plot") == "box-plot"
@@ -573,3 +582,54 @@ def test_strip_log_grid_builder_warns_about_too_many_holes(monkeypatch):
     monkeypatch.setattr(baselode.tool_ui.limits, "size_limits", lambda: limits)
     with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="hole_ids with at most 1 holes"):
         builders.strip_log_grid_payload(intervals())
+
+
+def test_collar_map_builder_reads_eastings_with_their_crs():
+    collars = pd.DataFrame({
+        "hole_id": [1, 2, 3], "easting": [400000.0, None, 400100.0], "northing": [6500000.0, 6500010.0, 6500050.0],
+        "crs": "EPSG:28350", "au": [0.5, 2.0, None],
+    })
+    with pytest.warns(UserWarning, match="1 collars without coordinates"):
+        payload = builders.collar_map_payload(collars, color_by="au", properties=["easting"])
+    assert payload["crs"] == "EPSG:28350"
+    assert payload["collars"] == [
+        {"id": "1", "x": 400000.0, "y": 6500000.0, "au": 0.5},
+        {"id": "3", "x": 400100.0, "y": 6500050.0, "au": None},
+    ]
+
+
+def test_collar_map_builder_sends_other_systems_as_proj4():
+    collars = pd.DataFrame({"hole_id": ["A"], "x": [1576000.0], "y": [5180000.0]})
+    payload = builders.collar_map_payload(collars, "x", "y", crs=2193)
+    assert payload["crs"].startswith("+proj=tmerc")
+    lonlat = builders.collar_map_payload(collars.assign(x=[174.8], y=[-41.3]), "x", "y")
+    assert "crs" not in lonlat
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"hole_id": ["A", "A"]}, "more than once"),
+    ({"crs": None}, "need their crs"),
+])
+def test_collar_map_builder_errors(change, message):
+    collars = pd.DataFrame({"hole_id": ["A", "B"], "easting": [1.0, 2.0], "northing": [1.0, 2.0], "crs": "EPSG:28350"})
+    with pytest.raises(ValueError, match=message):
+        builders.collar_map_payload(collars.assign(**change))
+
+
+def test_collar_map_builder_thins_traces_keeping_their_ends(monkeypatch):
+    collars = pd.DataFrame({"hole_id": ["A", "B"], "longitude": [117.0, 117.1], "latitude": [-31.0, -31.1]})
+    traces = pd.DataFrame({
+        "hole_id": ["A"] * 10 + ["B"] * 2 + ["C"] * 2,
+        "longitude": [117 + i / 1000 for i in range(14)], "latitude": [-31.0] * 14,
+    })
+    payload = builders.collar_map_payload(collars, traces=traces, max_trace_points=6)
+    paths = {trace["holeId"]: trace["path"] for trace in payload["traces"]}
+    assert set(paths) == {"A", "B"}
+    assert len(paths["A"]) < 10
+    assert paths["A"][0][0] == 117.0 and paths["A"][-1][0] == 117.009
+    limits = baselode.tool_ui.limits.size_limits()
+    limits["collar-map"] = {**limits["collar-map"], "collars": 1}
+    monkeypatch.setattr(baselode.tool_ui.limits, "size_limits", lambda: limits)
+    with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="max_collars=1"):
+        builders.collar_map_payload(collars)
+

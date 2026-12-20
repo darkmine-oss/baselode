@@ -20,6 +20,7 @@ import { BASELODE_TOOL_UI_EVENT_TYPES, describeBaselodeToolUiEvent } from '../to
 import {
   BaselodeToolUiResultView,
   BaselodeToolUiState,
+  checkWidgetProps,
   DEFAULT_STATE_MESSAGES,
   renderDefaultState,
   toolUiEventProps,
@@ -91,6 +92,7 @@ export function createBaselodeAssistantToolRenderer(kind, options = {}) {
         kind={kind}
         payload={payload}
         eventProps={componentEventProps}
+        hostProps={options.widgetProps?.[kind]}
         renderState={renderState}
         onRenderError={options.onRenderError}
         part={part}
@@ -104,6 +106,7 @@ export function createBaselodeAssistantToolRenderer(kind, options = {}) {
 
 export function createBaselodeAssistantUiToolkit(options = {}) {
   const toolNames = resolveBaselodeToolUiToolNames(options.toolNames);
+  checkWidgetProps(options.widgetProps);
 
   const toolkit = {};
   for (const kind of Object.keys(BASELODE_TOOL_UI_CONTRACTS)) {
