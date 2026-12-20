@@ -76,7 +76,8 @@ them again. Existing CSV APIs remain backward compatible.
 Baselode publishes schemas, React renderers, and a ready-made assistant-ui
 toolkit for ten geoscience visualisation results: single- and multi-hole strip logs, 3D scenes,
 geophysics rasters, collar maps, scatter plots, histograms, box plots, violin plots, and
-ternary plots. The collar map needs the optional `maplibre-gl` peer.
+ternary plots. The collar map needs the optional `maplibre-gl` peer, which the app passes
+to `setBaselodeMapLibre`.
 
 ```bash
 npm install baselode @assistant-ui/react zod

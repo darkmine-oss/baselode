@@ -7,6 +7,7 @@
 // latitude, their colours, sizes and legend, and the map style for a
 // basemap. Nothing here loads MapLibre, so it can be tested without WebGL.
 
+import proj4 from 'proj4';
 import { normaliseCrs, transformPoints } from '../extent/crs.js';
 import { asNumeric, buildCategoricalColourResolver } from './analyticsViz.js';
 import {
@@ -200,6 +201,31 @@ function onEarth([longitude, latitude]) {
     && Math.abs(longitude) <= 180 && Math.abs(latitude) <= MAX_LATITUDE;
 }
 
+function isGeographic(crs) {
+  try {
+    return proj4.Proj(crs).projName === 'longlat';
+  } catch (error) {
+    return false;
+  }
+}
+
+// [west, east] of the shortest longitude interval holding every longitude:
+// west > east when it crosses the antimeridian, as MapLibre reads bounds.
+function longitudeSpan(longitudes) {
+  const sorted = [...longitudes].sort((a, b) => a - b);
+  let gap = sorted[0] + 360 - sorted[sorted.length - 1];
+  let west = sorted[0];
+  let east = sorted[sorted.length - 1];
+  for (let index = 1; index < sorted.length; index += 1) {
+    if (sorted[index] - sorted[index - 1] > gap) {
+      gap = sorted[index] - sorted[index - 1];
+      west = sorted[index];
+      east = sorted[index - 1];
+    }
+  }
+  return [west, east];
+}
+
 /**
  * Collars and traces ready to draw, or the reason they cannot be.
  *
@@ -209,16 +235,17 @@ function onEarth([longitude, latitude]) {
  *     `collars` (rows with `id`, `x`, `y` and other properties), `crs` of
  *     x and y (default EPSG:4326, x longitude and y latitude), `colorBy`,
  *     `colourMap`, `sizeBy` and `traces` (`[{ holeId, path: [[x, y], ...] }]`
- *     in the same CRS).
+ *     in the same CRS; traces of holes not among the collars are left out).
  *
  * Returns
  * -------
  * object
  *     `{ error }` when nothing can be drawn; otherwise `collars` and `traces`
  *     as GeoJSON FeatureCollections in longitude and latitude, `bounds`
- *     `[[west, south], [east, north]]`, `legend` (`{ title, kind, items }`
- *     or null), `geographic` (x and y are longitude and latitude) and
- *     `skipped` (collars without usable coordinates).
+ *     `[[west, south], [east, north]]` (west > east across the
+ *     antimeridian), `legend` (`{ title, kind, items }` or null),
+ *     `geographic` (x and y are longitude and latitude) and `skipped`
+ *     (collars without usable coordinates).
  */
 export function prepareCollarMap({ collars = [], crs, colorBy, colourMap, sizeBy, traces = [] } = {}) {
   let source;
@@ -227,74 +254,65 @@ export function prepareCollarMap({ collars = [], crs, colorBy, colourMap, sizeBy
   } catch (error) {
     return { error: `The collar map can't read the coordinate system ${String(crs)}. Use an EPSG code such as EPSG:28350, or a proj4 definition.` };
   }
-  const geographic = source === GEOGRAPHIC;
-  const rowIndexes = [];
-  const rows = [];
-  collars.forEach((collar, index) => {
-    if (!collar || !finitePair(Number(collar.x), Number(collar.y))) return;
-    rows.push(collar);
-    rowIndexes.push(index);
+  const geographic = isGeographic(source);
+  const candidates = [];
+  collars.forEach((collar, row) => {
+    if (collar && finitePair(Number(collar.x), Number(collar.y))) candidates.push({ collar, row });
   });
-  if (geographic && crs == null && rows.some((collar) => Math.abs(collar.x) > 180 || Math.abs(collar.y) > 90)) {
+  if (crs == null && candidates.some(({ collar }) => Math.abs(collar.x) > 180 || Math.abs(collar.y) > 90)) {
     return { error: 'These collar coordinates look like eastings and northings. Give their coordinate system as crs, for example EPSG:28350 for MGA zone 50.' };
   }
-  const positions = transformPoints(source, GEOGRAPHIC, rows.map((collar) => [Number(collar.x), Number(collar.y)]));
-  const { colourOf, legend } = colouring(rows, colorBy, colourMap);
-  const radiusOf = sizing(rows, sizeBy);
-  const colourByHole = new Map();
-  const features = [];
-  let west = Infinity;
-  let south = Infinity;
-  let east = -Infinity;
-  let north = -Infinity;
-  rows.forEach((collar, index) => {
-    const position = positions[index];
-    if (!onEarth(position)) return;
-    const [colour, legendKey] = colourOf(collar);
-    colourByHole.set(String(collar.id), [colour, legendKey]);
-    features.push({
-      type: 'Feature',
-      id: features.length,
-      geometry: { type: 'Point', coordinates: position },
-      properties: {
-        holeId: String(collar.id),
-        row: rowIndexes[index],
-        colour,
-        radius: radiusOf(collar),
-        legendKey,
-      },
-    });
-    west = Math.min(west, position[0]);
-    east = Math.max(east, position[0]);
-    south = Math.min(south, position[1]);
-    north = Math.max(north, position[1]);
-  });
-  const skipped = collars.length - features.length;
-  if (!features.length) {
+  const positions = transformPoints(source, GEOGRAPHIC, candidates.map(({ collar }) => [Number(collar.x), Number(collar.y)]));
+  // Colours, sizes and the legend come from the collars that are drawn.
+  const placed = candidates
+    .map((candidate, index) => ({ ...candidate, position: positions[index] }))
+    .filter(({ position }) => onEarth(position));
+  if (!placed.length) {
     return { error: geographic
       ? 'None of the collars has a longitude and latitude on the map. If x and y are eastings and northings, give their coordinate system as crs.'
       : `None of the collars has coordinates that can be placed on the map in ${source}.` };
   }
+  const rows = placed.map(({ collar }) => collar);
+  const { colourOf, legend } = colouring(rows, colorBy, colourMap);
+  const radiusOf = sizing(rows, sizeBy);
+  const styleByHole = new Map();
+  const longitudes = [];
+  let south = Infinity;
+  let north = -Infinity;
+  const include = ([longitude, latitude]) => {
+    longitudes.push(longitude);
+    south = Math.min(south, latitude);
+    north = Math.max(north, latitude);
+  };
+  const features = placed.map(({ collar, row, position }, index) => {
+    const [colour, legendKey] = colourOf(collar);
+    const holeId = String(collar.id);
+    styleByHole.set(holeId, [colour, legendKey]);
+    include(position);
+    return {
+      type: 'Feature',
+      id: index,
+      geometry: { type: 'Point', coordinates: position },
+      properties: { holeId, row, colour, radius: radiusOf(collar), legendKey },
+    };
+  });
   const traceFeatures = [];
   (traces || []).forEach((trace) => {
-    const points = (trace?.path || []).filter((point) => Array.isArray(point) && finitePair(Number(point[0]), Number(point[1])));
+    const holeId = String(trace?.holeId);
+    const style = styleByHole.get(holeId);
+    if (!style) return;
+    const points = (trace.path || []).filter((point) => Array.isArray(point) && finitePair(Number(point[0]), Number(point[1])));
     const line = transformPoints(source, GEOGRAPHIC, points.map((point) => [Number(point[0]), Number(point[1])]))
       .filter(onEarth);
     if (line.length < 2) return;
-    const holeId = String(trace.holeId);
-    const [colour, legendKey] = colourByHole.get(holeId) ?? [NO_VALUE_COLOUR, null];
     traceFeatures.push({
       type: 'Feature',
       geometry: { type: 'LineString', coordinates: line },
-      properties: { holeId, colour, legendKey },
+      properties: { holeId, colour: style[0], legendKey: style[1] },
     });
-    line.forEach(([longitude, latitude]) => {
-      west = Math.min(west, longitude);
-      east = Math.max(east, longitude);
-      south = Math.min(south, latitude);
-      north = Math.max(north, latitude);
-    });
+    line.forEach(include);
   });
+  const [west, east] = longitudeSpan(longitudes);
   return {
     error: null,
     collars: { type: 'FeatureCollection', features },
@@ -302,6 +320,6 @@ export function prepareCollarMap({ collars = [], crs, colorBy, colourMap, sizeBy
     bounds: [[west, south], [east, north]],
     legend: legend ? legend() : null,
     geographic,
-    skipped,
+    skipped: collars.length - features.length,
   };
 }

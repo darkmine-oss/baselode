@@ -13,6 +13,7 @@ export {
   getBaselodeToolUiSchemaContractByToolName,
 } from './contractCore.js';
 export * from './toolDefinitions.js';
+export { setBaselodeMapLibre } from './maplibre.js';
 export { BaselodeToolUiThemeProvider } from './hostTheme.js';
 export {
   BASELODE_TOOL_UI_SIZE_LIMITS,

@@ -71,7 +71,6 @@ export const LazyBaselodeGeophysicsRasterToolUI = lazyToolUi(
   360,
 );
 
-// maplibre-gl is an optional peer: only apps that show a collar map need it.
 export const LazyBaselodeCollarMapToolUI = lazyToolUi(
   () => import('./BaselodeCollarMapToolUI.jsx'),
   'BaselodeCollarMapToolUI',

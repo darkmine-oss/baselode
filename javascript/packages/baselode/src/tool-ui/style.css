@@ -775,9 +775,26 @@
 
 .baselode-tool-collar-map__message {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
   height: 100%;
   box-sizing: border-box;
+}
+
+.baselode-tool-collar-map__message p {
+  margin: 0;
+}
+
+.baselode-tool-collar-map__message button {
+  padding: 4px 10px;
+  border: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  border-radius: 6px;
+  background: var(--baselode-tool-bg);
+  color: var(--baselode-tool-ink);
+  font: inherit;
+  cursor: pointer;
 }
 
 .baselode-tool-collar-map__note {

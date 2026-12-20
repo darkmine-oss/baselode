@@ -69,6 +69,7 @@ export {
 } from './lazyToolUi.jsx';
 
 export { BASELODE_COLLAR_MAP_BASEMAPS } from '../viz/collarMap.js';
+export { setBaselodeMapLibre } from './maplibre.js';
 
 export {
   PlotlyChart,

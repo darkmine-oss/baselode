@@ -16,6 +16,7 @@ export {
   BASELODE_TOOL_UI_EVENT_TYPES,
   BaselodeToolUiThemeProvider,
   describeBaselodeToolUiEvent,
+  setBaselodeMapLibre,
 } from 'baselode/tool-ui';
 
 export type BaselodeAssistantToolStateName =

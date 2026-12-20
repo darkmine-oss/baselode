@@ -463,6 +463,13 @@ export type BaselodeCollarMapToolUiProps = Omit<BaselodeCollarMapResult, 'basema
   & BaselodeCollarMapCallbacks
   & { basemap?: BaselodeCollarMapBasemap };
 
+/**
+ * Give the collar map Tool UI the MapLibre module (maplibre-gl 5 or later) to
+ * draw with, once, before a collar map is shown. Baselode never imports
+ * maplibre-gl itself.
+ */
+export function setBaselodeMapLibre(maplibre: unknown): void;
+
 /** Basemaps a collar map draws by name. */
 export const BASELODE_COLLAR_MAP_BASEMAPS: Readonly<Record<'satellite', Readonly<Record<string, unknown>>>>;
 
@@ -552,7 +559,8 @@ export interface BaselodeToolUiCallbacksMap {
   'collar-map': BaselodeCollarMapCallbacks;
 }
 
-export interface BaselodeToolUiPropsMap extends BaselodeToolUiResultMap {
+// The collar map's props take more basemaps than its result does.
+export interface BaselodeToolUiPropsMap extends Omit<BaselodeToolUiResultMap, 'collar-map'> {
   'strip-log': BaselodeStripLogToolUiProps;
   'strip-log-grid': BaselodeStripLogGridToolUiProps;
   '3d-scene': Baselode3DSceneToolUiProps;

@@ -11,58 +11,59 @@ vi.mock('plotly.js-dist-min', () => ({ default: { react: vi.fn(), purge: vi.fn()
 
 // MapLibre needs WebGL; this stand-in records what the widget asks of it.
 const maps = [];
-vi.mock('maplibre-gl', () => {
-  class FakeMap {
-    constructor(options) {
-      this.options = options;
-      this.handlers = [];
-      this.sources = {};
-      this.layers = [];
-      this.filters = {};
-      this.scrollZoom = { enable: vi.fn(), disable: vi.fn() };
-      this.canvas = { style: {} };
-      this.fitBounds = vi.fn();
-      this.remove = vi.fn();
-      maps.push(this);
-    }
-
-    on(type, layerOrHandler, handler) {
-      this.handlers.push(handler ? { type, layer: layerOrHandler, handler } : { type, layer: null, handler: layerOrHandler });
-      return this;
-    }
-
-    fire(type, layer = null, event = {}) {
-      this.handlers.filter((entry) => entry.type === type && entry.layer === layer)
-        .forEach((entry) => entry.handler(event));
-    }
-
-    addSource(id, source) {
-      this.sources[id] = { ...source, setData: vi.fn() };
-    }
-
-    getSource(id) { return this.sources[id]; }
-
-    addLayer(layer) { this.layers.push(layer); }
-
-    setFilter(id, filter) { this.filters[id] = filter; }
-
-    setFeatureState() {}
-
-    getStyle() { return typeof this.options.style === 'object' ? this.options.style : { sources: {} }; }
-
-    getCanvas() { return this.canvas; }
-
-    getContainer() { return { clientWidth: 400, clientHeight: 300 }; }
-
-    project([x, y]) { return { x, y }; }
+class FakeMap {
+  constructor(options) {
+    this.options = options;
+    this.handlers = [];
+    this.sources = {};
+    this.layers = [];
+    this.filters = {};
+    this.scrollZoom = { enable: vi.fn(), disable: vi.fn() };
+    this.canvas = { style: {} };
+    this.fitBounds = vi.fn();
+    this.remove = vi.fn();
+    maps.push(this);
   }
-  return { Map: FakeMap };
-});
+
+  on(type, layerOrHandler, handler) {
+    this.handlers.push(handler ? { type, layer: layerOrHandler, handler } : { type, layer: null, handler: layerOrHandler });
+    return this;
+  }
+
+  fire(type, layer = null, event = {}) {
+    this.handlers.filter((entry) => entry.type === type && entry.layer === layer)
+      .forEach((entry) => entry.handler(event));
+  }
+
+  addSource(id, source) {
+    this.sources[id] = { ...source, setData: vi.fn() };
+  }
+
+  getSource(id) { return this.sources[id]; }
+
+  addLayer(layer) { this.layers.push(layer); }
+
+  getLayer(id) { return this.layers.find((layer) => layer.id === id); }
+
+  setFilter(id, filter) { this.filters[id] = filter; }
+
+  setFeatureState() {}
+
+  getStyle() { return typeof this.options.style === 'object' ? this.options.style : { sources: {} }; }
+
+  getCanvas() { return this.canvas; }
+
+  getContainer() { return { clientWidth: 400, clientHeight: 300 }; }
+
+  project([x, y]) { return { x, y }; }
+}
 
 import { BaselodeCollarMapToolUI } from '../src/tool-ui/BaselodeCollarMapToolUI.jsx';
 import { parseBaselodeToolUiResult } from '../src/tool-ui/contractCore.js';
 import { describeBaselodeToolUiEvent } from '../src/tool-ui/events.js';
 import { BaselodeToolUiResultView, checkWidgetProps } from '../src/tool-ui/resultView.jsx';
+import { setBaselodeMapLibre } from '../src/tool-ui/maplibre.js';
+import { prepareCollarMap } from '../src/viz/collarMap.js';
 
 const nodeMock = () => ({
   addEventListener: vi.fn(),
@@ -85,6 +86,7 @@ const text = (node) => (typeof node === 'string' ? node : (node.children || []).
 
 beforeEach(() => {
   maps.length = 0;
+  setBaselodeMapLibre({ Map: FakeMap });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('document', { addEventListener: vi.fn(), removeEventListener: vi.fn(), createTextNode: (value) => value });
 });
@@ -186,6 +188,19 @@ describe('collar map Tool UI', () => {
 
     const { renderer: unknown } = await render({ crs: 'EPSG:999999' });
     expect(text(unknown.root.findByProps({ role: 'status' }))).toMatch(/can't read the coordinate system/);
+  });
+
+  it('places geographic systems, prospects across the antimeridian and only matching traces', () => {
+    const gda94 = prepareCollarMap({ collars: [{ id: 'A', x: 121.5, y: -30.7 }], crs: 'EPSG:4283' });
+    expect(gda94.geographic).toBe(true);
+    const fiji = prepareCollarMap({
+      collars: [{ id: 'A', x: 179.999, y: -17 }, { id: 'B', x: -179.999, y: -17.001 }],
+      traces: [{ holeId: 'elsewhere', path: [[10, 10], [11, 11]] }],
+    });
+    const [[west], [east]] = fiji.bounds;
+    expect(west).toBe(179.999);
+    expect(east).toBe(-179.999);
+    expect(fiji.traces.features).toEqual([]);
   });
 
   it('rejects a result that repeats a collar id', () => {

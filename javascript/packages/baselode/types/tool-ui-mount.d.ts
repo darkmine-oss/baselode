@@ -21,6 +21,7 @@ export {
   BASELODE_TOOL_UI_KINDS,
   BASELODE_TOOL_UI_TOOL_NAMES,
   describeBaselodeToolUiEvent,
+  setBaselodeMapLibre,
 } from './tool-ui.js';
 
 /** One user interaction with a mounted widget. */

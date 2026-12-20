@@ -62,7 +62,7 @@ order southwest → southeast → northeast → northwest → southwest.
 npm install react react-dom three three-viewport-gizmo plotly.js-dist-min papaparse
 ```
 
-Your app also needs `react-dom` to render React components; `baselode` does not import it. `zod` is an optional peer, needed only for the Tool UI entry points: `baselode/tool-ui`, `baselode/tool-ui/registry`, `baselode/tool-ui/contracts` and `baselode/assistant-ui`. `maplibre-gl` (5 or later) is an optional peer, needed only to show the Tool UI collar map.
+Your app also needs `react-dom` to render React components; `baselode` does not import it. `zod` is an optional peer, needed only for the Tool UI entry points: `baselode/tool-ui`, `baselode/tool-ui/registry`, `baselode/tool-ui/contracts` and `baselode/assistant-ui`. `maplibre-gl` (5 or later) is an optional peer, needed only to show the Tool UI collar map; the app passes it in (see [Collar map](#collar-map)), and Baselode never imports it.
 
 ## 3D sections and slabs
 
@@ -959,7 +959,7 @@ Each registry record exposes `kind`, `toolName`, `schema`, `callbacks`,
 registry as `BASELODE_TOOL_UI_CONTRACTS`, which is useful when integrating a
 framework other than assistant-ui.
 
-In that registry the 3D scene, geophysics raster and collar map components load on first render, so an app that only renders 2D plot results never downloads three.js or MapLibre. `BaselodeCollarMapToolUI` from `baselode/tool-ui` loads the same way, so importing `baselode/tool-ui` never needs `maplibre-gl`. They suspend inside their own `Suspense` boundary and reserve their `height` while loading. Import `Baselode3DSceneToolUI` or `BaselodeGeophysicsRasterToolUI` directly to load them up front.
+In that registry the 3D scene, geophysics raster and collar map components load on first render, so an app that only renders 2D plot results never downloads three.js. `BaselodeCollarMapToolUI` from `baselode/tool-ui` loads the same way. They suspend inside their own `Suspense` boundary and reserve their `height` while loading. Import `Baselode3DSceneToolUI` or `BaselodeGeophysicsRasterToolUI` directly to load them up front.
 
 Import the registry from `baselode/tool-ui/registry` when an app renders results only through it. That entry leaves out the direct component exports, so three.js is fetched only when a 3D result is rendered, provided the app keeps dynamic imports as separate chunks: native ES modules, or a bundler with code splitting (Vite and Rollup by default; esbuild with `splitting: true`). A single-file bundle inlines three.js. `baselode/tool-ui` re-exports `Baselode3DSceneToolUI`, which some bundlers and unbundled loaders fetch eagerly.
 
@@ -1189,8 +1189,20 @@ Hole ids must be unique within a result.
 
 `baselode_collar_map` (kind `collar-map`, component
 `BaselodeCollarMapToolUI`) puts drillhole collars on a map in plan, drawn with
-[MapLibre](https://maplibre.org). Install `maplibre-gl` to use it; it loads
-when the first map is drawn.
+[MapLibre](https://maplibre.org). Baselode never imports `maplibre-gl`, so
+apps without maps build without it. An app that shows collar maps installs
+`maplibre-gl` (5 or later) and passes it in once, before the first map:
+
+```js
+import * as maplibregl from 'maplibre-gl';
+import { setBaselodeMapLibre } from 'baselode/tool-ui';
+
+setBaselodeMapLibre(maplibregl);
+```
+
+`setBaselodeMapLibre` is also exported by `baselode/tool-ui/registry`,
+`baselode/tool-ui/mount` and `baselode/assistant-ui`. Until it is called,
+a collar map says it needs MapLibre.
 
 ```js
 {
@@ -1205,11 +1217,12 @@ when the first map is drawn.
 }
 ```
 
-- **Coordinates:** `x` and `y` are longitude and latitude, or eastings and northings with their `crs`: an EPSG code or a proj4 definition. MGA and AMG zones (GDA2020, GDA94, AGD84, AGD66) and the WGS84 UTM zones work by code; register others with `proj4.defs`. A local mine grid can't be placed on a map; convert it first.
+- **Coordinates:** `x` and `y` are longitude and latitude, or eastings and northings with their `crs`: an EPSG code or a proj4 definition. MGA and AMG zones (GDA2020, GDA94, AGD84, AGD66) and the WGS84 UTM zones work by code; register others with `proj4.defs`. A proj4 definition may leave out a datum shift that moves collars by tens of metres, so the Python builder converts other systems to longitude and latitude with pyproj. A local mine grid can't be placed on a map; convert it first. A prospect across the 180° meridian opens at its own scale.
 - **Colour and size:** `colorBy` colours collars by a number on Baselode's assay ramp, or by text with one colour per value (`colourMap` names the colours). `sizeBy` sizes them by a number. The legend under the map hides and shows its entries.
-- **Traces and labels:** `traces` draws inclined holes in plan. Hole ids are written beside the collars when there are 30 or fewer, or as `labels` says.
+- **Traces and labels:** `traces` draws inclined holes in plan; a trace of a hole not among the collars is left out. Hole ids are written beside the collars when there are 30 or fewer, or as `labels` says.
 - **Interaction:** pointing at a collar shows its values. Clicking it calls `onHoleClick({ holeId, x, y })`, which the toolkit reports as `hole-click` ("The user clicked drillhole DH1."). Wheel zoom turns on when the user clicks the map, so scrolling the chat does not zoom it; the buttons zoom and show every collar again.
-- **Graphics memory:** each map holds a WebGL context, and browsers allow only a few, so a map is created only when the user scrolls near it.
+- **Graphics memory:** each map holds a WebGL context, and browsers allow only a few, so a map is created only when the user scrolls near it. A map that loses its context, or whose basemap style fails to load, says so and offers **Try again**.
+- **Theme:** a theme change repaints the map's background in place, keeping the user's view.
 
 Hole ids must be unique within a result.
 
@@ -1226,7 +1239,7 @@ createBaselodeAssistantUiToolkit({
 
 `basemap` is then `'satellite'`, `'none'`, a MapLibre style URL or a style
 object. Tile services ask to be credited; the map shows the credits of its
-style in a corner, beside a small **i** button, and folds them away once the
+sources, including those a source reads from its TileJSON, in a corner, beside a small **i** button, and folds them away once the
 user moves the map. A page whose content security policy limits images or
 connections must allow the tile servers, such as `server.arcgisonline.com`
 for satellite imagery, or use `'none'`.

@@ -34,7 +34,6 @@ export default defineConfig({
         'three',
         /^three\//,
         'three-viewport-gizmo',
-        'maplibre-gl',
         'papaparse',
         'plotly.js-dist-min',
         'zod'

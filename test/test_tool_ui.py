@@ -13,6 +13,7 @@ import json
 
 import numpy as np
 import pandas as pd
+import pyproj
 import pytest
 
 import baselode.geophysics.raster
@@ -598,22 +599,39 @@ def test_collar_map_builder_reads_eastings_with_their_crs():
     ]
 
 
-def test_collar_map_builder_sends_other_systems_as_proj4():
-    collars = pd.DataFrame({"hole_id": ["A"], "x": [1576000.0], "y": [5180000.0]})
-    payload = builders.collar_map_payload(collars, "x", "y", crs=2193)
-    assert payload["crs"].startswith("+proj=tmerc")
-    lonlat = builders.collar_map_payload(collars.assign(x=[174.8], y=[-41.3]), "x", "y")
-    assert "crs" not in lonlat
+def test_collar_map_builder_converts_other_systems_with_pyproj():
+    collars = pd.DataFrame({"hole_id": ["A"], "x": [530000.0], "y": [180000.0]})
+    payload = builders.collar_map_payload(collars, "x", "y", crs=27700)
+    longitude, latitude = pyproj.Transformer.from_crs(27700, 4326, always_xy=True).transform(530000.0, 180000.0)
+    assert "crs" not in payload
+    assert payload["collars"][0]["x"] == pytest.approx(longitude)
+    assert payload["collars"][0]["y"] == pytest.approx(latitude)
 
 
-@pytest.mark.parametrize("change, message", [
-    ({"hole_id": ["A", "A"]}, "more than once"),
-    ({"crs": None}, "need their crs"),
+def test_collar_map_builder_chooses_coordinates_it_can_place():
+    # No eastings matched (a failed coordinate join): longitude and latitude are used.
+    unmatched = pd.DataFrame({"hole_id": ["A"], "easting": [None], "northing": [None],
+                              "longitude": [121.5], "latitude": [-30.7]})
+    assert builders.collar_map_payload(unmatched)["collars"][0]["x"] == 121.5
+    # Named projected columns still take the frame's crs, and send the hole id as id.
+    named = pd.DataFrame({"hole_id": ["A"], "e": [400000.0], "n": [6500000.0], "crs": ["EPSG:28350"]})
+    payload = builders.collar_map_payload(named, "e", "n", color_by="hole_id", size_by="e")
+    assert (payload["crs"], payload["colorBy"], payload["sizeBy"]) == ("EPSG:28350", "id", "x")
+
+
+@pytest.mark.parametrize("change, options, message", [
+    ({"hole_id": ["A", "A"]}, {}, "more than once"),
+    ({"hole_id": ["A", " "]}, {}, "1 collars have no hole id"),
+    ({"hole_id": ["A", None]}, {}, "1 collars have no hole id"),
+    ({"crs": None}, {}, "need their crs"),
+    ({"easting": [np.inf, None]}, {}, "no collar has coordinates"),
+    ({"id": [7, 8]}, {"properties": ["id"]}, "replace the collar's id"),
 ])
-def test_collar_map_builder_errors(change, message):
-    collars = pd.DataFrame({"hole_id": ["A", "B"], "easting": [1.0, 2.0], "northing": [1.0, 2.0], "crs": "EPSG:28350"})
+def test_collar_map_builder_errors(change, options, message):
+    collars = pd.DataFrame({"hole_id": ["A", "B"], "easting": [400000.0, 400100.0],
+                            "northing": [6500000.0, 6500100.0], "crs": "EPSG:28350"})
     with pytest.raises(ValueError, match=message):
-        builders.collar_map_payload(collars.assign(**change))
+        builders.collar_map_payload(collars.assign(**change), **options)
 
 
 def test_collar_map_builder_thins_traces_keeping_their_ends(monkeypatch):

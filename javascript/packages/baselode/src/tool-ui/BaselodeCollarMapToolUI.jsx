@@ -3,23 +3,19 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Drillhole collars on a map, drawn with MapLibre. The contract registry
-// loads this module only when a collar map is shown (see lazyToolUi.jsx),
-// so apps that never draw one never download MapLibre.
+// Drillhole collars on a map, drawn with the MapLibre module the app gives
+// setBaselodeMapLibre. The contract registry loads this module only when a
+// collar map is shown (see lazyToolUi.jsx).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as maplibre from 'maplibre-gl';
 import {
   collarMapStyle,
   prepareCollarMap,
   styleAttributions,
 } from '../viz/collarMap.js';
 import { LegendChips } from './LegendChips.jsx';
+import { getBaselodeMapLibre, onBaselodeMapLibre } from './maplibre.js';
 import { getToolUiThemeName, getToolUiThemeStyle, useToolUiTemplate } from './theme.js';
-
-// maplibre-gl 6 is an ES module with named exports; 5 is a UMD bundle that
-// bundlers expose as the default export.
-const maplibregl = maplibre.Map ? maplibre : maplibre.default;
 
 const COLLARS = 'baselode-collars';
 const COLLAR_RIMS = 'baselode-collar-rims';
@@ -51,6 +47,34 @@ function useNearViewport(ref) {
     return () => observer.disconnect();
   }, [near, ref]);
   return near;
+}
+
+function useMapLibre() {
+  const [module, setModule] = useState(getBaselodeMapLibre);
+  useEffect(() => (module ? undefined : onBaselodeMapLibre(setModule)), [module]);
+  return module;
+}
+
+function sameBounds(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// Credits as plain text: tile sources may give them as HTML.
+function plainText(html) {
+  return html.replace(/<[^>]*>/g, '').replace(/&copy;/g, '©').replace(/&amp;/g, '&')
+    .replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// The credits of the map's sources, including those a source read from its
+// TileJSON after the style loaded.
+function mapCredits(map) {
+  const sources = map.getStyle()?.sources || {};
+  const live = {};
+  Object.keys(sources).forEach((id) => {
+    const attribution = map.getSource(id)?.attribution ?? sources[id]?.attribution;
+    if (attribution) live[id] = { attribution };
+  });
+  return styleAttributions({ sources: live }).map(plainText).filter(Boolean);
 }
 
 function hiddenFilter(hidden) {
@@ -128,7 +152,8 @@ function drawLabels(map, canvas, features, hidden, ink, halo) {
  *
  * `basemap` is 'satellite' (the default), 'none', a MapLibre style URL or
  * a style object. Tile credits sit behind a small button in the corner,
- * shown until the user first moves the map.
+ * shown until the user first moves the map. The app gives the MapLibre
+ * module once with setBaselodeMapLibre.
  */
 export function BaselodeCollarMapToolUI({
   title,
@@ -144,6 +169,7 @@ export function BaselodeCollarMapToolUI({
   height = 360,
   onHoleClick,
 }) {
+  const maplibregl = useMapLibre();
   const [rootRef, template] = useToolUiTemplate(undefined);
   const theme = getToolUiThemeName(template);
   const palette = getToolUiThemeStyle(theme);
@@ -152,8 +178,10 @@ export function BaselodeCollarMapToolUI({
   const containerRef = useRef(null);
   const labelCanvasRef = useRef(null);
   const mapRef = useRef(null);
+  const fittedRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [hover, setHover] = useState(null);
   const [credits, setCredits] = useState([]);
   const [creditsOpen, setCreditsOpen] = useState(true);
@@ -165,7 +193,11 @@ export function BaselodeCollarMapToolUI({
     [collars, crs, colorBy, colourMap, sizeBy, traces],
   );
   const showLabels = labels ?? (prepared.collars?.features.length ?? 0) <= 30;
-  const style = useMemo(() => collarMapStyle(basemap, background), [basemap, background]);
+  // The theme's background is painted on the map in place, so a theme
+  // change keeps the user's view.
+  const backgroundRef = useRef(background);
+  backgroundRef.current = background;
+  const style = useMemo(() => collarMapStyle(basemap, backgroundRef.current), [basemap]);
 
   // A new legend starts with every entry shown.
   const legendItems = prepared.legend?.items;
@@ -193,18 +225,31 @@ export function BaselodeCollarMapToolUI({
     const bounds = latest.current.prepared.bounds;
     if (!map || !bounds) return;
     map.fitBounds(bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate });
+    fittedRef.current = bounds;
   }, []);
 
-  // Create the map once the card is near the viewport; a new style (another
-  // basemap, or the light or dark theme with no basemap) makes a new map.
+  // The collar a map feature stands for, when it is still in the result.
+  const collarOf = useCallback((feature) => {
+    const { collars: rows } = latest.current;
+    const { holeId, row } = feature.properties;
+    const collar = rows[row];
+    if (collar && String(collar.id) === holeId) return { collar, row };
+    const index = rows.findIndex((candidate) => String(candidate?.id) === holeId);
+    return index < 0 ? null : { collar: rows[index], row: index };
+  }, []);
+
+  // Create the map once the card is near the viewport. Another basemap, or
+  // trying again after a failure, makes a new map.
   useEffect(() => {
-    if (!near || prepared.error || !containerRef.current) return undefined;
+    if (!near || !maplibregl || failure || prepared.error || !containerRef.current) return undefined;
+    const container = containerRef.current;
+    const initialBounds = latest.current.prepared.bounds;
     let map;
     try {
       map = new maplibregl.Map({
-        container: containerRef.current,
+        container,
         style,
-        bounds: prepared.bounds,
+        bounds: initialBounds,
         fitBoundsOptions: { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM },
         attributionControl: false,
         boxZoom: false,
@@ -220,11 +265,18 @@ export function BaselodeCollarMapToolUI({
       return undefined;
     }
     mapRef.current = map;
+    fittedRef.current = initialBounds;
     map.touchZoomRotate?.disableRotation?.();
-    setFailure(null);
     setCreditsOpen(true);
+    let loaded = false;
+
+    const showCredits = () => {
+      const next = mapCredits(map);
+      setCredits((current) => (current.join('\n') === next.join('\n') ? current : next));
+    };
 
     map.on('load', () => {
+      loaded = true;
       const { prepared: current } = latest.current;
       map.addSource(TRACES, { type: 'geojson', data: current.traces });
       map.addSource(COLLARS, { type: 'geojson', data: current.collars });
@@ -255,12 +307,24 @@ export function BaselodeCollarMapToolUI({
           'circle-stroke-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0],
         },
       });
-      setCredits(styleAttributions(map.getStyle()));
+      // The result may have changed while the style loaded.
+      if (!sameBounds(current.bounds, initialBounds)) fit(false);
+      showCredits();
       setReady(true);
+    });
+    map.on('sourcedata', (event) => {
+      if (event?.sourceDataType === 'metadata') showCredits();
+    });
+    // A style that fails to load leaves nothing to draw on; a tile that
+    // fails (an error naming a source) leaves a gap, which is fine.
+    map.on('error', (event) => {
+      if (!loaded && !event?.sourceId && !event?.tile) {
+        setFailure('The basemap could not be loaded.');
+      }
     });
     map.on('render', redrawLabels);
     map.on('webglcontextlost', () => {
-      setFailure('The map stopped drawing because the browser ran out of graphics memory. Reload the page to see it.');
+      setFailure('The map stopped drawing because the browser ran out of graphics memory.');
     });
 
     let hovered = null;
@@ -271,10 +335,11 @@ export function BaselodeCollarMapToolUI({
     };
     map.on('mousemove', COLLARS, (event) => {
       const feature = event.features?.[0];
-      if (!feature) return;
+      const found = feature && collarOf(feature);
+      if (!found) return;
       map.getCanvas().style.cursor = 'pointer';
       setHovered(feature.id);
-      setHover({ row: feature.properties.row, x: event.point.x, y: event.point.y });
+      setHover({ row: found.row, x: event.point.x, y: event.point.y });
     });
     map.on('mouseleave', COLLARS, () => {
       map.getCanvas().style.cursor = '';
@@ -283,14 +348,13 @@ export function BaselodeCollarMapToolUI({
     });
     map.on('click', COLLARS, (event) => {
       const feature = event.features?.[0];
-      if (!feature) return;
-      const collar = latest.current.collars[feature.properties.row];
+      const found = feature && collarOf(feature);
+      if (!found) return;
       // A tap on a touch screen shows the tooltip, as hovering does.
-      setHover({ row: feature.properties.row, x: event.point.x, y: event.point.y });
-      latest.current.onHoleClick?.({ holeId: feature.properties.holeId, x: collar?.x, y: collar?.y });
+      setHover({ row: found.row, x: event.point.x, y: event.point.y });
+      latest.current.onHoleClick?.({ holeId: String(found.collar.id), x: found.collar.x, y: found.collar.y });
     });
     map.on('click', () => map.scrollZoom.enable());
-    const container = containerRef.current;
     const stopWheelZoom = () => map.scrollZoom.disable();
     container.addEventListener('mouseleave', stopWheelZoom);
     // The credits fold away once the user moves the map.
@@ -307,24 +371,30 @@ export function BaselodeCollarMapToolUI({
       setHover(null);
       map.remove();
     };
-    // The map is made again only for a new style; data changes go to its sources.
+    // The map is made again only for a new style, MapLibre or attempt; data
+    // changes go to its sources.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [near, style, prepared.error, redrawLabels]);
+  }, [near, maplibregl, style, failure, attempt, prepared.error, redrawLabels, fit, collarOf]);
 
-  // New collars or traces: replace the sources' data and fit the view.
-  const firstData = useRef(true);
+  // New collars or traces: replace the sources' data, and fit the view when
+  // their extent changed.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || prepared.error) return;
     map.getSource(COLLARS)?.setData(prepared.collars);
     map.getSource(TRACES)?.setData(prepared.traces);
-    if (firstData.current) {
-      firstData.current = false;
-    } else {
-      fit(false);
-    }
+    setHover(null);
+    if (!sameBounds(prepared.bounds, fittedRef.current)) fit(false);
     redrawLabels();
   }, [ready, prepared, fit, redrawLabels]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (ready && map?.getLayer?.('baselode-background')) {
+      map.setPaintProperty('baselode-background', 'background-color', background);
+    }
+    redrawLabels();
+  }, [ready, background, redrawLabels]);
 
   // Legend toggles hide collars and their traces.
   useEffect(() => {
@@ -355,7 +425,8 @@ export function BaselodeCollarMapToolUI({
     ? `translate(${hover.x > viewport.clientWidth * 0.6 ? 'calc(-100% - 12px)' : '12px'}, ${
       hover.y > viewport.clientHeight * 0.55 ? 'calc(-100% - 12px)' : '12px'})`
     : undefined;
-  const message = prepared.error || failure;
+  const message = prepared.error || failure
+    || (maplibregl ? null : 'Collar maps need MapLibre: the app passes it to setBaselodeMapLibre (see the Baselode guide).');
   const skippedNote = !prepared.error && prepared.skipped
     ? `${prepared.skipped} ${prepared.skipped === 1 ? 'collar has' : 'collars have'} no coordinates on the map and ${prepared.skipped === 1 ? 'is' : 'are'} not shown.`
     : null;
@@ -380,7 +451,20 @@ export function BaselodeCollarMapToolUI({
         role="region"
       >
         {message ? (
-          <p className="baselode-tool-collar-map__message" role="status">{message}</p>
+          <div className="baselode-tool-collar-map__message" role="status">
+            <p>{message}</p>
+            {failure && !prepared.error && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFailure(null);
+                  setAttempt((count) => count + 1);
+                }}
+              >
+                Try again
+              </button>
+            )}
+          </div>
         ) : (
           <>
             <div ref={containerRef} className="baselode-tool-collar-map__map" />

@@ -119,6 +119,7 @@ export function createBaselodeAssistantUiToolkit(options = {}) {
   return defineToolkit(toolkit);
 }
 
+export { setBaselodeMapLibre } from '../tool-ui/maplibre.js';
 export {
   BASELODE_TOOL_UI_EVENT_TYPES,
   describeBaselodeToolUiEvent,

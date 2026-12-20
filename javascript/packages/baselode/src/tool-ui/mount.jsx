@@ -130,3 +130,4 @@ export function mountBaselodeToolUi(element, kind, result, options = {}) {
 
 export { BASELODE_TOOL_UI_KINDS, BASELODE_TOOL_UI_TOOL_NAMES } from './contracts.js';
 export { BASELODE_TOOL_UI_EVENT_TYPES, describeBaselodeToolUiEvent } from './events.js';
+export { setBaselodeMapLibre } from './maplibre.js';
