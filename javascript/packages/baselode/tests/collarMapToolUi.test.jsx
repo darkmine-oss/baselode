@@ -84,9 +84,13 @@ const COLLARS = [
 
 const text = (node) => (typeof node === 'string' ? node : (node.children || []).map(text).join(''));
 
+const CLICK_H2 = { features: [{ id: 1, properties: { holeId: 'H2', row: 1 } }], point: { x: 10, y: 20 } };
+
+// One module for every test: registering another makes mounted maps anew.
+setBaselodeMapLibre({ Map: FakeMap });
+
 beforeEach(() => {
   maps.length = 0;
-  setBaselodeMapLibre({ Map: FakeMap });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('document', { addEventListener: vi.fn(), removeEventListener: vi.fn(), createTextNode: (value) => value });
 });
@@ -146,10 +150,7 @@ describe('collar map Tool UI', () => {
   it('reports the clicked hole, which the toolkit describes for the model', async () => {
     const onHoleClick = vi.fn();
     const { map } = await render({ onHoleClick });
-    await act(async () => map.fire('click', 'baselode-collars', {
-      features: [{ id: 1, properties: { holeId: 'H2', row: 1 } }],
-      point: { x: 10, y: 20 },
-    }));
+    await act(async () => map.fire('click', 'baselode-collars', CLICK_H2));
     expect(onHoleClick).toHaveBeenCalledWith({ holeId: 'H2', x: 500100, y: 9999900 });
     expect(describeBaselodeToolUiEvent({ type: 'hole-click', payload: onHoleClick.mock.calls[0][0] }))
       .toBe('The user clicked drillhole H2.');
@@ -179,6 +180,21 @@ describe('collar map Tool UI', () => {
     });
     expect(maps.at(-1).options.style).toBe('https://tiles.example/style.json');
     expect(() => checkWidgetProps({ 'collar-maps': { basemap: 'none' } })).toThrow(/unknown/);
+
+    // A host callback and the event handler both hear a click.
+    const own = vi.fn();
+    const onEvent = vi.fn();
+    await act(async () => {
+      create(
+        <BaselodeToolUiResultView kind="collar-map" payload={payload} hostProps={{ onHoleClick: own }} eventProps={{ onHoleClick: onEvent }} />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    const hosted = maps.at(-1);
+    await act(async () => hosted.fire('load'));
+    await act(async () => hosted.fire('click', 'baselode-collars', CLICK_H2));
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledTimes(1);
   });
 
   it('explains coordinates it cannot place instead of drawing a map', async () => {
@@ -195,12 +211,16 @@ describe('collar map Tool UI', () => {
     expect(gda94.geographic).toBe(true);
     const fiji = prepareCollarMap({
       collars: [{ id: 'A', x: 179.999, y: -17 }, { id: 'B', x: -179.999, y: -17.001 }],
-      traces: [{ holeId: 'elsewhere', path: [[10, 10], [11, 11]] }],
+      traces: [{ holeId: 'elsewhere', path: [[10, 10], [11, 11]] }, { holeId: 'A', path: [[179.999, -17], [-179.999, -17]] }],
     });
     const [[west], [east]] = fiji.bounds;
     expect(west).toBe(179.999);
     expect(east).toBe(-179.999);
-    expect(fiji.traces.features).toEqual([]);
+    // Only A's trace, drawn across the meridian rather than around the world.
+    expect(fiji.traces.features.map((feature) => feature.geometry.coordinates[1][0])).toEqual([180.001]);
+    // A missing coordinate leaves the collar out rather than placing it at 0.
+    const gap = prepareCollarMap({ collars: [{ id: 'A', x: 121.5, y: -30.7 }, { id: 'B', x: null, y: -30.8 }] });
+    expect(gap.skipped).toBe(1);
   });
 
   it('rejects a result that repeats a collar id', () => {

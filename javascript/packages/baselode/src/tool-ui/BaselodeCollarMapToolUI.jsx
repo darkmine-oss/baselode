@@ -7,7 +7,7 @@
 // setBaselodeMapLibre. The contract registry loads this module only when a
 // collar map is shown (see lazyToolUi.jsx).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   collarMapStyle,
   prepareCollarMap,
@@ -50,9 +50,7 @@ function useNearViewport(ref) {
 }
 
 function useMapLibre() {
-  const [module, setModule] = useState(getBaselodeMapLibre);
-  useEffect(() => (module ? undefined : onBaselodeMapLibre(setModule)), [module]);
-  return module;
+  return useSyncExternalStore(onBaselodeMapLibre, getBaselodeMapLibre, getBaselodeMapLibre);
 }
 
 function sameBounds(a, b) {
@@ -130,9 +128,12 @@ function drawLabels(map, canvas, features, hidden, ink, halo) {
   context.strokeStyle = halo;
   context.fillStyle = ink;
   const placed = [];
+  // MapLibre draws a collar on the world copy nearest the view's centre.
+  const centre = map.getCenter?.()?.lng ?? 0;
   features.forEach((feature) => {
     if (hidden.has(feature.properties.legendKey)) return;
-    const point = map.project(feature.geometry.coordinates);
+    const [longitude, latitude] = feature.geometry.coordinates;
+    const point = map.project([longitude + 360 * Math.round((centre - longitude) / 360), latitude]);
     const text = feature.properties.holeId;
     const left = point.x + feature.properties.radius + 3;
     const box = { left, right: left + context.measureText(text).width, top: point.y - 7, bottom: point.y + 7 };
@@ -179,6 +180,7 @@ export function BaselodeCollarMapToolUI({
   const labelCanvasRef = useRef(null);
   const mapRef = useRef(null);
   const fittedRef = useRef(null);
+  const clearHoverRef = useRef(() => setHover(null));
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -268,15 +270,18 @@ export function BaselodeCollarMapToolUI({
     fittedRef.current = initialBounds;
     map.touchZoomRotate?.disableRotation?.();
     setCreditsOpen(true);
-    let loaded = false;
+    let styleLoaded = false;
 
     const showCredits = () => {
       const next = mapCredits(map);
       setCredits((current) => (current.join('\n') === next.join('\n') ? current : next));
     };
 
+    map.on('style.load', () => {
+      styleLoaded = true;
+    });
     map.on('load', () => {
-      loaded = true;
+      styleLoaded = true;
       const { prepared: current } = latest.current;
       map.addSource(TRACES, { type: 'geojson', data: current.traces });
       map.addSource(COLLARS, { type: 'geojson', data: current.collars });
@@ -315,10 +320,10 @@ export function BaselodeCollarMapToolUI({
     map.on('sourcedata', (event) => {
       if (event?.sourceDataType === 'metadata') showCredits();
     });
-    // A style that fails to load leaves nothing to draw on; a tile that
-    // fails (an error naming a source) leaves a gap, which is fine.
+    // A style that fails to load leaves nothing to draw on. Once it has
+    // loaded, a failed sprite, glyph or tile leaves only a gap.
     map.on('error', (event) => {
-      if (!loaded && !event?.sourceId && !event?.tile) {
+      if (!styleLoaded && !event?.sourceId && !event?.tile) {
         setFailure('The basemap could not be loaded.');
       }
     });
@@ -341,11 +346,17 @@ export function BaselodeCollarMapToolUI({
       setHovered(feature.id);
       setHover({ row: found.row, x: event.point.x, y: event.point.y });
     });
-    map.on('mouseleave', COLLARS, () => {
-      map.getCanvas().style.cursor = '';
+    const clearHover = () => {
       setHovered(null);
       setHover(null);
+    };
+    map.on('mouseleave', COLLARS, () => {
+      map.getCanvas().style.cursor = '';
+      clearHover();
     });
+    // A tooltip stays where it was shown, so it goes when the view moves.
+    map.on('movestart', clearHover);
+    clearHoverRef.current = clearHover;
     map.on('click', COLLARS, (event) => {
       const feature = event.features?.[0];
       const found = feature && collarOf(feature);
@@ -354,7 +365,11 @@ export function BaselodeCollarMapToolUI({
       setHover({ row: found.row, x: event.point.x, y: event.point.y });
       latest.current.onHoleClick?.({ holeId: String(found.collar.id), x: found.collar.x, y: found.collar.y });
     });
-    map.on('click', () => map.scrollZoom.enable());
+    map.on('click', (event) => {
+      map.scrollZoom.enable();
+      const onCollar = map.queryRenderedFeatures?.(event.point, { layers: [COLLARS] })?.length;
+      if (!onCollar) clearHover();
+    });
     const stopWheelZoom = () => map.scrollZoom.disable();
     container.addEventListener('mouseleave', stopWheelZoom);
     // The credits fold away once the user moves the map.
@@ -402,6 +417,7 @@ export function BaselodeCollarMapToolUI({
     if (!ready || !map) return;
     const filter = hiddenFilter(hidden);
     [COLLARS, COLLAR_RIMS, TRACES].forEach((layer) => map.setFilter(layer, filter));
+    clearHoverRef.current();
     redrawLabels();
   }, [ready, hidden, redrawLabels]);
 

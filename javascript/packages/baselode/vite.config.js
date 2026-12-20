@@ -34,6 +34,9 @@ export default defineConfig({
         'three',
         /^three\//,
         'three-viewport-gizmo',
+        // Never imported (apps pass it to setBaselodeMapLibre); external so
+        // the package check would see an import rather than a bundled copy.
+        'maplibre-gl',
         'papaparse',
         'plotly.js-dist-min',
         'zod'

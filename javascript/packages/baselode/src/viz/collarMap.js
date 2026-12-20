@@ -181,8 +181,12 @@ function sizing(collars, sizeBy) {
   if (!sizeBy) return () => DEFAULT_RADIUS;
   const values = collars.map((collar) => asNumeric(collar?.[sizeBy])).filter((value) => value != null);
   if (!values.length) return () => DEFAULT_RADIUS;
-  const low = Math.min(...values);
-  const high = Math.max(...values);
+  let low = Infinity;
+  let high = -Infinity;
+  values.forEach((value) => {
+    if (value < low) low = value;
+    if (value > high) high = value;
+  });
   return (collar) => {
     const value = asNumeric(collar?.[sizeBy]);
     if (value == null) return MIN_RADIUS;
@@ -194,6 +198,29 @@ function sizing(collars, sizeBy) {
 
 function finitePair(x, y) {
   return Number.isFinite(x) && Number.isFinite(y);
+}
+
+// A coordinate as a number: missing and blank values are NaN, not 0.
+function coordinate(value) {
+  if (value == null || typeof value === 'boolean' || (typeof value === 'string' && !value.trim())) return NaN;
+  return Number(value);
+}
+
+function wrapLongitude(longitude) {
+  if (longitude >= -180 && longitude <= 180) return longitude;
+  return ((((longitude + 180) % 360) + 360) % 360) - 180;
+}
+
+// Each vertex moved by whole turns to sit next to the one before, so a
+// line across the antimeridian is drawn short, not around the world.
+function unwrapLine(line) {
+  const out = [];
+  line.forEach(([longitude, latitude]) => {
+    const previous = out[out.length - 1];
+    const turns = previous ? Math.round((previous[0] - longitude) / 360) : 0;
+    out.push([longitude + 360 * turns, latitude]);
+  });
+  return out;
 }
 
 function onEarth([longitude, latitude]) {
@@ -257,7 +284,7 @@ export function prepareCollarMap({ collars = [], crs, colorBy, colourMap, sizeBy
   const geographic = isGeographic(source);
   const candidates = [];
   collars.forEach((collar, row) => {
-    if (collar && finitePair(Number(collar.x), Number(collar.y))) candidates.push({ collar, row });
+    if (collar && finitePair(coordinate(collar.x), coordinate(collar.y))) candidates.push({ collar, row });
   });
   if (crs == null && candidates.some(({ collar }) => Math.abs(collar.x) > 180 || Math.abs(collar.y) > 90)) {
     return { error: 'These collar coordinates look like eastings and northings. Give their coordinate system as crs, for example EPSG:28350 for MGA zone 50.' };
@@ -280,7 +307,7 @@ export function prepareCollarMap({ collars = [], crs, colorBy, colourMap, sizeBy
   let south = Infinity;
   let north = -Infinity;
   const include = ([longitude, latitude]) => {
-    longitudes.push(longitude);
+    longitudes.push(wrapLongitude(longitude));
     south = Math.min(south, latitude);
     north = Math.max(north, latitude);
   };
@@ -301,9 +328,9 @@ export function prepareCollarMap({ collars = [], crs, colorBy, colourMap, sizeBy
     const holeId = String(trace?.holeId);
     const style = styleByHole.get(holeId);
     if (!style) return;
-    const points = (trace.path || []).filter((point) => Array.isArray(point) && finitePair(Number(point[0]), Number(point[1])));
-    const line = transformPoints(source, GEOGRAPHIC, points.map((point) => [Number(point[0]), Number(point[1])]))
-      .filter(onEarth);
+    const points = (trace.path || []).filter((point) => Array.isArray(point) && finitePair(coordinate(point[0]), coordinate(point[1])));
+    const line = unwrapLine(transformPoints(source, GEOGRAPHIC, points.map((point) => [coordinate(point[0]), coordinate(point[1])]))
+      .filter(onEarth));
     if (line.length < 2) return;
     traceFeatures.push({
       type: 'Feature',

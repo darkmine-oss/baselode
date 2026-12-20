@@ -146,6 +146,23 @@ export function toolUiEventProps(kind, toolIdentity, options) {
  *
  * @throws {TypeError} For anything else.
  */
+// A callback in widgetProps and the same event's handler both run.
+function withHostCallbacks(eventProps, hostProps) {
+  if (!hostProps || !eventProps) return eventProps;
+  const merged = { ...eventProps };
+  Object.keys(eventProps).forEach((name) => {
+    const own = hostProps[name];
+    const handler = eventProps[name];
+    if (typeof own === 'function' && typeof handler === 'function') {
+      merged[name] = (...args) => {
+        own(...args);
+        handler(...args);
+      };
+    }
+  });
+  return merged;
+}
+
 export function checkWidgetProps(widgetProps) {
   if (widgetProps === undefined) return;
   const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -217,7 +234,7 @@ export function BaselodeToolUiResultView({
       {/* Keyed by the result id: a different result starts the widget
           afresh (zoom, selected tracks, camera); the same id keeps them. */}
       {/* The host's props (widgetProps) win over the result's own. */}
-      <contract.Component key={parsed.data.id} {...parsed.data} {...hostProps} {...eventProps} />
+      <contract.Component key={parsed.data.id} {...parsed.data} {...hostProps} {...withHostCallbacks(eventProps, hostProps)} />
     </BaselodeToolErrorBoundary>
   );
 }
