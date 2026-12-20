@@ -105,7 +105,7 @@ async function render(props = {}) {
     );
   });
   const map = maps.at(-1);
-  if (map) await act(async () => map.fire('load'));
+  if (map) await act(async () => map.fire('style.load'));
   return { renderer, map };
 }
 
@@ -191,7 +191,7 @@ describe('collar map Tool UI', () => {
       );
     });
     const hosted = maps.at(-1);
-    await act(async () => hosted.fire('load'));
+    await act(async () => hosted.fire('style.load'));
     await act(async () => hosted.fire('click', 'baselode-collars', CLICK_H2));
     expect(own).toHaveBeenCalledTimes(1);
     expect(onEvent).toHaveBeenCalledTimes(1);
@@ -218,9 +218,15 @@ describe('collar map Tool UI', () => {
     expect(east).toBe(-179.999);
     // Only A's trace, drawn across the meridian rather than around the world.
     expect(fiji.traces.features.map((feature) => feature.geometry.coordinates[1][0])).toEqual([180.001]);
-    // A missing coordinate leaves the collar out rather than placing it at 0.
-    const gap = prepareCollarMap({ collars: [{ id: 'A', x: 121.5, y: -30.7 }, { id: 'B', x: null, y: -30.8 }] });
-    expect(gap.skipped).toBe(1);
+    // A missing or impossible coordinate leaves the collar out rather than
+    // placing it at 0 or rejecting the map.
+    const gap = prepareCollarMap({
+      collars: [{ id: 'A', x: 121.5, y: -30.7 }, { id: 'B', x: null, y: -30.8 }, { id: 'C', x: -999, y: -999 }],
+    });
+    expect(gap.skipped).toBe(2);
+    // Text that reads as a number stays a category.
+    const text = prepareCollarMap({ collars: [{ id: 'A', x: 121.5, y: -30.7, zone: '01' }, { id: 'B', x: 121.6, y: -30.7, zone: '1' }], colorBy: 'zone' });
+    expect(text.legend.items.map((item) => item.label)).toEqual(['01', '1']);
   });
 
   it('rejects a result that repeats a collar id', () => {

@@ -7,7 +7,7 @@
 // setBaselodeMapLibre. The contract registry loads this module only when a
 // collar map is shown (see lazyToolUi.jsx).
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   collarMapStyle,
   prepareCollarMap,
@@ -180,9 +180,12 @@ export function BaselodeCollarMapToolUI({
   const labelCanvasRef = useRef(null);
   const mapRef = useRef(null);
   const fittedRef = useRef(null);
+  const sentRef = useRef(null);
+  const tooltipRef = useRef(null);
   const clearHoverRef = useRef(() => setHover(null));
   const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState(null);
+  const failedStyleRef = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [hover, setHover] = useState(null);
   const [credits, setCredits] = useState([]);
@@ -200,6 +203,14 @@ export function BaselodeCollarMapToolUI({
   const backgroundRef = useRef(background);
   backgroundRef.current = background;
   const style = useMemo(() => collarMapStyle(basemap, backgroundRef.current), [basemap]);
+
+  // Another basemap from the host replaces one that failed to load.
+  useEffect(() => {
+    if (failedStyleRef.current !== null && failedStyleRef.current !== style) {
+      failedStyleRef.current = null;
+      setFailure(null);
+    }
+  }, [style]);
 
   // A new legend starts with every entry shown.
   const legendItems = prepared.legend?.items;
@@ -258,9 +269,6 @@ export function BaselodeCollarMapToolUI({
         dragRotate: false,
         pitchWithRotate: false,
         touchPitch: false,
-        // Scrolling the chat must not zoom the map; a click on it turns
-        // wheel zoom on until the pointer leaves.
-        scrollZoom: false,
       });
     } catch (error) {
       setFailure('This browser could not draw the map (it needs WebGL).');
@@ -277,12 +285,13 @@ export function BaselodeCollarMapToolUI({
       setCredits((current) => (current.join('\n') === next.join('\n') ? current : next));
     };
 
+    // The collars go on as soon as the style is ready, without waiting
+    // for basemap tiles.
     map.on('style.load', () => {
-      styleLoaded = true;
-    });
-    map.on('load', () => {
+      if (styleLoaded) return;
       styleLoaded = true;
       const { prepared: current } = latest.current;
+      sentRef.current = current;
       map.addSource(TRACES, { type: 'geojson', data: current.traces });
       map.addSource(COLLARS, { type: 'geojson', data: current.collars });
       map.addLayer({
@@ -317,6 +326,7 @@ export function BaselodeCollarMapToolUI({
       showCredits();
       setReady(true);
     });
+    map.on('load', showCredits);
     map.on('sourcedata', (event) => {
       if (event?.sourceDataType === 'metadata') showCredits();
     });
@@ -324,6 +334,7 @@ export function BaselodeCollarMapToolUI({
     // loaded, a failed sprite, glyph or tile leaves only a gap.
     map.on('error', (event) => {
       if (!styleLoaded && !event?.sourceId && !event?.tile) {
+        failedStyleRef.current = style;
         setFailure('The basemap could not be loaded.');
       }
     });
@@ -366,22 +377,21 @@ export function BaselodeCollarMapToolUI({
       latest.current.onHoleClick?.({ holeId: String(found.collar.id), x: found.collar.x, y: found.collar.y });
     });
     map.on('click', (event) => {
-      map.scrollZoom.enable();
-      const onCollar = map.queryRenderedFeatures?.(event.point, { layers: [COLLARS] })?.length;
+      const onCollar = map.getLayer(COLLARS)
+        && map.queryRenderedFeatures?.(event.point, { layers: [COLLARS] })?.length;
       if (!onCollar) clearHover();
     });
-    const stopWheelZoom = () => map.scrollZoom.disable();
-    container.addEventListener('mouseleave', stopWheelZoom);
     // The credits fold away once the user moves the map.
     const fold = (event) => {
       if (event?.originalEvent) setCreditsOpen(false);
     };
     map.on('dragstart', fold);
     map.on('zoomstart', fold);
+    map.on('wheel', fold);
 
     return () => {
-      container.removeEventListener('mouseleave', stopWheelZoom);
       mapRef.current = null;
+      sentRef.current = null;
       setReady(false);
       setHover(null);
       map.remove();
@@ -395,10 +405,11 @@ export function BaselodeCollarMapToolUI({
   // their extent changed.
   useEffect(() => {
     const map = mapRef.current;
-    if (!ready || !map || prepared.error) return;
+    if (!ready || !map || prepared.error || sentRef.current === prepared) return;
+    sentRef.current = prepared;
     map.getSource(COLLARS)?.setData(prepared.collars);
     map.getSource(TRACES)?.setData(prepared.traces);
-    setHover(null);
+    clearHoverRef.current();
     if (!sameBounds(prepared.bounds, fittedRef.current)) fit(false);
     redrawLabels();
   }, [ready, prepared, fit, redrawLabels]);
@@ -435,12 +446,22 @@ export function BaselodeCollarMapToolUI({
   }, []);
 
   const hoveredCollar = hover ? collars[hover.row] : null;
-  // The tooltip opens away from the edges it is near.
-  const viewport = viewportRef.current;
-  const tooltipShift = hover && viewport
-    ? `translate(${hover.x > viewport.clientWidth * 0.6 ? 'calc(-100% - 12px)' : '12px'}, ${
-      hover.y > viewport.clientHeight * 0.55 ? 'calc(-100% - 12px)' : '12px'})`
-    : undefined;
+  // The tooltip opens beside the collar, on whichever side it fits, and
+  // stays inside the map.
+  useLayoutEffect(() => {
+    const tooltip = tooltipRef.current;
+    const viewport = viewportRef.current;
+    if (!hover || !tooltip?.style || !viewport) return;
+    const place = (at, size, room) => {
+      const after = at + 12;
+      const before = at - 12 - size;
+      const start = after + size <= room - 4 || before < 4 ? after : before;
+      return Math.max(4, Math.min(start, room - size - 4));
+    };
+    tooltip.style.left = `${place(hover.x, tooltip.offsetWidth, viewport.clientWidth)}px`;
+    tooltip.style.top = `${place(hover.y, tooltip.offsetHeight, viewport.clientHeight)}px`;
+  }, [hover]);
+
   const message = prepared.error || failure
     || (maplibregl ? null : 'Collar maps need MapLibre: the app passes it to setBaselodeMapLibre (see the Baselode guide).');
   const skippedNote = !prepared.error && prepared.skipped
@@ -506,8 +527,8 @@ export function BaselodeCollarMapToolUI({
             )}
             {hoveredCollar && (
               <div
+                ref={tooltipRef}
                 className="baselode-tool-collar-map__tooltip"
-                style={{ left: hover.x, top: hover.y, transform: tooltipShift }}
                 role="tooltip"
               >
                 <strong>{String(hoveredCollar.id)}</strong>

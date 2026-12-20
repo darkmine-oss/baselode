@@ -633,6 +633,18 @@ def test_collar_map_builder_chooses_coordinates_it_can_place():
                             "northing": [6500000.0, None, None], "crs": "EPSG:28350",
                             "longitude": [117.0, 117.1, 117.2], "latitude": [-31.0, -31.1, -31.2]})
     assert len(builders.collar_map_payload(partial)["collars"]) == 3
+    # Eastings that convert badly lose to longitude and latitude that all place.
+    failing = partial.assign(easting=[530000.0, 99999999.0, 530100.0], northing=[180000.0, 99999999.0, 180100.0],
+                             crs="EPSG:27700")
+    assert len(builders.collar_map_payload(failing)["collars"]) == 3
+
+
+def test_collar_map_builder_matches_numeric_trace_ids():
+    collars = pd.DataFrame({"hole_id": [1], "longitude": [117.0], "latitude": [-31.0]})
+    traces = pd.DataFrame({"hole_id": [1, 1, None], "longitude": [117.0, 117.001, 117.002],
+                           "latitude": [-31.0, -31.001, -31.002]})
+    payload = builders.collar_map_payload(collars, traces=traces)
+    assert [(trace["holeId"], len(trace["path"])) for trace in payload["traces"]] == [("1", 2)]
     # No eastings matched (a failed coordinate join): longitude and latitude are used.
     unmatched = pd.DataFrame({"hole_id": ["A"], "easting": [None], "northing": [None],
                               "longitude": [121.5], "latitude": [-30.7]})

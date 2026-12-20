@@ -106,7 +106,8 @@ function isNumericColumn(rows, column) {
   for (const row of rows) {
     const value = row?.[column];
     if (!present(value)) continue;
-    if (typeof value === 'boolean' || asNumeric(value) == null) return false;
+    // Text stays text, even when it reads as a number ("01" and "1").
+    if (typeof value !== 'number' || !Number.isFinite(value)) return false;
     any = true;
   }
   return any;
@@ -286,14 +287,14 @@ export function prepareCollarMap({ collars = [], crs, colorBy, colourMap, sizeBy
   collars.forEach((collar, row) => {
     if (collar && finitePair(coordinate(collar.x), coordinate(collar.y))) candidates.push({ collar, row });
   });
-  if (crs == null && candidates.some(({ collar }) => Math.abs(collar.x) > 180 || Math.abs(collar.y) > 90)) {
-    return { error: 'These collar coordinates look like eastings and northings. Give their coordinate system as crs, for example EPSG:28350 for MGA zone 50.' };
-  }
   const positions = transformPoints(source, GEOGRAPHIC, candidates.map(({ collar }) => [Number(collar.x), Number(collar.y)]));
   // Colours, sizes and the legend come from the collars that are drawn.
   const placed = candidates
     .map((candidate, index) => ({ ...candidate, position: positions[index] }))
     .filter(({ position }) => onEarth(position));
+  if (!placed.length && crs == null && candidates.length) {
+    return { error: 'These collar coordinates look like eastings and northings. Give their coordinate system as crs, for example EPSG:28350 for MGA zone 50.' };
+  }
   if (!placed.length) {
     return { error: geographic
       ? 'None of the collars has a longitude and latitude on the map. If x and y are eastings and northings, give their coordinate system as crs.'

@@ -901,6 +901,30 @@ def _finite_pairs(frame, x, y):
     return pd.Series(np.isfinite(xs) & np.isfinite(ys), index=frame.index)
 
 
+def _placeable(frame, x, y, crs):
+    """How many rows have x and y that land on the map in the given CRS."""
+    usable = _finite_pairs(frame, x, y)
+    xs = pd.to_numeric(frame.loc[usable, x]).to_numpy(dtype=float)
+    ys = pd.to_numeric(frame.loc[usable, y]).to_numpy(dtype=float)
+    if crs is not None:
+        try:
+            transformer = pyproj.Transformer.from_crs(_parse_crs(crs), "EPSG:4326", always_xy=True)
+        except ValueError:
+            return 0
+        xs, ys = transformer.transform(xs, ys)
+        xs, ys = np.asarray(xs, dtype=float), np.asarray(ys, dtype=float)
+    return int((np.isfinite(xs) & np.isfinite(ys) & (np.abs(xs) <= 180) & (np.abs(ys) <= 90)).sum())
+
+
+def _id_text(values):
+    """Hole ids as text; whole numbers a column holds as floats lose the .0."""
+    def text(value):
+        if isinstance(value, (float, np.floating)) and float(value).is_integer():
+            return str(int(value))
+        return str(value)
+    return values.map(text, na_action="ignore")
+
+
 def _looks_projected(frame, x, y):
     usable = _finite_pairs(frame, x, y)
     xs = pd.to_numeric(frame.loc[usable, x])
@@ -924,10 +948,14 @@ def _collar_columns(frame, x, y, crs):
     if x is None:
         has_projected = {easting, northing} <= columns
         has_geographic = {longitude, latitude} <= columns
-        projected = int(_finite_pairs(frame, easting, northing).sum()) if has_projected else 0
-        geographic = int(_finite_pairs(frame, longitude, latitude).sum()) if has_geographic else 0
-        known = crs is not None or _frame_crs(frame) is not None
-        if has_projected and (not has_geographic or (known and projected >= geographic) or not geographic):
+        projected_crs = crs if crs is not None else _frame_crs(frame)
+        geographic = _placeable(frame, longitude, latitude, None) if has_geographic else 0
+        # Without a crs, eastings can't be placed; with one, compare the
+        # collars each pair places once converted.
+        projected = (_placeable(frame, easting, northing, projected_crs)
+                     if has_projected and projected_crs is not None else 0)
+        if has_projected and (not has_geographic or (projected_crs is not None and projected >= geographic)
+                              or (not geographic and not _finite_pairs(frame, longitude, latitude).any())):
             x, y = easting, northing
         elif has_geographic:
             x, y = longitude, latitude
@@ -961,9 +989,10 @@ def _trace_paths(traces, hole_column, x, y, hole_ids, max_trace_points, convert)
     rows = traces.loc[_finite_pairs(traces, x, y), [hole_column, x, y]].copy()
     rows[x] = pd.to_numeric(rows[x]).astype(float)
     rows[y] = pd.to_numeric(rows[y]).astype(float)
-    rows = rows[rows[hole_column].notna() & rows[hole_column].astype(str).isin(hole_ids)]
+    rows[hole_column] = _id_text(rows[hole_column])
+    rows = rows[rows[hole_column].notna() & rows[hole_column].isin(hole_ids)]
     paths = []
-    for hole_id, group in rows.groupby(rows[hole_column].astype(str), sort=False):
+    for hole_id, group in rows.groupby(rows[hole_column], sort=False):
         path = [[px, py] for px, py in convert(group[x].to_numpy(), group[y].to_numpy())
                 if np.isfinite(px) and np.isfinite(py)]
         if len(path) >= 2:
@@ -1086,7 +1115,7 @@ def collar_map_payload(collars, x=None, y=None, crs=None, *, hole_id=None, color
     blank = ids.isna() | ids.astype(str).str.strip().eq("")
     if blank.any():
         raise ValueError(f"{int(blank.sum())} collars have no hole id")
-    ids = ids.astype(str)
+    ids = _id_text(ids)
     repeated = sorted(set(ids[ids.duplicated()]))
     if repeated:
         raise ValueError(f"hole ids appear more than once: {', '.join(repeated[:5])}")

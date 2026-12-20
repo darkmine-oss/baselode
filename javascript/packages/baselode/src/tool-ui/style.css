@@ -732,8 +732,8 @@
 .baselode-tool-collar-map__tooltip {
   position: absolute;
   z-index: 1;
-  min-width: 140px;
-  max-width: 260px;
+  min-width: min(140px, calc(100% - 8px));
+  max-width: min(260px, calc(100% - 8px));
   padding: 8px 10px;
   border: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
   border-radius: 8px;
