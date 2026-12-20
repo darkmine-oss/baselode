@@ -159,7 +159,7 @@ const SECTION_TRACKS = [
 // Collars on a made-up prospect, in MGA zone 51 (GDA94) eastings and
 // northings: an RC grid, with the three section holes drilled as inclined
 // diamond holes along its centre line.
-const PROSPECT_ORIGIN = [352400, 6597200];
+const PROSPECT_ORIGIN = [384200, 6612400];
 const PROSPECT_COLLARS = [];
 for (let row = 0; row < 4; row += 1) {
   for (let column = 0; column < 5; column += 1) {
