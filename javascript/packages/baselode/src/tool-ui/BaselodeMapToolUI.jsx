@@ -43,9 +43,9 @@ const LAYER_FILTERS = {
   [POINTS]: POINT_FILTER,
 };
 const HOVER = ['boolean', ['feature-state', 'hover'], false];
-// Points shrink as the map zooms out, so thousands stay apart at a
-// regional view: this share of their radius at each zoom.
-const POINT_SCALE = [[4, 0.4], [8, 0.6], [12, 1]];
+// Point edge width, and on hover.
+const POINT_EDGE = 1.5;
+const POINT_EDGE_HOVER = 2;
 
 /**
  * Whether *ref*'s element is in or near the viewport, latched once true.
@@ -142,17 +142,6 @@ function tooltipRows(feature, { geographic, colorBy, sizeBy, labelBy }) {
   return rows;
 }
 
-// A point's drawn radius at a zoom, as the points layer scales it.
-function radiusAt(radius, zoom) {
-  if (zoom <= POINT_SCALE[0][0]) return radius * POINT_SCALE[0][1];
-  for (let step = 1; step < POINT_SCALE.length; step += 1) {
-    const [z1, s1] = POINT_SCALE[step];
-    const [z0, s0] = POINT_SCALE[step - 1];
-    if (zoom <= z1) return radius * (s0 + ((zoom - z0) / (z1 - z0)) * (s1 - s0));
-  }
-  return radius;
-}
-
 // Point names beside the points, on a canvas over the map, skipping any
 // label that would overlap one already drawn.
 function drawLabels(map, canvas, features, hidden, { ink, panel, font }) {
@@ -177,7 +166,6 @@ function drawLabels(map, canvas, features, hidden, { ink, panel, font }) {
   const placed = [];
   // MapLibre draws a point on the world copy nearest the view's centre.
   const centre = map.getCenter?.()?.lng ?? 0;
-  const zoom = map.getZoom?.() ?? POINT_SCALE.at(-1)[0];
   features.forEach((feature) => {
     const { label, legendKey, radius } = feature.properties;
     if (!label || hidden.has(legendKey)) return;
@@ -188,7 +176,7 @@ function drawLabels(map, canvas, features, hidden, { ink, panel, font }) {
     // and clear of other labels.
     positions.forEach(([longitude, latitude]) => {
       const point = map.project([longitude + 360 * Math.round((centre - longitude) / 360), latitude]);
-      const left = point.x + radiusAt(radius, zoom) + 3;
+      const left = point.x + radius + 3;
       const box = { left, right: left + labelWidth, top: point.y - 7, bottom: point.y + 7 };
       if (box.right < 0 || box.left > width || box.bottom < 0 || box.top > height) return;
       if (placed.some((other) => box.left < other.right && box.right > other.left
@@ -383,15 +371,10 @@ export function BaselodeMapToolUI({
         source: SOURCE,
         filter: POINT_FILTER,
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'],
-            ...POINT_SCALE.flatMap(([zoom, share]) => [zoom, ['*', ['get', 'radius'], share]])],
+          'circle-radius': ['get', 'radius'],
           'circle-color': ['get', 'colour'],
           'circle-stroke-color': pointEdge(latest.current.palette),
-          // Zoom may only lead an expression, so hover is checked per stop.
-          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'],
-            4, ['case', HOVER, 2, ['*', ['get', 'edge'], 0.5]],
-            8, ['case', HOVER, 2, ['*', ['get', 'edge'], 1]],
-            10, ['case', HOVER, 2, ['*', ['get', 'edge'], 1.5]]],
+          'circle-stroke-width': ['case', HOVER, POINT_EDGE_HOVER, POINT_EDGE],
         },
       });
       // The result may have changed while the style loaded.

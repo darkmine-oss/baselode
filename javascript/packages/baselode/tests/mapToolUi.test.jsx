@@ -315,17 +315,17 @@ describe('map Tool UI', () => {
     expect(stacked.coincident).toBe(true);
   });
 
-  it('draws smaller points with finer edges once points crowd the map', () => {
+  it('draws points at one size however many there are', () => {
     const points = (count) => ({
       type: 'FeatureCollection',
       features: Array.from({ length: count }, (_, index) => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [121 + index / 1e4, -30] }, properties: {},
       })),
     });
-    const few = prepareFeatureMap({ data: points(2), crowdPoints: 2 }).features.features[0].properties;
-    const many = prepareFeatureMap({ data: points(8), crowdPoints: 2 }).features.features[0].properties;
-    expect(many.radius).toBeLessThan(few.radius);
-    expect(many.edge).toBeLessThan(few.edge);
+    const few = prepareFeatureMap({ data: points(2) }).features.features[0].properties;
+    const many = prepareFeatureMap({ data: points(5000) }).features.features[0].properties;
+    expect(few.radius).toBe(5);
+    expect(many.radius).toBe(5);
   });
 
   it('has no zoom buttons, and keeps tile credits folded until asked', async () => {
@@ -474,14 +474,12 @@ describe('map Tool UI', () => {
     inner.forEach(([longitude]) => expect(longitude).toBeGreaterThan(180));
   });
 
-  it('counts each position of a MultiPoint as a point when crowding and labelling', () => {
+  it('counts each position of a MultiPoint as a point', () => {
     const positions = [[121.5, -30.7], [121.6, -30.7], [121.7, -30.7], [121.8, -30.7]];
-    const multi = prepareFeatureMap({ data: [{ type: 'Feature', geometry: { type: 'MultiPoint', coordinates: positions } }], crowdPoints: 2 });
-    const single = prepareFeatureMap({ data: positions.map(([x, y], at) => point(`P${at}`, x, y)), crowdPoints: 2 });
+    const multi = prepareFeatureMap({ data: [{ type: 'Feature', geometry: { type: 'MultiPoint', coordinates: positions } }] });
+    const single = prepareFeatureMap({ data: positions.map(([x, y], at) => point(`P${at}`, x, y)) });
     expect(multi.points).toBe(4);
     expect(single.points).toBe(4);
-    expect(multi.features.features[0].properties.radius).toBeCloseTo(single.features.features[0].properties.radius, 6);
-    expect(multi.features.features[0].properties.edge).toBeLessThan(1);
   });
 
   it('draws in the colours and font the app set', async () => {
