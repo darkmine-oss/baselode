@@ -25,6 +25,8 @@ const NO_VALUE_KEY = '\u0000none';
 const DEFAULT_RADIUS = 5;
 const MIN_RADIUS = 4;
 const MAX_RADIUS = 12;
+const CROWD_POINTS = 500;
+const MIN_CROWD_SCALE = 0.45;
 
 /**
  * Basemaps the map can draw by name. Every tile service asks for a credit;
@@ -368,6 +370,9 @@ export function prepareFeatureMap({ data, crs, colorBy, colourMap, color, sizeBy
   const { colourOf, legend } = colouring(rows, colorBy, colourMap, color || DEFAULT_COLOUR);
   const pointRows = placed.filter(({ feature }) => POINT_TYPES.has(feature.geometry.type)).map(({ feature }) => propertiesOf(feature));
   const radiusOf = sizing(pointRows, sizeBy);
+  // Crowded maps draw smaller points with finer edges, so thousands of
+  // points stay apart: full size up to 500 points, down to 45% by 2,500.
+  const crowding = pointRows.length <= CROWD_POINTS ? 1 : Math.max(MIN_CROWD_SCALE, Math.sqrt(CROWD_POINTS / pointRows.length));
   const longitudes = [];
   let south = Infinity;
   let north = -Infinity;
@@ -386,7 +391,8 @@ export function prepareFeatureMap({ data, crs, colorBy, colourMap, color, sizeBy
     const point = POINT_TYPES.has(feature.geometry.type);
     const out = { index, colour, legendKey };
     if (point) {
-      out.radius = radiusOf(properties);
+      out.radius = radiusOf(properties) * crowding;
+      out.edge = crowding;
       out.label = labelText(labelBy ? properties[labelBy] : feature.id);
       positions.forEach(([longitude, latitude]) => {
         const key = `${longitude},${latitude}`;

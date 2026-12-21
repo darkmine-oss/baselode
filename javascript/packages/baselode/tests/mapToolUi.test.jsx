@@ -232,6 +232,19 @@ describe('map Tool UI', () => {
     expect(stacked.coincident).toBe(true);
   });
 
+  it('draws smaller points with finer edges when there are thousands', () => {
+    const points = (count) => ({
+      type: 'FeatureCollection',
+      features: Array.from({ length: count }, (_, index) => ({
+        type: 'Feature', geometry: { type: 'Point', coordinates: [121 + index / 1e4, -30] }, properties: {},
+      })),
+    });
+    const few = prepareFeatureMap({ data: points(10) }).features.features[0].properties;
+    const many = prepareFeatureMap({ data: points(5000) }).features.features[0].properties;
+    expect(many.radius).toBeLessThan(few.radius);
+    expect(many.edge).toBeLessThan(few.edge);
+  });
+
   it('has no zoom buttons, and keeps tile credits folded until asked', async () => {
     const { renderer, map } = await render();
     const buttons = renderer.root.findAll((node) => node.type === 'button').map((button) => button.props['aria-label']);
