@@ -970,10 +970,11 @@ def _clean_geometry(geometry):
     Returns
     -------
     dict or None
-        Rings are closed (the first position repeated at the end when it
-        is not).  None for a missing or empty geometry, a position without
-        finite x and y, a line of fewer than two positions or a ring of
-        fewer than four.
+        Positions repeated straight after themselves in a line or ring are
+        dropped, and rings are closed (the first position repeated at the
+        end when it is not).  None for a missing or empty geometry, a
+        position without finite x and y, a line of fewer than two positions
+        or a ring of fewer than four.
     """
     if not isinstance(geometry, dict) or geometry.get("type") not in _GEOMETRY_DEPTH:
         return None
@@ -988,6 +989,9 @@ def _clean_geometry(geometry):
         children = [walk(child, depth - 1) for child in node]
         if any(child is None for child in children):
             return None
+        if depth == 1 and kind not in ("MultiPoint",):
+            # A position repeated straight after itself adds nothing.
+            children = [child for at, child in enumerate(children) if not at or child != children[at - 1]]
         if depth == ring_depth:
             if children[0] != children[-1]:
                 children.append(list(children[0]))
@@ -1213,13 +1217,17 @@ def _feature_list(data):
 def _scalar_properties(properties, dropped):
     """Properties the widget can show: text, numbers, booleans and None.
 
-    Names of properties left out (lists, dicts, ...) are added to *dropped*.
+    Whole numbers beyond JavaScript's safe range become text.  Names of
+    properties left out (lists, dicts, ...) are added to *dropped*.
     """
     if not isinstance(properties, dict):
         return {}
     out = {}
     for key, value in properties.items():
         value = json_value(value)
+        if isinstance(value, int) and not isinstance(value, bool) and abs(value) > _MAX_SAFE_INTEGER:
+            # Kept as text, so two such values stay two in the browser.
+            value = str(value)
         if value is None or isinstance(value, (bool, int, float, str)):
             out[str(key)] = value
         else:
@@ -1245,25 +1253,67 @@ def _feature_id(value):
     return None
 
 
+def _without_empty_holes(geometry):
+    """A Polygon or MultiPolygon without empty interior rings."""
+    if geometry.geom_type == "MultiPolygon":
+        return shapely.geometry.MultiPolygon([_without_empty_holes(part) for part in geometry.geoms])
+    if geometry.is_empty or not any(ring.is_empty for ring in geometry.interiors):
+        return geometry
+    return shapely.geometry.Polygon(geometry.exterior, [ring for ring in geometry.interiors if not ring.is_empty])
+
+
+def _active_geometries(frame):
+    """The frame's active geometries, a row without one taking a geometry
+    from another column.
+
+    ``pandas.concat`` of frames whose geometry columns are named
+    differently, such as collar points (``_geometry`` when the collars had
+    a ``geometry`` column) and trace lines (``geometry``), leaves each row's
+    geometry in its own frame's column.  Geometry columns in another crs
+    are not used.
+    """
+    geometries = np.asarray(frame.geometry.array, dtype=object).copy()
+    for column in frame.columns:
+        missing = shapely.is_missing(geometries)
+        if not missing.any():
+            break
+        if column == frame.geometry.name:
+            continue
+        values = frame[column]
+        if isinstance(values.dtype, geopandas.array.GeometryDtype):
+            if values.crs is not None and frame.crs is not None and not values.crs.equals(frame.crs):
+                continue
+        elif values.dtype != object:
+            continue
+        values = np.asarray(values.array, dtype=object)
+        fill = missing & shapely.is_geometry(values)
+        geometries[fill] = values[fill]
+    return geometries
+
+
 def _frame_geometries(frame):
     """The frame's geometries in 2D, LinearRings as LineStrings, without
-    empty members of multipart geometries.
+    empty polygon holes or empty members of multipart geometries.
 
     Raises
     ------
     ValueError
         For geometries the map can't draw, such as GeometryCollection.
     """
-    kinds = set(frame.geom_type.dropna())
-    unsupported = sorted(kinds - set(_GEOMETRY_DEPTH) - {"LinearRing"})
-    if unsupported:
-        raise ValueError(f"the map draws points, lines and polygons, not {', '.join(unsupported)}; "
-                         "explode collections (GeoDataFrame.explode) or convert them first")
-    geometries = shapely.force_2d(np.asarray(frame.geometry.array, dtype=object))
+    geometries = shapely.force_2d(_active_geometries(frame))
     kinds = shapely.get_type_id(geometries)
+    # Type ids 0 to 6: points, lines, rings and polygons, single or multipart.
+    names = {geometry.geom_type for geometry in geometries[(kinds >= 0) & ~np.isin(kinds, range(7))]}
+    if names:
+        raise ValueError(f"the map draws points, lines and polygons, not {', '.join(sorted(names))}; "
+                         "explode collections (GeoDataFrame.explode) or convert them first")
     # Each ring on its own: rings of different lengths can't be stacked.
     for at in np.flatnonzero(kinds == 2):
         geometries[at] = shapely.LineString(shapely.get_coordinates(geometries[at]))
+    # Empty holes of a polygon are dropped.
+    holed = (kinds == 3) & (shapely.get_num_interior_rings(geometries) > 0)
+    for at in np.flatnonzero(holed | (kinds == 6)):
+        geometries[at] = _without_empty_holes(geometries[at])
     # Empty members of a multipart geometry are dropped; one left with
     # none is missing.
     for at in np.flatnonzero(np.isin(kinds, [4, 5, 6])):
@@ -1378,6 +1428,8 @@ def _frame_payload_features(frame, crs, id_column, columns, numeric, max_feature
         feature["properties"] = _scalar_properties(values, dropped)
         if feature["geometry"] is not None:
             features.append(feature)
+    if not features:
+        raise ValueError("nothing has a position to place on the map")
     return features, sent_crs, dropped
 
 

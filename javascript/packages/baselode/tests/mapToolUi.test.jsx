@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, create } from 'react-test-renderer';
-import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import { featureFilter, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 
 // The registry the result view reads also holds the Plotly widgets.
 vi.mock('plotly.js-dist-min', () => ({ default: { react: vi.fn(), purge: vi.fn(), Plots: { resize: vi.fn() } } }));
@@ -147,6 +147,16 @@ async function render(props = {}) {
 }
 
 const drawn = (map) => map.sources['baselode-features'].data.features;
+// Whether a layer's current filter lets MapLibre draw a feature: the filter
+// is evaluated as MapLibre does, on the feature as a vector tile holds it.
+const TILE_TYPES = { Point: 1, MultiPoint: 1, LineString: 2, MultiLineString: 2, Polygon: 3, MultiPolygon: 3 };
+const draws = (map, layer, feature) => featureFilter(map.filters[layer] ?? map.getLayer(layer).filter, `layers.${layer}.filter`)
+  .filter({ zoom: 10 }, {
+    type: TILE_TYPES[feature.geometry.type],
+    properties: feature.properties,
+    geometry: [[{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 0 }]],
+  });
+const LAYERS = ['baselode-fills', 'baselode-outlines', 'baselode-lines', 'baselode-line-hits', 'baselode-points'];
 const legendButtons = (renderer) => renderer.root.findAll(
   (node) => node.type === 'button' && node.props['aria-pressed'] !== undefined,
 );
@@ -181,25 +191,26 @@ describe('map Tool UI', () => {
   });
 
   it('gives uncoloured features the chosen colour, including those without a colorBy value', async () => {
-    const { map } = await render({ color: '#b4c49c' });
-    expect(new Set(drawn(map).map((feature) => feature.properties.colour))).toEqual(new Set(['#b4c49c']));
-    const { renderer, map: graded } = await render({ colorBy: 'au', color: '#b4c49c' });
+    const { map } = await render({ color: '#e0457b' });
+    expect(new Set(drawn(map).map((feature) => feature.properties.colour))).toEqual(new Set(['#e0457b']));
+    const { renderer, map: graded } = await render({ colorBy: 'au', color: '#e0457b' });
     const [, , line, polygon] = drawn(graded).map((feature) => feature.properties);
-    expect([line.colour, polygon.colour]).toEqual(['#b4c49c', '#b4c49c']);
+    expect([line.colour, polygon.colour]).toEqual(['#e0457b', '#e0457b']);
     const noValue = legendButtons(renderer).at(-1).findByProps({ className: 'baselode-tool-strip-log__chip-swatch' });
-    expect(noValue.props.style.backgroundColor).toBe('#b4c49c');
+    expect(noValue.props.style.backgroundColor).toBe('#e0457b');
   });
 
   it('hides a legend category from points, lines and polygons alike', async () => {
     const { renderer, map } = await render({ colorBy: 'type', colourMap: { DD: '#123456' } });
     expect(drawn(map)[1].properties.colour).toBe('#123456');
     const dd = legendButtons(renderer).find((button) => text(button) === 'DD');
+    const [rc, ddPoint, ddLine] = drawn(map);
+    const onSomeLayer = (feature) => LAYERS.some((layer) => draws(map, layer, feature));
+    expect(onSomeLayer(ddPoint) && onSomeLayer(ddLine)).toBe(true);
     await act(async () => dd.props.onClick());
-    const hides = ['!', ['in', ['get', 'legendKey'], ['literal', ['DD']]]];
-    ['baselode-points', 'baselode-lines', 'baselode-line-hits', 'baselode-outlines', 'baselode-fills'].forEach((layer) => {
-      expect(map.filters[layer][0]).toBe('all');
-      expect(map.filters[layer][2]).toEqual(hides);
-    });
+    expect(onSomeLayer(ddPoint)).toBe(false);
+    expect(onSomeLayer(ddLine)).toBe(false);
+    expect(onSomeLayer(rc)).toBe(true);
   });
 
   it('reports the clicked feature, preferring a point over the polygon under it', async () => {
@@ -403,6 +414,25 @@ describe('map Tool UI', () => {
     expect(onFeatureClick).toHaveBeenCalledWith(expect.objectContaining({ id: 'H9' }));
   });
 
+  it('keeps a ring closed across half-turn steps, and a hole inside a wide outer ring', () => {
+    const square = [[-90, 10], [90, 10], [90, 20], [-90, 20], [-90, 10]];
+    const [ring] = prepareFeatureMap({ data: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [square] } }] })
+      .features.features[0].geometry.coordinates;
+    expect(ring.at(-1)).toEqual(ring[0]);
+    const wide = [[-120, -10], [0, -10], [150, -10], [150, 10], [0, 10], [-120, 10], [-120, -10]];
+    const hole = [[110, -1], [112, -1], [112, 1], [110, -1]];
+    const [, inner] = prepareFeatureMap({ data: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [wide, hole] } }] })
+      .features.features[0].geometry.coordinates;
+    expect(inner[0][0]).toBe(110);
+  });
+
+  it('names and colours by a feature\'s own values only', async () => {
+    const plain = [{ type: 'Feature', id: 'P1', geometry: { type: 'Point', coordinates: [121, -30] }, properties: {} }];
+    const prepared = prepareFeatureMap({ data: plain, labelBy: 'constructor', colorBy: 'constructor' });
+    expect(prepared.features.features[0].properties.label).toBe('P1');
+    expect(prepared.legend.items.map((item) => item.label)).toEqual(['No value']);
+  });
+
   it('keeps a polygon\'s hole beside its outer ring across the antimeridian', () => {
     const shell = [[179.5, -17.5], [-179.5, -17.5], [-179.5, -16.5], [179.5, -16.5], [179.5, -17.5]];
     const hole = [[-179.9, -17.1], [-179.8, -17.1], [-179.8, -16.9], [-179.9, -17.1]];
@@ -424,11 +454,13 @@ describe('map Tool UI', () => {
 
   it('draws polygon outlines under lines, whatever the order of the features', async () => {
     const { map } = await render({ data: [DATA.features[3], DATA.features[2]] });
-    expect(map.layers.map((layer) => layer.id)).toEqual([
-      'baselode-fills', 'baselode-outlines', 'baselode-lines', 'baselode-line-hits', 'baselode-points']);
-    const shown = (layer, type) => map.layers.find((each) => each.id === layer).filter.flat(2).includes(type);
-    expect(shown('baselode-outlines', 'Polygon')).toBe(true);
-    expect(shown('baselode-lines', 'Polygon')).toBe(false);
+    expect(map.layers.map((layer) => layer.id)).toEqual(LAYERS);
+    const [polygon, line] = drawn(map);
+    // Bottom to top: a polygon fills and outlines under the lines.
+    expect(LAYERS.filter((layer) => draws(map, layer, polygon))).toEqual(['baselode-fills', 'baselode-outlines']);
+    expect(LAYERS.filter((layer) => draws(map, layer, line))).toEqual(['baselode-lines', 'baselode-line-hits']);
+    const point = { ...line, geometry: { type: 'Point' } };
+    expect(LAYERS.filter((layer) => draws(map, layer, point))).toEqual(['baselode-points']);
   });
 
   it('reports a click on another world copy at its longitude within ±180°', async () => {

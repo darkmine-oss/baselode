@@ -777,6 +777,42 @@ def test_point_features_keep_a_geometry_column_and_choose_placeable_columns():
     assert payload["data"]["features"][0]["properties"] == {"geometry": "vertical"}
 
 
+def test_collars_with_a_geometry_column_combine_with_their_traces():
+    collars = pd.DataFrame({"hole_id": ["A"], "geometry": ["vertical"], "longitude": [117.0], "latitude": [-31.0]})
+    traces = pd.DataFrame({"hole_id": ["A", "A"], "longitude": [117.0, 117.01], "latitude": [-31.0, -31.01]})
+    holes = pd.concat([builders.point_features(collars), builders.trace_lines(traces)])
+    features = builders.map_payload(holes)["data"]["features"]
+    assert [(feature["id"], feature["geometry"]["type"]) for feature in features] == [
+        ("A", "Point"), ("A", "LineString")]
+
+
+def test_map_builder_drops_repeated_positions_so_closed_lines_keep_their_shape():
+    a, b, c = [117.0, -31.0], [117.1, -31.0], [117.1, -31.1]
+    closed = [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": [a, a, a, b, c, a, a, a]}}]
+    path = builders.map_payload(closed, max_vertices=4)["data"]["features"][0]["geometry"]["coordinates"]
+    assert path == [a, b, c, a]
+
+
+def test_map_builder_drops_empty_holes_and_never_sends_an_empty_map():
+    holed = geopandas.GeoDataFrame(
+        geometry=[shapely.from_wkt("POLYGON ((117 -31, 117.1 -31, 117.1 -31.1, 117 -31), EMPTY)")], crs="EPSG:4326")
+    rings = builders.map_payload(holed)["data"]["features"][0]["geometry"]["coordinates"]
+    assert len(rings) == 1
+    # A polygon whose only ring is one position repeated has nothing to draw.
+    degenerate = geopandas.GeoDataFrame(
+        geometry=[shapely.from_wkt("LINESTRING (117 -31, 117 -31)")], crs="EPSG:4326")
+    with pytest.raises(ValueError, match="nothing has a position"):
+        builders.map_payload(degenerate)
+
+
+def test_map_builder_sends_large_whole_number_values_as_text():
+    frame = pd.DataFrame({"collar": [9007199254740992, 9007199254740993], "longitude": [117.0, 117.1],
+                          "latitude": [-31.0, -31.0], "depth": [12, 30]})
+    features = builders.map_payload(frame, label_by="collar", properties=["depth"])["data"]["features"]
+    assert [feature["properties"]["collar"] for feature in features] == ["9007199254740992", "9007199254740993"]
+    assert [feature["properties"]["depth"] for feature in features] == [12, 30]
+
+
 def test_map_builder_samples_only_features_it_can_draw(monkeypatch):
     usable = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [117 + i / 100, -31.0]}}
               for i in range(5)]

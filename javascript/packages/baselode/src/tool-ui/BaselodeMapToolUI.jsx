@@ -137,7 +137,8 @@ function tooltipRows(feature, { geographic, colorBy, sizeBy, labelBy }) {
   const properties = propertiesOf(feature);
   const keys = [colorBy, sizeBy, ...Object.keys(properties)]
     .filter((key, index, all) => key && key !== labelBy && all.indexOf(key) === index)
-    .filter((key) => scalar(properties[key]));
+    // Only the feature's own values: colorBy may name what it lacks.
+    .filter((key) => Object.hasOwn(properties, key) && scalar(properties[key]));
   keys.slice(0, MAX_TOOLTIP_PROPERTIES).forEach((key) => rows.push([key, formatValue(properties[key])]));
   return rows;
 }

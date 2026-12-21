@@ -98,6 +98,12 @@ export function styleAttributions(style) {
   return [...seen];
 }
 
+// A property the feature has itself: a name such as `constructor` must not
+// read what every object inherits.
+function own(properties, key) {
+  return properties && Object.hasOwn(properties, key) ? properties[key] : undefined;
+}
+
 function present(value) {
   return value != null && !(typeof value === 'string' && value.trim() === '');
 }
@@ -105,7 +111,7 @@ function present(value) {
 function isNumericColumn(rows, column) {
   let any = false;
   for (const row of rows) {
-    const value = row?.[column];
+    const value = own(row, column);
     if (!present(value)) continue;
     // Text stays text, even when it reads as a number ("01" and "1").
     if (typeof value !== 'number' || !Number.isFinite(value)) return false;
@@ -124,7 +130,7 @@ function colouring(collars, colorBy, colourMap, color) {
   const noValue = { key: NO_VALUE_KEY, label: 'No value', color: missingColour };
   if (isNumericColumn(collars, colorBy) && !colourMap) {
     const scale = buildEqualRangeColorScale(
-      collars.map((collar) => asNumeric(collar?.[colorBy])).filter((value) => value != null),
+      collars.map((collar) => asNumeric(own(collar, colorBy))).filter((value) => value != null),
       ASSAY_COLOR_PALETTE_10,
     );
     // Bins sharing one value range (all features equal) show once.
@@ -132,7 +138,7 @@ function colouring(collars, colorBy, colourMap, color) {
     const used = new Set();
     let missing = false;
     const colourOf = (collar) => {
-      const value = asNumeric(collar?.[colorBy]);
+      const value = asNumeric(own(collar, colorBy));
       const index = value == null ? -1 : getEqualRangeBinIndex(value, scale);
       if (index < 0) {
         missing = true;
@@ -157,7 +163,7 @@ function colouring(collars, colorBy, colourMap, color) {
   const seen = new Set();
   let missing = false;
   const colourOf = (collar) => {
-    const value = collar?.[colorBy];
+    const value = own(collar, colorBy);
     if (!present(value)) {
       missing = true;
       return [missingColour, NO_VALUE_KEY];
@@ -183,7 +189,7 @@ function colouring(collars, colorBy, colourMap, color) {
 // Radius in pixels per point: area grows with the value.
 function sizing(collars, sizeBy) {
   if (!sizeBy) return () => DEFAULT_RADIUS;
-  const values = collars.map((collar) => asNumeric(collar?.[sizeBy])).filter((value) => value != null);
+  const values = collars.map((collar) => asNumeric(own(collar, sizeBy))).filter((value) => value != null);
   if (!values.length) return () => DEFAULT_RADIUS;
   let low = Infinity;
   let high = -Infinity;
@@ -192,7 +198,7 @@ function sizing(collars, sizeBy) {
     if (value > high) high = value;
   });
   return (collar) => {
-    const value = asNumeric(collar?.[sizeBy]);
+    const value = asNumeric(own(collar, sizeBy));
     if (value == null) return MIN_RADIUS;
     if (high === low) return DEFAULT_RADIUS;
     const share = Math.sqrt((value - low) / (high - low));
@@ -232,7 +238,10 @@ function unwrapLine(line) {
   const out = [];
   line.forEach(([longitude, latitude]) => {
     const previous = out[out.length - 1];
-    const turns = previous ? Math.round((previous[0] - longitude) / 360) : 0;
+    const step = previous ? previous[0] - longitude : 0;
+    // A step of exactly half a turn either way stays as given, so a ring
+    // such as -90, 90, 90, -90, -90 still closes.
+    const turns = Math.abs(step) <= 180 ? 0 : Math.round(step / 360);
     out.push([longitude + 360 * turns, latitude]);
   });
   return out;
@@ -332,9 +341,20 @@ function positionsOf(geometry) {
   return walk(geometry.coordinates, depth) ? out : null;
 }
 
-// A ring moved by whole turns of longitude to sit beside another.
+function longitudeMiddle(ring) {
+  let low = Infinity;
+  let high = -Infinity;
+  ring.forEach(([longitude]) => {
+    low = Math.min(low, longitude);
+    high = Math.max(high, longitude);
+  });
+  return (low + high) / 2;
+}
+
+// A hole moved by whole turns of longitude to sit within its outer ring's
+// stretch of longitude.
 function besideRing(ring, exterior) {
-  const turns = Math.round((exterior[0][0] - ring[0][0]) / 360);
+  const turns = Math.round((longitudeMiddle(exterior) - longitudeMiddle(ring)) / 360);
   return turns ? ring.map(([longitude, latitude]) => [longitude + 360 * turns, latitude]) : ring;
 }
 
@@ -384,7 +404,7 @@ function labelText(value) {
  * string | null
  */
 export function featureName(feature, labelBy) {
-  return (labelBy ? labelText(propertiesOf(feature)[labelBy]) : null) ?? labelText(feature?.id);
+  return (labelBy ? labelText(own(propertiesOf(feature), labelBy)) : null) ?? labelText(feature?.id);
 }
 
 /**

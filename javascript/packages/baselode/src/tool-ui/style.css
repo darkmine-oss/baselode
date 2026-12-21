@@ -87,9 +87,10 @@
   margin: 0;
 }
 
-/* A quiet label, not a heading: small tracked capitals in the muted ink. */
+/* A quiet label, not a heading: small tracked capitals in the soft ink,
+   which keeps 4.5:1 contrast on the panel in both default palettes. */
 .baselode-tool__title {
-  color: var(--baselode-tool-muted-1);
+  color: var(--baselode-tool-ink-soft);
   font-family: var(--baselode-tool-title-font, inherit);
   font-size: 11px;
   font-weight: 500;
