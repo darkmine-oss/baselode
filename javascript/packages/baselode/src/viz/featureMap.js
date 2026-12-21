@@ -114,12 +114,14 @@ function isNumericColumn(rows, column) {
   return any;
 }
 
-// Colour per feature (from its properties), and the legend that explains it.
-function colouring(collars, colorBy, colourMap, defaultColour) {
+// Colour per feature (from its properties), and the legend that explains
+// it. `color`, when given, colours features without a colorBy value too.
+function colouring(collars, colorBy, colourMap, color) {
   if (!colorBy) {
-    return { colourOf: () => [defaultColour, null], legend: null };
+    return { colourOf: () => [color || DEFAULT_COLOUR, null], legend: null };
   }
-  const noValue = { key: NO_VALUE_KEY, label: 'No value', color: NO_VALUE_COLOUR };
+  const missingColour = color || NO_VALUE_COLOUR;
+  const noValue = { key: NO_VALUE_KEY, label: 'No value', color: missingColour };
   if (isNumericColumn(collars, colorBy) && !colourMap) {
     const scale = buildEqualRangeColorScale(
       collars.map((collar) => asNumeric(collar?.[colorBy])).filter((value) => value != null),
@@ -134,7 +136,7 @@ function colouring(collars, colorBy, colourMap, defaultColour) {
       const index = value == null ? -1 : getEqualRangeBinIndex(value, scale);
       if (index < 0) {
         missing = true;
-        return [NO_VALUE_COLOUR, NO_VALUE_KEY];
+        return [missingColour, NO_VALUE_KEY];
       }
       used.add(index);
       return [scale.colors[index], `bin:${index}`];
@@ -158,7 +160,7 @@ function colouring(collars, colorBy, colourMap, defaultColour) {
     const value = collar?.[colorBy];
     if (!present(value)) {
       missing = true;
-      return [NO_VALUE_COLOUR, NO_VALUE_KEY];
+      return [missingColour, NO_VALUE_KEY];
     }
     const key = String(value).trim();
     if (!seen.has(key)) {
@@ -312,9 +314,27 @@ function propertiesOf(feature) {
 }
 
 function labelText(value) {
-  if (value == null) return null;
+  if (value == null || typeof value === 'object') return null;
   const text = String(value).trim();
   return text || null;
+}
+
+/**
+ * What a feature is called: its `labelBy` property, or its id when that is
+ * missing or blank.
+ *
+ * Parameters
+ * ----------
+ * feature : object
+ *     A GeoJSON feature.
+ * labelBy : string | undefined
+ *
+ * Returns
+ * -------
+ * string | null
+ */
+export function featureName(feature, labelBy) {
+  return (labelBy ? labelText(propertiesOf(feature)[labelBy]) : null) ?? labelText(feature?.id);
 }
 
 /**
@@ -384,7 +404,7 @@ export function prepareFeatureMap({
       : `Nothing has coordinates that can be placed on the map in ${source}.` };
   }
   const rows = placed.map(({ feature }) => propertiesOf(feature));
-  const { colourOf, legend } = colouring(rows, colorBy, colourMap, color || DEFAULT_COLOUR);
+  const { colourOf, legend } = colouring(rows, colorBy, colourMap, color);
   const pointFeatures = placed.filter(({ feature }) => POINT_TYPES.has(feature.geometry.type));
   const radiusOf = sizing(pointFeatures.map(({ feature }) => propertiesOf(feature)), sizeBy);
   // Points drawn: a MultiPoint draws one per position.
@@ -414,7 +434,7 @@ export function prepareFeatureMap({
     if (point) {
       out.radius = radiusOf(properties) * crowding;
       out.edge = crowding;
-      out.label = labelText(labelBy ? properties[labelBy] : feature.id);
+      out.label = featureName(feature, labelBy);
       positions.forEach(([longitude, latitude]) => {
         const key = `${longitude},${latitude}`;
         if (seen.has(key)) coincident = true;

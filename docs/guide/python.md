@@ -1029,7 +1029,11 @@ category, `size_by` sizes points, and `properties` adds columns to show when
 the user points at a feature. A CRS the widget can't convert itself (outside
 the Australian MGA and AMG zones and WGS84 UTM) is converted to longitude and
 latitude with pyproj. Features without usable coordinates are left out with
-a warning; `max_features` and `max_vertices` thin a large map.
+a warning, as are features that would sit off the widget's map. The map is a
+plan view, so positions are sent as x and y only, and polygon rings are
+closed. `max_features` samples the features that can be drawn;
+`max_vertices` thins lines only, keeping both ends of each, while points and
+polygons are sent whole.
 
 `point_features(frame, ...)` and `trace_lines(traces, ...)` turn collars and
 desurveyed traces into GeoDataFrames, to draw together with tenements or

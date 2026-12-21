@@ -937,9 +937,10 @@ def _looks_projected(frame, x, y):
 # How deep the positions sit in each GeoJSON geometry's coordinates.
 _GEOMETRY_DEPTH = {"Point": 0, "MultiPoint": 1, "LineString": 1, "MultiLineString": 2,
                    "Polygon": 2, "MultiPolygon": 3}
-# Fewest positions in each line, or ring, of a geometry.
-_FEWEST_POSITIONS = {"LineString": 2, "MultiLineString": 2, "Polygon": 4, "MultiPolygon": 4}
-_POINT_TYPES = ("Point", "MultiPoint")
+_LINE_TYPES = ("LineString", "MultiLineString")
+_POLYGON_TYPES = ("Polygon", "MultiPolygon")
+# The widget's map stops short of the poles (Web Mercator's limit).
+_MAX_LATITUDE = 85.0511
 
 
 def _finite_number(value):
@@ -947,21 +948,18 @@ def _finite_number(value):
 
 
 def _position(node):
-    """A position as ``[x, y]`` or ``[x, y, z]``, or None when x or y is unusable.
+    """A position as ``[x, y]``, or None when x or y is not a finite number.
 
-    A z that is not a finite number, and any measure after it, are dropped.
+    The map is a plan view: any z or measure is dropped.
     """
     if not isinstance(node, (list, tuple)) or len(node) < 2:
         return None
     x, y = json_value(node[0]), json_value(node[1])
-    if not (_finite_number(x) and _finite_number(y)):
-        return None
-    z = json_value(node[2]) if len(node) > 2 else None
-    return [float(x), float(y), float(z)] if _finite_number(z) else [float(x), float(y)]
+    return [float(x), float(y)] if _finite_number(x) and _finite_number(y) else None
 
 
 def _clean_geometry(geometry):
-    """A GeoJSON geometry with plain positions, or None when it can't be drawn.
+    """A GeoJSON geometry with plain 2D positions, or None when it can't be drawn.
 
     Parameters
     ----------
@@ -972,14 +970,15 @@ def _clean_geometry(geometry):
     Returns
     -------
     dict or None
-        None for a missing or empty geometry, a position without finite x
-        and y, a line of fewer than two positions or a ring of fewer than
-        four.
+        Rings are closed (the first position repeated at the end when it
+        is not).  None for a missing or empty geometry, a position without
+        finite x and y, a line of fewer than two positions or a ring of
+        fewer than four.
     """
     if not isinstance(geometry, dict) or geometry.get("type") not in _GEOMETRY_DEPTH:
         return None
     kind = geometry["type"]
-    fewest = _FEWEST_POSITIONS.get(kind, 1)
+    ring_depth = 1 if kind in _POLYGON_TYPES else None
 
     def walk(node, depth):
         if depth == 0:
@@ -987,7 +986,13 @@ def _clean_geometry(geometry):
         if not isinstance(node, (list, tuple)) or not node:
             return None
         children = [walk(child, depth - 1) for child in node]
-        if any(child is None for child in children) or (depth == 1 and len(children) < fewest):
+        if any(child is None for child in children):
+            return None
+        if depth == ring_depth:
+            if children[0] != children[-1]:
+                children.append(list(children[0]))
+            return children if len(children) >= 4 else None
+        if depth == 1 and kind in _LINE_TYPES and len(children) < 2:
             return None
         return children
 
@@ -995,54 +1000,54 @@ def _clean_geometry(geometry):
     return None if coordinates is None else {"type": kind, "coordinates": coordinates}
 
 
-def _vertex_count(geometry):
-    def count(node, depth):
-        return 1 if depth == 0 else sum(count(child, depth - 1) for child in node)
-    return count(geometry["coordinates"], _GEOMETRY_DEPTH[geometry["type"]])
+def _positions(geometry):
+    """Every position of a clean geometry, as a flat list."""
+    def walk(node, depth):
+        return [node] if depth == 0 else [position for child in node for position in walk(child, depth - 1)]
+    return walk(geometry["coordinates"], _GEOMETRY_DEPTH[geometry["type"]])
 
 
-def _thin_vertices(features, max_vertices):
-    """Simplify lines and polygons to at most *max_vertices* positions in all.
+def _lines_of(geometry):
+    """The lines of a clean LineString or MultiLineString."""
+    if geometry["type"] == "LineString":
+        return [geometry["coordinates"]]
+    return list(geometry["coordinates"]) if geometry["type"] == "MultiLineString" else []
 
-    Points are kept.  Lines and polygons are simplified with Shapely's
-    topology-preserving simplification, at the smallest tolerance (to within
-    a factor of two) that fits, so rings stay valid and holes stay inside
-    their polygons.
 
-    Returns
-    -------
-    list of dict
-        The features, with simplified geometries.
+def _thin_path(path, keep):
+    """Return at most *keep* positions of a path, evenly spaced, with both ends."""
+    if len(path) <= keep:
+        return path
+    step = (len(path) - 1) / (keep - 1)
+    return [path[round(index * step)] for index in range(keep)]
+
+
+def _thin_lines(features, max_vertices):
+    """Thin lines to at most *max_vertices* positions in all, in place.
+
+    Points and polygons are kept whole; every line keeps both ends, and the
+    positions between share what the budget leaves, evenly spaced along
+    each line.
 
     Raises
     ------
     ValueError
-        When the budget is too small to keep every point and a valid shape
-        for every line and polygon.
+        When the budget cannot keep every point and polygon position and
+        both ends of every line.
     """
-    if sum(_vertex_count(feature["geometry"]) for feature in features) <= max_vertices:
-        return features
-    shapes = [shapely.geometry.shape(feature["geometry"]) for feature in features]
-    kept = [feature["geometry"]["type"] in _POINT_TYPES for feature in features]
-    west, south, east, north = shapely.geometry.GeometryCollection(shapes).bounds
-    span = max(east - west, north - south) or 1.0
-
-    def simplified(tolerance):
-        return [shape if point else shape.simplify(tolerance, preserve_topology=True)
-                for shape, point in zip(shapes, kept)]
-
-    tolerance = span * 1e-6
-    while True:
-        thinned = simplified(tolerance)
-        count = int(sum(shapely.get_num_coordinates(shape) for shape in thinned))
-        if count <= max_vertices:
-            break
-        if tolerance > span:
-            raise ValueError(f"max_vertices={max_vertices} cannot keep every point and a valid shape for "
-                             f"every line and polygon; allow at least {count}")
-        tolerance *= 2
-    return [{**feature, "geometry": _clean_geometry(json_value(shapely.geometry.mapping(shape)))}
-            for feature, shape in zip(features, thinned)]
+    total = sum(len(_positions(feature["geometry"])) for feature in features)
+    if total <= max_vertices:
+        return
+    lines = [line for feature in features for line in _lines_of(feature["geometry"])]
+    kept = total - sum(len(line) for line in lines)
+    least = kept + 2 * len(lines)
+    if max_vertices < least:
+        raise ValueError(f"max_vertices={max_vertices} cannot keep every point and polygon and both ends of "
+                         f"every line; allow at least {least}")
+    spare = max_vertices - least
+    between = sum(len(line) - 2 for line in lines)
+    for line in lines:
+        line[:] = _thin_path(list(line), 2 + int(spare * (len(line) - 2) / between))
 
 
 def _point_columns(frame, x, y, crs):
@@ -1171,7 +1176,8 @@ def trace_lines(traces, hole_id=None, x=None, y=None, crs=None):
     lines = []
     for hole, group in rows.groupby(hole_column, sort=False):
         positions = list(zip(pd.to_numeric(group[x]).astype(float), pd.to_numeric(group[y]).astype(float)))
-        if len(positions) >= 2:
+        # A vertical hole has no length in plan.
+        if len(set(positions)) >= 2:
             holes.append(hole)
             lines.append(shapely.geometry.LineString(positions))
     return geopandas.GeoDataFrame({hole_column: holes}, geometry=lines,
@@ -1183,7 +1189,6 @@ def _feature_list(data):
     features = data.get("features") if isinstance(data, dict) else data
     if not isinstance(features, (list, tuple)):
         raise TypeError("expected a GeoDataFrame, a DataFrame or a GeoJSON FeatureCollection")
-    out = []
     for feature in features:
         if not isinstance(feature, dict):
             raise TypeError("every GeoJSON feature must be a dict")
@@ -1191,17 +1196,7 @@ def _feature_list(data):
         if isinstance(geometry, dict) and geometry.get("type") not in _GEOMETRY_DEPTH:
             raise ValueError(f"the map draws Point, MultiPoint, LineString, MultiLineString, Polygon and "
                              f"MultiPolygon geometries, not {geometry.get('type')!r}")
-        out.append(feature)
-    return out
-
-
-def _off_earth(geometry):
-    """Whether a geometry has a position that is not a longitude and latitude."""
-    def walk(node, depth):
-        if depth == 0:
-            return abs(node[0]) > 180 or abs(node[1]) > 90
-        return any(walk(child, depth - 1) for child in node)
-    return walk(geometry["coordinates"], _GEOMETRY_DEPTH[geometry["type"]])
+    return list(features)
 
 
 def _scalar_properties(properties, dropped):
@@ -1221,37 +1216,176 @@ def _scalar_properties(properties, dropped):
     return out
 
 
-def _frame_features(frame, id_column, columns, numeric):
-    """GeoJSON features of a GeoDataFrame's rows; a missing geometry is None."""
-    rows = _records(frame, columns, numeric=numeric) if columns else [{} for _ in range(len(frame))]
-    ids = _id_text(frame[id_column]) if id_column else None
-    features = []
-    for position, (geometry, values) in enumerate(zip(frame.geometry, rows)):
-        feature = {"type": "Feature"}
-        if ids is not None and not pd.isna(ids.iloc[position]):
-            feature["id"] = ids.iloc[position]
-        drawable = geometry is not None and not geometry.is_empty
-        feature["geometry"] = json_value(shapely.geometry.mapping(geometry)) if drawable else None
-        feature["properties"] = values
-        features.append(feature)
-    return features
+def _feature_id(value):
+    """A feature id as text or a finite number, or None when it is missing."""
+    value = json_value(value)
+    if isinstance(value, str) or _finite_number(value):
+        return value
+    return None
 
 
 def _frame_geometries(frame):
-    """The frame with LinearRings as LineStrings; other geometries the map can't draw raise."""
+    """The frame's geometries in 2D, LinearRings as LineStrings.
+
+    Raises
+    ------
+    ValueError
+        For geometries the map can't draw, such as GeometryCollection.
+    """
     kinds = set(frame.geom_type.dropna())
     unsupported = sorted(kinds - set(_GEOMETRY_DEPTH) - {"LinearRing"})
     if unsupported:
         raise ValueError(f"the map draws points, lines and polygons, not {', '.join(unsupported)}; "
                          "explode collections (GeoDataFrame.explode) or convert them first")
-    if "LinearRing" in kinds:
-        frame = frame.copy()
-        frame[frame.geometry.name] = [
-            shapely.geometry.LineString(geometry.coords)
-            if geometry is not None and geometry.geom_type == "LinearRing" else geometry
-            for geometry in frame.geometry
-        ]
-    return frame
+    geometries = shapely.force_2d(np.asarray(frame.geometry.array, dtype=object))
+    rings = shapely.get_type_id(geometries) == 2
+    if rings.any():
+        geometries[rings] = shapely.linestrings(
+            [shapely.get_coordinates(ring) for ring in geometries[rings]])
+    return geometries
+
+
+def _placeable_rows(coordinates, index, rows, check):
+    """Which rows have every position on the widget's map.
+
+    Parameters
+    ----------
+    coordinates : numpy.ndarray
+        (n, 2) positions as sent.
+    index : numpy.ndarray
+        The row of each position.
+    rows : int
+        Number of rows.
+    check : pyproj.Transformer or None
+        Converts the positions to longitude and latitude, or None when they
+        are longitude and latitude.
+
+    Returns
+    -------
+    numpy.ndarray
+        One bool per row; a row without positions is not placeable.
+    """
+    xs, ys = coordinates[:, 0], coordinates[:, 1]
+    if check is not None and len(xs):
+        xs, ys = check.transform(xs, ys)
+        xs, ys = np.asarray(xs, dtype=float), np.asarray(ys, dtype=float)
+    good = np.isfinite(xs) & np.isfinite(ys) & (np.abs(xs) <= 180) & (np.abs(ys) <= _MAX_LATITUDE)
+    bad = np.bincount(index[~good], minlength=rows) if len(index) else np.zeros(rows, dtype=int)
+    has = np.bincount(index, minlength=rows) if len(index) else np.zeros(rows, dtype=int)
+    return (bad == 0) & (has > 0)
+
+
+def _sent_crs(source):
+    """The crs to send and how to convert positions for it.
+
+    Returns
+    -------
+    tuple
+        ``(sent_crs, convert, check)``: the ``EPSG:N`` the widget converts
+        itself, or None for longitude and latitude; a transformer to
+        longitude and latitude for positions the widget can't convert, or
+        None; and a transformer for checking where positions sent in
+        ``sent_crs`` land, or None.
+    """
+    if source is None or source.equals(pyproj.CRS.from_epsg(4326)):
+        return None, None, None
+    to_geographic = pyproj.Transformer.from_crs(source, "EPSG:4326", always_xy=True)
+    sent = _widget_crs(source)
+    return (sent, None, to_geographic) if sent is not None else (None, to_geographic, None)
+
+
+def _transform_xy(transformer):
+    """A shapely.transform function converting (n, 2) positions."""
+    def convert(coordinates):
+        xs, ys = transformer.transform(coordinates[:, 0], coordinates[:, 1])
+        return np.column_stack([np.asarray(xs, dtype=float), np.asarray(ys, dtype=float)])
+    return convert
+
+
+def _require_crs_for(coordinates, given):
+    """Raise when no crs was given and every position is off the earth."""
+    if given or not len(coordinates):
+        return
+    if not np.any((np.abs(coordinates[:, 0]) <= 180) & (np.abs(coordinates[:, 1]) <= 90)):
+        raise ValueError("these coordinates look like eastings and northings, which need their crs, "
+                         "e.g. crs='EPSG:28350'")
+
+
+def _frame_payload_features(frame, crs, id_column, columns, numeric, max_features, seed):
+    """Drawable GeoJSON features of a GeoDataFrame, sampled before they are built."""
+    geometries = _frame_geometries(frame)
+    if frame.crs is not None:
+        source = frame.crs
+    else:
+        fallback = crs if crs is not None else _frame_crs(frame)
+        source = _parse_crs(fallback) if fallback is not None else None
+    sent_crs, convert, check = _sent_crs(source)
+    present = ~(shapely.is_missing(geometries) | shapely.is_empty(geometries))
+    if convert is not None and present.any():
+        geometries[present] = shapely.transform(geometries[present], _transform_xy(convert))
+    coordinates, index = shapely.get_coordinates(geometries, return_index=True)
+    _require_crs_for(coordinates, source is not None)
+    drawable = np.flatnonzero(present & _placeable_rows(coordinates, index, len(frame), check))
+    if len(drawable) < len(frame):
+        warnings.warn(f"{len(frame) - len(drawable)} features without usable coordinates are left out",
+                      stacklevel=3)
+    if not len(drawable):
+        raise ValueError("nothing has a position to place on the map")
+    _limit("map", "features", len(drawable), max_features, "features", "max_features")
+    if max_features is not None:
+        drawable = drawable[baselode.tool_ui.limits.sample_indexes(len(drawable), max_features, seed)]
+    selected = frame.iloc[drawable]
+    rows = _records(selected, columns, numeric=numeric) if columns else [{} for _ in drawable]
+    ids = _id_text(selected[id_column]) if id_column else None
+    dropped = set()
+    features = []
+    for at, (row, values) in enumerate(zip(drawable, rows)):
+        feature = {"type": "Feature"}
+        feature_id = _feature_id(ids.iloc[at]) if ids is not None else None
+        if feature_id is not None:
+            feature["id"] = feature_id
+        feature["geometry"] = _clean_geometry(json_value(shapely.geometry.mapping(geometries[row])))
+        feature["properties"] = _scalar_properties(values, dropped)
+        features.append(feature)
+    return features, sent_crs, dropped
+
+
+def _geojson_payload_features(data, crs, max_features, seed):
+    """Drawable GeoJSON features of a FeatureCollection or list of features."""
+    given = _feature_list(data)
+    sent_crs, convert, check = _sent_crs(_parse_crs(crs) if crs is not None else None)
+    candidates = []
+    for feature in given:
+        geometry = _clean_geometry(feature.get("geometry"))
+        if geometry is not None and convert is not None:
+            geometry = _clean_geometry(_converted(geometry, convert))
+        if geometry is not None:
+            candidates.append((feature, geometry))
+    positions = [_positions(geometry) for _, geometry in candidates]
+    coordinates = np.array([position for group in positions for position in group], dtype=float).reshape(-1, 2)
+    index = np.repeat(np.arange(len(candidates)), [len(group) for group in positions])
+    _require_crs_for(coordinates, crs is not None)
+    placeable = _placeable_rows(coordinates, index, len(candidates), check)
+    drawable = [candidate for candidate, ok in zip(candidates, placeable) if ok]
+    if len(drawable) < len(given):
+        warnings.warn(f"{len(given) - len(drawable)} features without usable coordinates are left out",
+                      stacklevel=3)
+    if not drawable:
+        raise ValueError("nothing has a position to place on the map")
+    _limit("map", "features", len(drawable), max_features, "features", "max_features")
+    if max_features is not None:
+        drawable = baselode.tool_ui.limits.sample_rows(drawable, max_features, seed)
+    dropped = set()
+    features = []
+    for feature, geometry in drawable:
+        out = {"type": "Feature"}
+        feature_id = _feature_id(feature.get("id"))
+        if feature_id is not None:
+            out["id"] = feature_id
+        out["geometry"] = geometry
+        out["properties"] = _scalar_properties(feature.get("properties"), dropped)
+        features.append(out)
+    return features, sent_crs, dropped
 
 
 def map_payload(data, x=None, y=None, crs=None, *, id_column=None, color_by=None, colour_map=None,
@@ -1288,7 +1422,8 @@ def map_payload(data, x=None, y=None, crs=None, *, id_column=None, color_by=None
         ``commodity``, ``lithology`` or a dict of value to CSS colour, for
         colouring ``color_by`` as categories.
     color : str, optional
-        CSS colour of features not coloured by a property.
+        CSS colour of features not coloured by a property, including those
+        without a ``color_by`` value.
     size_by : str, optional
         Numeric property to size points by.
     label_by : str, optional
@@ -1310,26 +1445,28 @@ def map_payload(data, x=None, y=None, crs=None, *, id_column=None, color_by=None
         from those that can be drawn.  Without it, more than the
         recommended number (5,000) gives a ``ToolUiSizeWarning``.
     max_vertices : int, optional
-        Simplify lines and polygons, keeping their topology, to at most this
-        many positions in all.  Without it, more than the recommended
-        number (50,000) gives a ``ToolUiSizeWarning``.
+        Thin lines to at most this many positions in all, keeping both ends
+        of each and spacing the rest evenly; points and polygons are kept
+        whole.  Without it, more than the recommended number (50,000)
+        gives a ``ToolUiSizeWarning``.
     seed : int, optional
         Seed for the feature sample (default 0).
 
     Returns
     -------
     dict
-        Positions are ``[x, y]``, or ``[x, y, z]`` with a finite z.
-        Property values that are not text, numbers or booleans are left out
-        with a warning.  Features without a geometry, or with a position
-        that can't be placed, are left out with a warning.
+        Positions are ``[x, y]``: the map is a plan view, so elevations
+        are dropped.  Rings are closed.  Property values that are not text,
+        numbers or booleans are left out with a warning, as are features
+        without a geometry or with a position off the widget's map.
 
     Raises
     ------
     ValueError
         For missing columns, nothing with a position, geometries the map
         can't draw, an unknown crs or basemap, projected coordinates
-        without a crs, or a ``max_vertices`` too small to keep valid shapes.
+        without a crs, or a ``max_vertices`` too small to keep every point
+        and polygon and both ends of every line.
     TypeError
         For data that is not a frame or GeoJSON.
     """
@@ -1339,71 +1476,26 @@ def map_payload(data, x=None, y=None, crs=None, *, id_column=None, color_by=None
     if isinstance(data, pd.DataFrame) and not isinstance(data, geopandas.GeoDataFrame):
         data = point_features(data, x, y, crs)
         crs = None
-    transformer = None
     if isinstance(data, geopandas.GeoDataFrame):
         if id_column is None and baselode.datamodel.HOLE_ID in data.columns:
             id_column = baselode.datamodel.HOLE_ID
         _require_columns(data, [column for column in [id_column, *extra] if column])
-        data = _frame_geometries(data)
-        if data.crs is not None:
-            source = data.crs
-        else:
-            fallback = crs if crs is not None else _frame_crs(data)
-            source = _parse_crs(fallback) if fallback is not None else None
-        sent_crs = None
-        if source is not None and not source.equals(pyproj.CRS.from_epsg(4326)):
-            sent_crs = _widget_crs(source)
-            if sent_crs is None:
-                data = data.set_crs(source, allow_override=True).to_crs("EPSG:4326")
-        features = _frame_features(data, id_column, [column for column in extra if column != "geometry"],
-                                   [size_by] if size_by else [])
+        features, sent_crs, dropped = _frame_payload_features(
+            data, crs, id_column, [column for column in extra if column != data.geometry.name],
+            [size_by] if size_by else [], max_features, seed)
     else:
-        features = _feature_list(data)
-        sent_crs = None
-        if crs is not None:
-            parsed = _parse_crs(crs)
-            sent_crs = _widget_crs(parsed)
-            if sent_crs is None and not parsed.equals(pyproj.CRS.from_epsg(4326)):
-                transformer = pyproj.Transformer.from_crs(parsed, "EPSG:4326", always_xy=True)
-    # Keep what can be drawn, with plain positions and properties.
-    dropped = set()
-    drawable = []
-    for feature in features:
-        geometry = _clean_geometry(feature.get("geometry"))
-        if geometry is not None and transformer is not None:
-            geometry = _clean_geometry(_converted(geometry, transformer))
-        if geometry is None:
-            continue
-        out = {"type": "Feature"}
-        if feature.get("id") is not None:
-            out["id"] = json_value(feature["id"])
-        out["geometry"] = geometry
-        out["properties"] = _scalar_properties(feature.get("properties"), dropped)
-        drawable.append(out)
-    if sent_crs is None and drawable and all(_off_earth(feature["geometry"]) for feature in drawable):
-        raise ValueError("these coordinates look like eastings and northings, which need their crs, "
-                         "e.g. crs='EPSG:28350'")
-    if sent_crs is None:
-        drawable = [feature for feature in drawable if not _off_earth(feature["geometry"])]
-    if len(drawable) < len(features):
-        warnings.warn(f"{len(features) - len(drawable)} features without usable coordinates are left out",
-                      stacklevel=2)
+        features, sent_crs, dropped = _geojson_payload_features(data, crs, max_features, seed)
     if dropped:
         warnings.warn(f"properties that are not text, numbers or booleans are left out: "
                       f"{', '.join(sorted(dropped))}", stacklevel=2)
-    if not drawable:
-        raise ValueError("nothing has a position to place on the map")
-    _limit("map", "features", len(drawable), max_features, "features", "max_features")
-    if max_features is not None:
-        drawable = baselode.tool_ui.limits.sample_rows(drawable, max_features, seed)
-    total = sum(_vertex_count(feature["geometry"]) for feature in drawable)
+    total = sum(len(_positions(feature["geometry"])) for feature in features)
     _limit("map", "vertices", total, max_vertices, "positions", "max_vertices")
     if max_vertices is not None:
-        drawable = _thin_vertices(drawable, max_vertices)
+        _thin_lines(features, max_vertices)
     payload = {"id": str(result_id) if result_id else str(uuid.uuid4())}
     _set(payload, "title", title, str)
     _set(payload, "subtitle", subtitle, str)
-    payload["data"] = {"type": "FeatureCollection", "features": drawable}
+    payload["data"] = {"type": "FeatureCollection", "features": features}
     _set(payload, "crs", sent_crs)
     _set(payload, "colorBy", color_by)
     _set(payload, "colourMap", colour_map, _colour_map)
@@ -1419,13 +1511,13 @@ def map_payload(data, x=None, y=None, crs=None, *, id_column=None, color_by=None
 def _converted(geometry, transformer):
     """A clean geometry with every position converted to longitude and latitude.
 
-    A position whose conversion fails becomes infinite, so the geometry is
-    then left out.
+    A position whose conversion fails becomes infinite, so cleaning the
+    result again leaves the geometry out.
     """
     def convert(node, depth):
         if depth == 0:
             longitude, latitude = transformer.transform(node[0], node[1])
-            return [float(longitude), float(latitude), *node[2:]]
+            return [float(longitude), float(latitude)]
         return [convert(child, depth - 1) for child in node]
 
     return {"type": geometry["type"],

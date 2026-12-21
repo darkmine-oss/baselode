@@ -83,6 +83,15 @@ import { BaselodeToolUiResultView, checkWidgetProps } from '../src/tool-ui/resul
 import { setBaselodeMapLibre } from '../src/tool-ui/maplibre.js';
 import { prepareFeatureMap } from '../src/viz/featureMap.js';
 
+// What the widget writes on its label canvas.
+const context = {
+  setTransform: vi.fn(),
+  clearRect: vi.fn(),
+  measureText: (label) => ({ width: 6 * label.length }),
+  strokeText: vi.fn(),
+  fillText: vi.fn(),
+};
+
 const nodeMock = () => ({
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
@@ -90,7 +99,7 @@ const nodeMock = () => ({
   clientHeight: 300,
   width: 0,
   height: 0,
-  getContext: () => null,
+  getContext: () => context,
 });
 
 const point = (id, x, y, properties = {}) => ({ type: 'Feature', id, geometry: { type: 'Point', coordinates: [x, y] }, properties });
@@ -170,9 +179,14 @@ describe('map Tool UI', () => {
     expect(polygon.colour).toBe(noValue.props.style.backgroundColor);
   });
 
-  it('gives uncoloured features the chosen colour', async () => {
+  it('gives uncoloured features the chosen colour, including those without a colorBy value', async () => {
     const { map } = await render({ color: '#b4c49c' });
     expect(new Set(drawn(map).map((feature) => feature.properties.colour))).toEqual(new Set(['#b4c49c']));
+    const { renderer, map: graded } = await render({ colorBy: 'au', color: '#b4c49c' });
+    const [, , line, polygon] = drawn(graded).map((feature) => feature.properties);
+    expect([line.colour, polygon.colour]).toEqual(['#b4c49c', '#b4c49c']);
+    const noValue = legendButtons(renderer).at(-1).findByProps({ className: 'baselode-tool-strip-log__chip-swatch' });
+    expect(noValue.props.style.backgroundColor).toBe('#b4c49c');
   });
 
   it('hides a legend category from points, lines and polygons alike', async () => {
@@ -226,6 +240,42 @@ describe('map Tool UI', () => {
     expect(renderer.root.findAllByProps({ role: 'tooltip' })).toHaveLength(0);
   });
 
+  it('names a feature by its id when its labelBy value is missing, and shows no tooltip with nothing to say', async () => {
+    const onFeatureClick = vi.fn();
+    const { renderer, map } = await render({ labelBy: 'tenement', onFeatureClick });
+    map.hits = [hit(map, 0, 'baselode-points')];
+    await act(async () => map.fire('click', null, { point: { x: 5, y: 5 }, lngLat: { lng: 117, lat: 0 } }));
+    expect(text(renderer.root.findByProps({ role: 'tooltip' }))).toContain('H1');
+    expect(onFeatureClick.mock.calls[0][0].label).toBe('H1');
+
+    const bare = [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[121, -30], [121.1, -30]] } }];
+    const { renderer: quiet, map: plain } = await render({ data: bare, crs: undefined });
+    plain.hits = [hit(plain, 0, 'baselode-lines')];
+    await act(async () => plain.fire('mousemove', null, { point: { x: 5, y: 5 } }));
+    expect(quiet.root.findAllByProps({ role: 'tooltip' })).toHaveLength(0);
+  });
+
+  it('puts the cursor back whenever the hover clears', async () => {
+    const { map } = await render();
+    map.hits = [hit(map, 0, 'baselode-points')];
+    await act(async () => map.fire('mousemove', null, { point: { x: 5, y: 5 } }));
+    expect(map.canvas.style.cursor).toBe('pointer');
+    await act(async () => map.fire('movestart'));
+    expect(map.canvas.style.cursor).toBe('');
+  });
+
+  it('labels each position of a MultiPoint that is in view', async () => {
+    context.fillText.mockClear();
+    // The fake map projects longitude and latitude straight to pixels.
+    const scattered = [{ type: 'Feature', id: 'Group', geometry: { type: 'MultiPoint', coordinates: [[10, 20], [100, 20], [150, 60], [10, 85]] } }];
+    await render({ data: scattered, crs: undefined, labels: true });
+    // Labels are redrawn as the map settles; each redraw labels every position.
+    const drawnAt = new Set(context.fillText.mock.calls.filter(([label]) => label === 'Group').map(([, , y]) => y));
+    expect([...drawnAt].sort((a, b) => a - b)).toEqual([20, 60, 85]);
+    const lefts = new Set(context.fillText.mock.calls.filter(([label]) => label === 'Group').map(([, x]) => Math.round(x / 10)));
+    expect(lefts.size).toBe(3);
+  });
+
   it('labels a few points, but not points that share a position', () => {
     const few = prepareFeatureMap({ data: DATA, crs: 'EPSG:28350', labelBy: 'type' });
     expect(few.features.features.map((feature) => feature.properties.label)).toEqual(['RC', 'DD', undefined, undefined]);
@@ -234,15 +284,15 @@ describe('map Tool UI', () => {
     expect(stacked.coincident).toBe(true);
   });
 
-  it('draws smaller points with finer edges when there are thousands', () => {
+  it('draws smaller points with finer edges once points crowd the map', () => {
     const points = (count) => ({
       type: 'FeatureCollection',
       features: Array.from({ length: count }, (_, index) => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [121 + index / 1e4, -30] }, properties: {},
       })),
     });
-    const few = prepareFeatureMap({ data: points(10) }).features.features[0].properties;
-    const many = prepareFeatureMap({ data: points(5000) }).features.features[0].properties;
+    const few = prepareFeatureMap({ data: points(2), crowdPoints: 2 }).features.features[0].properties;
+    const many = prepareFeatureMap({ data: points(8), crowdPoints: 2 }).features.features[0].properties;
     expect(many.radius).toBeLessThan(few.radius);
     expect(many.edge).toBeLessThan(few.edge);
   });

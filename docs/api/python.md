@@ -1743,7 +1743,7 @@ columns drawn. Common options: `title`, `template` (`baselode`,
 
 The chart builders also take `max_rows` and `seed`, the strip-log builders
 take `max_points` (for several holes, split equally between them), and
-`map_payload` takes `max_features`, `seed` and `max_vertices`, to thin a payload to that size; without them a payload
+`map_payload` takes `max_features` and `seed` (a sample of the features it can draw) and `max_vertices` (thins lines only, keeping their ends; points and polygons are kept whole), to thin a payload to that size; without them a payload
 larger than the recommended size gives a `ToolUiSizeWarning`.
 
 ### baselode.tool_ui.limits

@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  featureName,
   mapStyle,
   prepareFeatureMap,
   styleAttributions,
@@ -121,12 +122,6 @@ function propertiesOf(feature) {
   return properties && typeof properties === 'object' && !Array.isArray(properties) ? properties : {};
 }
 
-// What a feature is called: its labelBy property, else its id.
-function featureLabel(feature, labelBy) {
-  const value = labelBy ? propertiesOf(feature)[labelBy] : feature?.id;
-  return scalar(value) ? String(value) : null;
-}
-
 // The rows a tooltip lists for a feature: a point's coordinates, then the
 // coloured and sized properties, then the others.
 function tooltipRows(feature, { geographic, colorBy, sizeBy, labelBy }) {
@@ -184,18 +179,21 @@ function drawLabels(map, canvas, features, hidden, ink, halo) {
     const { label, legendKey, radius } = feature.properties;
     if (!label || hidden.has(legendKey)) return;
     const { type, coordinates } = feature.geometry;
-    const at = type === 'Point' ? coordinates : type === 'MultiPoint' ? coordinates[0] : null;
-    if (!at) return;
-    const [longitude, latitude] = at;
-    const point = map.project([longitude + 360 * Math.round((centre - longitude) / 360), latitude]);
-    const left = point.x + radiusAt(radius, zoom) + 3;
-    const box = { left, right: left + context.measureText(label).width, top: point.y - 7, bottom: point.y + 7 };
-    if (box.right < 0 || box.left > width || box.bottom < 0 || box.top > height) return;
-    if (placed.some((other) => box.left < other.right && box.right > other.left
-      && box.top < other.bottom && box.bottom > other.top)) return;
-    placed.push(box);
-    context.strokeText(label, left, point.y);
-    context.fillText(label, left, point.y);
+    const positions = type === 'Point' ? [coordinates] : type === 'MultiPoint' ? coordinates : [];
+    const labelWidth = context.measureText(label).width;
+    // Each of a MultiPoint's positions is labelled where it is in view
+    // and clear of other labels.
+    positions.forEach(([longitude, latitude]) => {
+      const point = map.project([longitude + 360 * Math.round((centre - longitude) / 360), latitude]);
+      const left = point.x + radiusAt(radius, zoom) + 3;
+      const box = { left, right: left + labelWidth, top: point.y - 7, bottom: point.y + 7 };
+      if (box.right < 0 || box.left > width || box.bottom < 0 || box.top > height) return;
+      if (placed.some((other) => box.left < other.right && box.right > other.left
+        && box.top < other.bottom && box.bottom > other.top)) return;
+      placed.push(box);
+      context.strokeText(label, left, point.y);
+      context.fillText(label, left, point.y);
+    });
   });
 }
 
@@ -426,16 +424,14 @@ export function BaselodeMapToolUI({
       if (hovered != null) map.setFeatureState({ source: SOURCE, id: hovered }, { hover: true });
     };
     const clearHover = () => {
+      map.getCanvas().style.cursor = '';
       setHovered(null);
       setHover(null);
     };
     map.on('mousemove', (event) => {
       const found = pick(event.point);
       if (!found) {
-        if (hovered != null) {
-          map.getCanvas().style.cursor = '';
-          clearHover();
-        }
+        if (hovered != null) clearHover();
         return;
       }
       map.getCanvas().style.cursor = 'pointer';
@@ -461,7 +457,7 @@ export function BaselodeMapToolUI({
       const { input } = found;
       latest.current.onFeatureClick?.({
         id: input.id ?? found.index,
-        label: featureLabel(input, latest.current.labelBy),
+        label: featureName(input, latest.current.labelBy),
         properties: propertiesOf(input),
         geometryType: input.geometry?.type,
         longitude: event.lngLat?.lng ?? null,
@@ -531,7 +527,12 @@ export function BaselodeMapToolUI({
   }, []);
 
   const hoveredFeature = hover ? hover.input : null;
-  const hoveredLabel = hoveredFeature ? featureLabel(hoveredFeature, labelBy) : null;
+  const hoveredLabel = hoveredFeature ? featureName(hoveredFeature, labelBy) : null;
+  const hoveredRows = hoveredFeature
+    ? tooltipRows(hoveredFeature, { geographic: prepared.geographic, colorBy, sizeBy, labelBy })
+    : [];
+  // Nothing to say about a feature without a name or values: no tooltip.
+  const showTooltip = Boolean(hoveredLabel || hoveredRows.length);
   // The tooltip opens beside the pointer, on whichever side it fits, and
   // stays inside the map.
   useLayoutEffect(() => {
@@ -609,7 +610,7 @@ export function BaselodeMapToolUI({
                 </button>
               </div>
             )}
-            {hoveredFeature && (
+            {showTooltip && (
               <div
                 ref={tooltipRef}
                 className="baselode-tool-map__tooltip"
@@ -617,7 +618,7 @@ export function BaselodeMapToolUI({
               >
                 {hoveredLabel && <strong>{hoveredLabel}</strong>}
                 <dl>
-                  {tooltipRows(hoveredFeature, { geographic: prepared.geographic, colorBy, sizeBy, labelBy }).map(([key, value]) => (
+                  {hoveredRows.map(([key, value]) => (
                     <div key={key}><dt>{key}</dt><dd>{value}</dd></div>
                   ))}
                 </dl>

@@ -649,7 +649,12 @@ export function safeParseSerializableBaselodeTernaryPlot(value) {
 const PositionSchema = z.array(z.number()).min(2).max(3)
   .describe('[x, y]: longitude and latitude, or easting and northing in the crs.');
 const LineSchema = z.array(PositionSchema).min(2);
-const RingSchema = z.array(PositionSchema).min(4).describe('A closed ring: its last position repeats the first.');
+const RingSchema = z.array(PositionSchema).min(4)
+  .refine(
+    (ring) => ring[0].length === ring.at(-1).length && ring[0].every((value, at) => value === ring.at(-1)[at]),
+    { message: 'A ring must close: its last position repeats the first.' },
+  )
+  .describe('A closed ring: its last position repeats the first.');
 
 const GEOMETRY_TYPE = 'GeoJSON geometry type.';
 const geometry = (type, coordinates, what) => z.object({
