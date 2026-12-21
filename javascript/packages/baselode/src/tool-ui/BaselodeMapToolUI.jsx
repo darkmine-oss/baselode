@@ -281,9 +281,13 @@ export function BaselodeMapToolUI({
     }
   }, [style]);
 
-  // A new legend starts with every entry shown.
-  const legendItems = prepared.legend?.items;
-  useEffect(() => setHidden(new Set()), [legendItems]);
+  // A new legend starts with every entry shown; new colours for the same
+  // entries (a theme change) keep what the user hid.
+  const legendIdentity = JSON.stringify([
+    prepared.legend?.title,
+    (prepared.legend?.items || []).map((item) => [item.key, item.label]),
+  ]);
+  useEffect(() => setHidden(new Set()), [legendIdentity]);
 
   // Handlers read the latest props without re-creating the map.
   const latest = useRef({});

@@ -213,6 +213,21 @@ describe('map Tool UI', () => {
     expect(onSomeLayer(ddPoint)).toBe(false);
     expect(onSomeLayer(ddLine)).toBe(false);
     expect(onSomeLayer(rc)).toBe(true);
+    // New colours for the same legend entries keep them hidden.
+    await act(async () => renderer.update(
+      <BaselodeMapToolUI id="map" data={DATA} crs="EPSG:28350" colorBy="type" colourMap={{ DD: '#654321' }} />,
+    ));
+    const [, recoloured] = drawn(map);
+    expect(recoloured.properties.colour).toBe('#654321');
+    expect(onSomeLayer(recoloured)).toBe(false);
+  });
+
+  it('leaves out lines and polygons that collapse in plan, such as a vertical trace', () => {
+    const vertical = { type: 'Feature', geometry: { type: 'LineString', coordinates: [[117, -31, 0], [117, -31, -100]] } };
+    const prepared = prepareFeatureMap({ data: [vertical, point('A', 117.5, -31.5)] });
+    expect(prepared.skipped).toBe(1);
+    expect(prepared.features.features).toHaveLength(1);
+    expect(prepared.bounds).toEqual([[117.5, -31.5], [117.5, -31.5]]);
   });
 
   it('reports the clicked feature, preferring a point over the polygon under it', async () => {

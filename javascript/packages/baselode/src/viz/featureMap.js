@@ -457,9 +457,24 @@ export function featureName(feature, labelBy) {
  *     null); `geographic` (the input is longitude and latitude); `points`
  *     (points drawn, a MultiPoint's positions each counted); `coincident`
  *     (two points share a position); `skipped` (features with a position
- *     that cannot be placed); `revision`, a number new to each call; and
+ *     that cannot be placed, or lines and polygons that collapse in plan:
+ *     a line without two distinct positions, a ring without three);
+ *     `revision`, a number new to each call; and
  *     `inputs`, the input features that `index` refers to.
  */
+// Whether a geometry has nothing to draw in plan: a line without two
+// distinct x, y positions or a ring without three (such as a vertical
+// drillhole trace), as Python's map builder leaves out too.
+function collapsesInPlan({ type, coordinates }) {
+  const distinct = (line) => new Set(line.map(([x, y]) => `${x},${y}`)).size;
+  const rings = (polygon) => polygon.some((ring) => distinct(ring) < 3);
+  if (type === 'LineString') return distinct(coordinates) < 2;
+  if (type === 'MultiLineString') return coordinates.some((line) => distinct(line) < 2);
+  if (type === 'Polygon') return rings(coordinates);
+  if (type === 'MultiPolygon') return coordinates.some(rings);
+  return false;
+}
+
 export function prepareFeatureMap({
   data, crs, colorBy, colourMap, color, sizeBy, labelBy, crowdPoints = CROWD_POINTS,
   defaultColour = DEFAULT_COLOUR, noValueColour = NO_VALUE_COLOUR,
@@ -480,7 +495,7 @@ export function prepareFeatureMap({
     const geometry = feature?.geometry;
     if (!SUPPORTED.has(geometry?.type)) return;
     const positions = positionsOf(geometry);
-    if (!positions) return;
+    if (!positions || collapsesInPlan(geometry)) return;
     candidates.push({ feature, index, start: flat.length, count: positions.length });
     positions.forEach((position) => flat.push(position));
   });

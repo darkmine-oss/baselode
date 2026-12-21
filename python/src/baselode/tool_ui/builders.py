@@ -924,7 +924,9 @@ def _id_text(values):
         if isinstance(value, (float, np.floating)) and float(value).is_integer():
             return str(int(value))
         return str(value)
-    return values.map(text, na_action="ignore")
+    # Object dtype first: a nullable Int64 column would map through floats
+    # and merge integers beyond 2**53.
+    return values.astype(object).map(text, na_action="ignore")
 
 
 def _looks_projected(frame, x, y):
@@ -1042,8 +1044,12 @@ def _thin_closed(path, keep):
             seen.add(tuple(path[at]))
             distinct.append(at)
     if len(distinct) >= inside:
-        step = (len(distinct) - 1) / (inside - 1) if inside > 1 else 0
-        chosen = {distinct[round(index * step)] for index in range(inside)}
+        # Evenly spaced around the whole loop: for each mark, the nearest
+        # distinct position not already taken.
+        chosen = set()
+        for index in range(1, inside + 1):
+            mark = index * (len(path) - 1) / (inside + 1)
+            chosen.add(min((at for at in distinct if at not in chosen), key=lambda at: abs(at - mark)))
     else:
         # Every distinct position, and evenly spaced others to fill.
         chosen = set(distinct)
@@ -1532,7 +1538,8 @@ def map_payload(data, x=None, y=None, crs=None, *, id_column=None, color_by=None
     x, y : str, optional
         Coordinate columns of a DataFrame.  Default ``easting`` and
         ``northing`` when they hold coordinates and their crs is known,
-        else ``longitude`` and ``latitude``.
+        else ``longitude`` and ``latitude``.  Given for a GeoDataFrame,
+        points are made from them instead of its geometry.
     crs : str, int or pyproj.CRS, optional
         Coordinate system of the positions.  A GeoDataFrame's own crs is
         used when it has one, else this, else its ``crs`` column when that
@@ -1602,7 +1609,10 @@ def map_payload(data, x=None, y=None, crs=None, *, id_column=None, color_by=None
     if basemap is not None and basemap not in BASEMAPS:
         raise ValueError(f"unknown basemap {basemap!r}; expected one of {list(BASEMAPS)}")
     extra = [column for column in [color_by, size_by, label_by, *(properties or [])] if column]
-    if isinstance(data, pd.DataFrame) and not isinstance(data, geopandas.GeoDataFrame):
+    # Points from the coordinate columns of a DataFrame, or of a
+    # GeoDataFrame when x and y are given (load_collars' geometry is
+    # longitude and latitude).
+    if isinstance(data, pd.DataFrame) and (not isinstance(data, geopandas.GeoDataFrame) or x or y):
         data = point_features(data, x, y, crs)
         crs = None
     if isinstance(data, geopandas.GeoDataFrame):

@@ -765,6 +765,11 @@ def test_map_builder_sends_large_whole_number_ids_as_text():
     features.append({"type": "Feature", "id": 42, "geometry": {"type": "Point", "coordinates": [117, -31]}})
     ids = [feature["id"] for feature in builders.map_payload(features)["data"]["features"]]
     assert ids == ["9007199254740992", "9007199254740993", 42]
+    # A nullable integer column with a gap keeps them apart too.
+    frame = pd.DataFrame({"hole_id": pd.array([9007199254740992, 9007199254740993, pd.NA], dtype="Int64"),
+                          "longitude": [117.0, 117.1, 117.2], "latitude": [-31.0, -31.0, -31.0]})
+    ids = [feature.get("id") for feature in builders.map_payload(frame)["data"]["features"]]
+    assert ids == ["9007199254740992", "9007199254740993", None]
 
 
 def test_point_features_choose_placeable_columns_and_refuse_a_geometry_column_of_values():
@@ -794,6 +799,17 @@ def test_loaded_collars_combine_with_their_traces():
     assert payload["data"]["features"][0]["geometry"]["coordinates"] == [400000.0, 6500000.0]
 
 
+def test_map_builder_makes_points_from_the_columns_named_on_a_geodataframe():
+    # load_collars places these by longitude and latitude, one of which is missing.
+    collars = baselode.drill.data.load_collars(pd.DataFrame({
+        "hole_id": ["A", "B"], "longitude": [117.0, None], "latitude": [-31.0, None],
+        "easting": [400000.0, 400100.0], "northing": [6500000.0, 6500100.0]}))
+    payload = builders.map_payload(collars, x="easting", y="northing", crs="EPSG:28350")
+    assert payload["crs"] == "EPSG:28350"
+    assert [feature["geometry"]["coordinates"] for feature in payload["data"]["features"]] == [
+        [400000.0, 6500000.0], [400100.0, 6500100.0]]
+
+
 def test_map_builder_leaves_out_geometries_that_collapse_in_plan_before_sampling():
     frame = geopandas.GeoDataFrame(
         {"name": ["vertical", "sliver", "collar"]},
@@ -813,6 +829,14 @@ def test_map_builder_thins_an_out_and_back_closed_line_to_distinct_positions():
     path = builders.map_payload(star, max_vertices=4)["data"]["features"][0]["geometry"]["coordinates"]
     assert len(path) == 4 and path[0] == path[-1] == a
     assert len({tuple(position) for position in path}) == 3
+
+
+def test_map_builder_thins_a_loop_to_positions_spread_around_it():
+    loop = [[117 + 0.01 * math.cos(2 * math.pi * i / 100), -31 + 0.01 * math.sin(2 * math.pi * i / 100)]
+            for i in range(100)]
+    feature = {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [*loop, loop[0]]}}
+    path = builders.map_payload([feature], max_vertices=4)["data"]["features"][0]["geometry"]["coordinates"]
+    assert [loop.index(position) for position in path] == [0, 33, 67, 0]
 
 
 def test_map_builder_drops_repeated_positions_so_closed_lines_keep_their_shape():

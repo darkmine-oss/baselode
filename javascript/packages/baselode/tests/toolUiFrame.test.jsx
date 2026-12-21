@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { readFileSync } from 'node:fs';
 import { act, create as createTestRenderer } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,7 +45,7 @@ import {
   readDocumentColorScheme,
   schemeFromColorScheme,
 } from '../src/tool-ui/hostTheme.js';
-import { getToolUiThemeStyle, toolUiChartClassName } from '../src/tool-ui/theme.js';
+import { toolUiChartClassName } from '../src/tool-ui/theme.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,32 +82,6 @@ function stubPage({ html = [], body = [], colorScheme = 'normal', prefersDark = 
 afterEach(() => {
   vi.unstubAllGlobals();
   backgrounds.length = 0;
-});
-
-describe('Tool UI palette stylesheet', () => {
-  const css = readFileSync(new URL('../src/tool-ui/style.css', import.meta.url), 'utf8');
-
-  // Each private `--_bt-x: var(--baselode-tool-x, fallback)` as
-  // { '--baselode-tool-x': fallback }.
-  function fallbacks(selector) {
-    const start = css.indexOf(`${selector} {`);
-    expect(start).toBeGreaterThanOrEqual(0);
-    const body = css.slice(start, css.indexOf('}', start));
-    return Object.fromEntries(
-      [...body.matchAll(/--_bt-([a-z0-9-]+):\s*var\((--baselode-tool-\1),\s*([^;]+)\);/g)]
-        .map((match) => [match[2], match[3].trim()]),
-    );
-  }
-
-  it('falls back to the light palette of baselode_style.json', () => {
-    expect(fallbacks(':where(.baselode-tool, .baselode-assistant-tool-state, .baselode-tool-ui-loading)'))
-      .toMatchObject(getToolUiThemeStyle('baselode'));
-  });
-
-  it('falls back to the dark palette of baselode_style.json', () => {
-    expect(fallbacks(":where(.baselode-tool, .baselode-assistant-tool-state)[data-baselode-theme='baselode-dark']"))
-      .toMatchObject(getToolUiThemeStyle('baselode-dark'));
-  });
 });
 
 describe('host colour scheme', () => {

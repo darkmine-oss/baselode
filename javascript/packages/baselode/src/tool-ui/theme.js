@@ -91,27 +91,56 @@ export function getToolUiPalette(theme) {
   };
 }
 
-const PLAIN_COLOUR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([^()]*\)|[a-z]+)$/i;
-let colourContext;
+// Colours both Plotly and MapLibre read: hex, and rgb()/rgba() with commas.
+const PLAIN_COLOUR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\(\s*[\d.]+%?\s*(,\s*[\d.]+%?\s*){2,3}\))$/i;
+let pixel;
 
-// A colour Plotly and MapLibre can read: hex, rgb(), hsl() and names pass;
-// others (color-mix(), oklch(), ...) are converted by a canvas, else
-// *fallback* is used.
-function plainColour(value, fallback) {
-  if (PLAIN_COLOUR.test(value)) return value;
-  if (colourContext === undefined) {
-    colourContext = null;
+// *colour* as rgba() from a canvas pixel, for computed colours outside sRGB
+// syntax (oklch(), color(srgb ...)); null without a canvas.
+function canvasColour(colour) {
+  if (pixel === undefined) {
     try {
-      colourContext = document.createElement('canvas').getContext('2d');
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      pixel = canvas.getContext('2d', { willReadFrequently: true });
     } catch {
-      colourContext = null;
+      pixel = null;
     }
   }
-  if (!colourContext) return fallback;
-  colourContext.fillStyle = '#000001';
-  colourContext.fillStyle = value;
-  const read = colourContext.fillStyle;
-  return read === '#000001' && value.toLowerCase() !== '#000001' ? fallback : read;
+  if (!pixel) return null;
+  pixel.clearRect(0, 0, 1, 1);
+  pixel.fillStyle = colour;
+  pixel.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+  return `rgba(${r}, ${g}, ${b}, ${Number((a / 255).toFixed(3))})`;
+}
+
+// Turns CSS colours into explicit sRGB for Plotly and MapLibre: each is set
+// as the colour of a probe inside the widget, so currentColor, named and
+// modern colours resolve as the card shows them.
+function colourReader(element) {
+  let probe = null;
+  const read = (value, fallback) => {
+    if (PLAIN_COLOUR.test(value)) return value;
+    try {
+      if (!probe) {
+        probe = element.ownerDocument.createElement('span');
+        probe.style.display = 'none';
+        element.appendChild(probe);
+      }
+      probe.style.color = '';
+      probe.style.color = value;
+      if (!probe.style.color) return fallback;
+      const computed = getComputedStyle(probe).color;
+      if (PLAIN_COLOUR.test(computed)) return computed;
+      return (computed && canvasColour(computed)) || fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  read.done = () => probe?.remove();
+  return read;
 }
 
 /**
@@ -138,10 +167,12 @@ export function readToolUiPalette(element, template) {
   }
   if (typeof style?.getPropertyValue !== 'function') return fallback;
   const palette = { ...fallback };
+  const colour = colourReader(element);
   Object.entries(PALETTE_VARIABLES).forEach(([key, name]) => {
     const value = style.getPropertyValue(`--_bt-${name}`)?.trim();
-    if (value) palette[key] = plainColour(value, fallback[key]);
+    if (value) palette[key] = colour(value, fallback[key]);
   });
+  colour.done();
   const font = style.fontFamily?.trim();
   if (font) palette.font = font;
   return palette;
