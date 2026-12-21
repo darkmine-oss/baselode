@@ -3,27 +3,46 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Drillhole collars on a map, drawn with the MapLibre module the app gives
-// setBaselodeMapLibre. The contract registry loads this module only when a
-// collar map is shown (see lazyToolUi.jsx).
+// Points, lines and polygons on a map, drawn with the MapLibre module the
+// app gives setBaselodeMapLibre. The contract registry loads this module
+// only when a map is shown (see lazyToolUi.jsx).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  collarMapStyle,
-  prepareCollarMap,
+  mapStyle,
+  prepareFeatureMap,
   styleAttributions,
-} from '../viz/collarMap.js';
+} from '../viz/featureMap.js';
 import { LegendChips } from './LegendChips.jsx';
 import { getBaselodeMapLibre, onBaselodeMapLibre } from './maplibre.js';
 import { getToolUiThemeName, getToolUiThemeStyle, useToolUiTemplate } from './theme.js';
 
-const COLLARS = 'baselode-collars';
-const TRACES = 'baselode-traces';
+const SOURCE = 'baselode-features';
+const FILLS = 'baselode-fills';
+const LINES = 'baselode-lines';
+const LINE_HITS = 'baselode-line-hits';
+const POINTS = 'baselode-points';
+// Points first, then lines, then polygons: the smallest target under the
+// pointer wins.
+const INTERACTIVE = [POINTS, LINE_HITS, FILLS];
 const FIT_PADDING = 36;
 const FIT_MAX_ZOOM = 16;
 const MAX_TOOLTIP_PROPERTIES = 6;
 const LABEL_FONT = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
-const COORDINATE_KEYS = new Set(['id', 'x', 'y']);
+const POINT_FILTER = ['in', ['geometry-type'], ['literal', ['Point', 'MultiPoint']]];
+const LINE_FILTER = ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]];
+const POLYGON_FILTER = ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]];
+const OUTLINE_FILTER = ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString', 'Polygon', 'MultiPolygon']]];
+const LAYER_FILTERS = {
+  [FILLS]: POLYGON_FILTER,
+  [LINES]: OUTLINE_FILTER,
+  [LINE_HITS]: LINE_FILTER,
+  [POINTS]: POINT_FILTER,
+};
+const HOVER = ['boolean', ['feature-state', 'hover'], false];
+// Points shrink as the map zooms out, so thousands stay apart at a
+// regional view: this share of their radius at each zoom.
+const POINT_SCALE = [[4, 0.4], [8, 0.6], [12, 1]];
 
 /**
  * Whether *ref*'s element is in or near the viewport, latched once true.
@@ -74,8 +93,10 @@ function mapCredits(map) {
   return styleAttributions({ sources: live }).map(plainText).filter(Boolean);
 }
 
-function hiddenFilter(hidden) {
-  return hidden.size ? ['!', ['in', ['get', 'legendKey'], ['literal', [...hidden]]]] : null;
+// A layer's own geometry filter, with the legend entries the user hid.
+function layerFilter(layer, hidden) {
+  const own = LAYER_FILTERS[layer];
+  return hidden.size ? ['all', own, ['!', ['in', ['get', 'legendKey'], ['literal', [...hidden]]]]] : own;
 }
 
 function formatCoordinate(value, geographic) {
@@ -91,22 +112,51 @@ function formatValue(value) {
   return String(value);
 }
 
-// The rows a tooltip lists for a collar: coordinates, then the coloured
-// and sized properties, then the others.
-function tooltipRows(collar, { geographic, colorBy, sizeBy }) {
-  const rows = [
-    [geographic ? 'Longitude' : 'Easting', formatCoordinate(collar.x, geographic)],
-    [geographic ? 'Latitude' : 'Northing', formatCoordinate(collar.y, geographic)],
-  ];
-  const keys = [colorBy, sizeBy, ...Object.keys(collar)]
-    .filter((key, index, all) => key && !COORDINATE_KEYS.has(key) && all.indexOf(key) === index)
-    .filter((key) => collar[key] != null && collar[key] !== '' && typeof collar[key] !== 'object');
-  keys.slice(0, MAX_TOOLTIP_PROPERTIES).forEach((key) => rows.push([key, formatValue(collar[key])]));
+function scalar(value) {
+  return value != null && value !== '' && typeof value !== 'object';
+}
+
+function propertiesOf(feature) {
+  const properties = feature?.properties;
+  return properties && typeof properties === 'object' && !Array.isArray(properties) ? properties : {};
+}
+
+// What a feature is called: its labelBy property, else its id.
+function featureLabel(feature, labelBy) {
+  const value = labelBy ? propertiesOf(feature)[labelBy] : feature?.id;
+  return scalar(value) ? String(value) : null;
+}
+
+// The rows a tooltip lists for a feature: a point's coordinates, then the
+// coloured and sized properties, then the others.
+function tooltipRows(feature, { geographic, colorBy, sizeBy, labelBy }) {
+  const rows = [];
+  if (feature.geometry?.type === 'Point') {
+    const [x, y] = feature.geometry.coordinates;
+    rows.push([geographic ? 'Longitude' : 'Easting', formatCoordinate(x, geographic)]);
+    rows.push([geographic ? 'Latitude' : 'Northing', formatCoordinate(y, geographic)]);
+  }
+  const properties = propertiesOf(feature);
+  const keys = [colorBy, sizeBy, ...Object.keys(properties)]
+    .filter((key, index, all) => key && key !== labelBy && all.indexOf(key) === index)
+    .filter((key) => scalar(properties[key]));
+  keys.slice(0, MAX_TOOLTIP_PROPERTIES).forEach((key) => rows.push([key, formatValue(properties[key])]));
   return rows;
 }
 
-// Hole ids beside the collars, on a canvas over the map, skipping any label
-// that would overlap one already drawn.
+// A point's drawn radius at a zoom, as the points layer scales it.
+function radiusAt(radius, zoom) {
+  if (zoom <= POINT_SCALE[0][0]) return radius * POINT_SCALE[0][1];
+  for (let step = 1; step < POINT_SCALE.length; step += 1) {
+    const [z1, s1] = POINT_SCALE[step];
+    const [z0, s0] = POINT_SCALE[step - 1];
+    if (zoom <= z1) return radius * (s0 + ((zoom - z0) / (z1 - z0)) * (s1 - s0));
+  }
+  return radius;
+}
+
+// Point names beside the points, on a canvas over the map, skipping any
+// label that would overlap one already drawn.
 function drawLabels(map, canvas, features, hidden, ink, halo) {
   const container = map.getContainer();
   const width = container.clientWidth;
@@ -127,47 +177,52 @@ function drawLabels(map, canvas, features, hidden, ink, halo) {
   context.strokeStyle = halo;
   context.fillStyle = ink;
   const placed = [];
-  // MapLibre draws a collar on the world copy nearest the view's centre.
+  // MapLibre draws a point on the world copy nearest the view's centre.
   const centre = map.getCenter?.()?.lng ?? 0;
+  const zoom = map.getZoom?.() ?? POINT_SCALE.at(-1)[0];
   features.forEach((feature) => {
-    if (hidden.has(feature.properties.legendKey)) return;
-    const [longitude, latitude] = feature.geometry.coordinates;
+    const { label, legendKey, radius } = feature.properties;
+    if (!label || hidden.has(legendKey)) return;
+    const { type, coordinates } = feature.geometry;
+    const at = type === 'Point' ? coordinates : type === 'MultiPoint' ? coordinates[0] : null;
+    if (!at) return;
+    const [longitude, latitude] = at;
     const point = map.project([longitude + 360 * Math.round((centre - longitude) / 360), latitude]);
-    const text = feature.properties.holeId;
-    const left = point.x + feature.properties.radius + 3;
-    const box = { left, right: left + context.measureText(text).width, top: point.y - 7, bottom: point.y + 7 };
+    const left = point.x + radiusAt(radius, zoom) + 3;
+    const box = { left, right: left + context.measureText(label).width, top: point.y - 7, bottom: point.y + 7 };
     if (box.right < 0 || box.left > width || box.bottom < 0 || box.top > height) return;
     if (placed.some((other) => box.left < other.right && box.right > other.left
       && box.top < other.bottom && box.bottom > other.top)) return;
     placed.push(box);
-    context.strokeText(text, left, point.y);
-    context.fillText(text, left, point.y);
+    context.strokeText(label, left, point.y);
+    context.fillText(label, left, point.y);
   });
 }
 
 /**
- * Drillhole collars in plan on a map, coloured or sized by a property, with
- * optional hole traces and labels. Hovering a collar shows its values;
- * clicking it calls `onHoleClick({ holeId, x, y })`.
+ * Points, lines and polygons on a map, from a GeoJSON FeatureCollection,
+ * coloured by a property, with points sized and labelled. Hovering a
+ * feature shows its values; clicking it calls `onFeatureClick({ id, label,
+ * properties, geometryType, longitude, latitude })`.
  *
  * `basemap` is 'satellite' (the default), 'none', a MapLibre style URL or
- * a style object. Tile credits sit behind a small button in the corner,
- * shown until the user first moves the map. The app gives the MapLibre
- * module once with setBaselodeMapLibre.
+ * a style object. Tile credits sit behind a small i button. The app gives
+ * the MapLibre module once with setBaselodeMapLibre.
  */
-export function BaselodeCollarMapToolUI({
+export function BaselodeMapToolUI({
   title,
   subtitle,
-  collars = [],
+  data,
   crs,
   colorBy,
   colourMap,
+  color,
   sizeBy,
+  labelBy,
   labels,
-  traces,
   basemap,
   height = 360,
-  onHoleClick,
+  onFeatureClick,
 }) {
   const maplibregl = useMapLibre();
   const [rootRef, template] = useToolUiTemplate(undefined);
@@ -188,21 +243,23 @@ export function BaselodeCollarMapToolUI({
   const [attempt, setAttempt] = useState(0);
   const [hover, setHover] = useState(null);
   const [credits, setCredits] = useState([]);
-  // Credits start folded to their i button, so they cover no collars.
+  // Credits start folded to their i button, so they cover nothing.
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [hidden, setHidden] = useState(() => new Set());
   const near = useNearViewport(viewportRef);
 
   const prepared = useMemo(
-    () => prepareCollarMap({ collars, crs, colorBy, colourMap, sizeBy, traces }),
-    [collars, crs, colorBy, colourMap, sizeBy, traces],
+    () => prepareFeatureMap({ data, crs, colorBy, colourMap, color, sizeBy, labelBy }),
+    [data, crs, colorBy, colourMap, color, sizeBy, labelBy],
   );
-  const showLabels = labels ?? (prepared.collars?.features.length ?? 0) <= 30;
+  // Labels by default for a few points, unless some share a position and
+  // a label could name the wrong one.
+  const showLabels = labels ?? ((prepared.points ?? 0) <= 30 && !prepared.coincident);
   // The theme's background is painted on the map in place, so a theme
   // change keeps the user's view.
   const backgroundRef = useRef(background);
   backgroundRef.current = background;
-  const style = useMemo(() => collarMapStyle(basemap, backgroundRef.current), [basemap]);
+  const style = useMemo(() => mapStyle(basemap, backgroundRef.current), [basemap]);
 
   // Another basemap from the host replaces one that failed to load.
   useEffect(() => {
@@ -216,20 +273,21 @@ export function BaselodeCollarMapToolUI({
   const legendItems = prepared.legend?.items;
   useEffect(() => setHidden(new Set()), [legendItems]);
 
+  const inputFeatures = Array.isArray(data) ? data : (data?.features || []);
   // Handlers read the latest props without re-creating the map.
   const latest = useRef({});
-  latest.current = { prepared, hidden, showLabels, onHoleClick, collars, palette };
+  latest.current = { prepared, hidden, showLabels, onFeatureClick, inputFeatures, labelBy, palette };
 
   const redrawLabels = useCallback(() => {
     const map = mapRef.current;
     const canvas = labelCanvasRef.current;
     if (!map || !canvas) return;
     const { prepared: current, hidden: off, showLabels: on, palette: colours } = latest.current;
-    if (!on || !current.collars) {
+    if (!on || !current.features) {
       canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
       return;
     }
-    drawLabels(map, canvas, current.collars.features, off,
+    drawLabels(map, canvas, current.features.features, off,
       colours['--baselode-tool-ink'], colours['--baselode-tool-panel']);
   }, []);
 
@@ -239,16 +297,6 @@ export function BaselodeCollarMapToolUI({
     if (!map || !bounds) return;
     map.fitBounds(bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate });
     fittedRef.current = bounds;
-  }, []);
-
-  // The collar a map feature stands for, when it is still in the result.
-  const collarOf = useCallback((feature) => {
-    const { collars: rows } = latest.current;
-    const { holeId, row } = feature.properties;
-    const collar = rows[row];
-    if (collar && String(collar.id) === holeId) return { collar, row };
-    const index = rows.findIndex((candidate) => String(candidate?.id) === holeId);
-    return index < 0 ? null : { collar: rows[index], row: index };
   }, []);
 
   // Create the map once the card is near the viewport. Another basemap, or
@@ -285,40 +333,49 @@ export function BaselodeCollarMapToolUI({
       setCredits((current) => (current.join('\n') === next.join('\n') ? current : next));
     };
 
-    // The collars go on as soon as the style is ready, without waiting
-    // for basemap tiles.
+    // The features go on as soon as the style is ready, without waiting
+    // for basemap tiles. Polygons under lines under points.
     map.on('style.load', () => {
       if (styleLoaded) return;
       styleLoaded = true;
       const { prepared: current } = latest.current;
       sentRef.current = current;
-      map.addSource(TRACES, { type: 'geojson', data: current.traces });
-      map.addSource(COLLARS, { type: 'geojson', data: current.collars });
+      map.addSource(SOURCE, { type: 'geojson', data: current.features });
       map.addLayer({
-        id: TRACES,
-        type: 'line',
-        source: TRACES,
-        paint: { 'line-color': ['get', 'colour'], 'line-width': 2, 'line-opacity': 0.9 },
+        id: FILLS,
+        type: 'fill',
+        source: SOURCE,
+        filter: POLYGON_FILTER,
+        paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': ['case', HOVER, 0.32, 0.18] },
       });
-      // Collars shrink as the map zooms out, so thousands stay apart at a
-      // regional view; a thin dark edge keeps each one distinct.
       map.addLayer({
-        id: COLLARS,
+        id: LINES,
+        type: 'line',
+        source: SOURCE,
+        filter: OUTLINE_FILTER,
+        paint: { 'line-color': ['get', 'colour'], 'line-width': ['case', HOVER, 3, 2], 'line-opacity': 0.9 },
+      });
+      // Thin lines are hard to point at: a wider, invisible line takes the
+      // pointer for them.
+      map.addLayer({
+        id: LINE_HITS,
+        type: 'line',
+        source: SOURCE,
+        filter: LINE_FILTER,
+        paint: { 'line-color': 'rgba(0,0,0,0)', 'line-width': 12, 'line-opacity': 0 },
+      });
+      map.addLayer({
+        id: POINTS,
         type: 'circle',
-        source: COLLARS,
+        source: SOURCE,
+        filter: POINT_FILTER,
         paint: {
-          'circle-radius': [
-            'interpolate', ['linear'], ['zoom'],
-            4, ['*', ['get', 'radius'], 0.4],
-            8, ['*', ['get', 'radius'], 0.6],
-            12, ['get', 'radius'],
-          ],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'],
+            ...POINT_SCALE.flatMap(([zoom, share]) => [zoom, ['*', ['get', 'radius'], share]])],
           'circle-color': ['get', 'colour'],
-          'circle-stroke-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ffffff', '#1a1714'],
-          'circle-stroke-width': [
-            'case', ['boolean', ['feature-state', 'hover'], false], 2,
-            ['interpolate', ['linear'], ['zoom'], 4, 0.5, 8, 1, 12, 1.5],
-          ],
+          'circle-stroke-color': ['case', HOVER, '#ffffff', '#1a1714'],
+          'circle-stroke-width': ['case', HOVER, 2,
+            ['interpolate', ['linear'], ['zoom'], 4, 0.5, 8, 1, 10, 1.5]],
         },
       });
       // The result may have changed while the style loaded.
@@ -343,43 +400,66 @@ export function BaselodeCollarMapToolUI({
       setFailure('The map stopped drawing because the browser ran out of graphics memory.');
     });
 
+    // The feature under the pointer: points before lines before polygons.
+    const pick = (point) => {
+      const layers = INTERACTIVE.filter((layer) => map.getLayer(layer));
+      if (!layers.length) return null;
+      const hits = map.queryRenderedFeatures?.(point, { layers }) || [];
+      const rank = (feature) => INTERACTIVE.indexOf(feature.layer?.id);
+      const found = [...hits].sort((a, b) => rank(a) - rank(b))[0];
+      if (!found) return null;
+      const index = found.properties?.index;
+      const input = latest.current.inputFeatures[index];
+      return input ? { id: found.id, index, input } : null;
+    };
     let hovered = null;
     const setHovered = (featureId) => {
-      if (hovered != null) map.setFeatureState({ source: COLLARS, id: hovered }, { hover: false });
+      if (hovered != null) map.setFeatureState({ source: SOURCE, id: hovered }, { hover: false });
       hovered = featureId;
-      if (hovered != null) map.setFeatureState({ source: COLLARS, id: hovered }, { hover: true });
+      if (hovered != null) map.setFeatureState({ source: SOURCE, id: hovered }, { hover: true });
     };
-    map.on('mousemove', COLLARS, (event) => {
-      const feature = event.features?.[0];
-      const found = feature && collarOf(feature);
-      if (!found) return;
-      map.getCanvas().style.cursor = 'pointer';
-      setHovered(feature.id);
-      setHover({ row: found.row, x: event.point.x, y: event.point.y });
-    });
     const clearHover = () => {
       setHovered(null);
       setHover(null);
     };
-    map.on('mouseleave', COLLARS, () => {
+    map.on('mousemove', (event) => {
+      const found = pick(event.point);
+      if (!found) {
+        if (hovered != null) {
+          map.getCanvas().style.cursor = '';
+          clearHover();
+        }
+        return;
+      }
+      map.getCanvas().style.cursor = 'pointer';
+      setHovered(found.id);
+      setHover({ index: found.index, x: event.point.x, y: event.point.y });
+    });
+    map.on('mouseout', () => {
       map.getCanvas().style.cursor = '';
       clearHover();
     });
     // A tooltip stays where it was shown, so it goes when the view moves.
     map.on('movestart', clearHover);
     clearHoverRef.current = clearHover;
-    map.on('click', COLLARS, (event) => {
-      const feature = event.features?.[0];
-      const found = feature && collarOf(feature);
-      if (!found) return;
-      // A tap on a touch screen shows the tooltip, as hovering does.
-      setHover({ row: found.row, x: event.point.x, y: event.point.y });
-      latest.current.onHoleClick?.({ holeId: String(found.collar.id), x: found.collar.x, y: found.collar.y });
-    });
     map.on('click', (event) => {
-      const onCollar = map.getLayer(COLLARS)
-        && map.queryRenderedFeatures?.(event.point, { layers: [COLLARS] })?.length;
-      if (!onCollar) clearHover();
+      const found = pick(event.point);
+      if (!found) {
+        clearHover();
+        return;
+      }
+      // A tap on a touch screen shows the tooltip, as hovering does.
+      setHovered(found.id);
+      setHover({ index: found.index, x: event.point.x, y: event.point.y });
+      const { input } = found;
+      latest.current.onFeatureClick?.({
+        id: input.id ?? found.index,
+        label: featureLabel(input, latest.current.labelBy),
+        properties: propertiesOf(input),
+        geometryType: input.geometry?.type,
+        longitude: event.lngLat?.lng ?? null,
+        latitude: event.lngLat?.lat ?? null,
+      });
     });
     // Credits opened with the i button fold away once the user moves the map.
     const fold = (event) => {
@@ -397,18 +477,17 @@ export function BaselodeCollarMapToolUI({
       map.remove();
     };
     // The map is made again only for a new style, MapLibre or attempt; data
-    // changes go to its sources.
+    // changes go to its source.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [near, maplibregl, style, failure, attempt, prepared.error, redrawLabels, fit, collarOf]);
+  }, [near, maplibregl, style, failure, attempt, prepared.error, redrawLabels, fit]);
 
-  // New collars or traces: replace the sources' data, and fit the view when
-  // their extent changed.
+  // New features: replace the source's data, and fit the view when their
+  // extent changed.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || prepared.error || sentRef.current === prepared) return;
     sentRef.current = prepared;
-    map.getSource(COLLARS)?.setData(prepared.collars);
-    map.getSource(TRACES)?.setData(prepared.traces);
+    map.getSource(SOURCE)?.setData(prepared.features);
     clearHoverRef.current();
     if (!sameBounds(prepared.bounds, fittedRef.current)) fit(false);
     redrawLabels();
@@ -422,12 +501,11 @@ export function BaselodeCollarMapToolUI({
     redrawLabels();
   }, [ready, background, redrawLabels]);
 
-  // Legend toggles hide collars and their traces.
+  // Legend toggles hide those features from every layer.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    const filter = hiddenFilter(hidden);
-    [COLLARS, TRACES].forEach((layer) => map.setFilter(layer, filter));
+    [FILLS, LINES, LINE_HITS, POINTS].forEach((layer) => map.setFilter(layer, layerFilter(layer, hidden)));
     clearHoverRef.current();
     redrawLabels();
   }, [ready, hidden, redrawLabels]);
@@ -445,8 +523,9 @@ export function BaselodeCollarMapToolUI({
     });
   }, []);
 
-  const hoveredCollar = hover ? collars[hover.row] : null;
-  // The tooltip opens beside the collar, on whichever side it fits, and
+  const hoveredFeature = hover ? inputFeatures[hover.index] : null;
+  const hoveredLabel = hoveredFeature ? featureLabel(hoveredFeature, labelBy) : null;
+  // The tooltip opens beside the pointer, on whichever side it fits, and
   // stays inside the map.
   useLayoutEffect(() => {
     const tooltip = tooltipRef.current;
@@ -463,15 +542,15 @@ export function BaselodeCollarMapToolUI({
   }, [hover]);
 
   const message = prepared.error || failure
-    || (maplibregl ? null : 'Collar maps need MapLibre: the app passes it to setBaselodeMapLibre (see the Baselode guide).');
+    || (maplibregl ? null : 'Maps need MapLibre: the app passes it to setBaselodeMapLibre (see the Baselode guide).');
   const skippedNote = !prepared.error && prepared.skipped
-    ? `${prepared.skipped} ${prepared.skipped === 1 ? 'collar has' : 'collars have'} no coordinates on the map and ${prepared.skipped === 1 ? 'is' : 'are'} not shown.`
+    ? `${prepared.skipped} ${prepared.skipped === 1 ? 'feature has' : 'features have'} no position on the map and ${prepared.skipped === 1 ? 'is' : 'are'} not shown.`
     : null;
 
   return (
     <section
       ref={rootRef}
-      className="baselode-tool baselode-tool-collar-map"
+      className="baselode-tool baselode-tool-map"
       data-baselode-theme={theme}
     >
       {(title || subtitle) && (
@@ -482,13 +561,13 @@ export function BaselodeCollarMapToolUI({
       )}
       <div
         ref={viewportRef}
-        className="baselode-tool-collar-map__viewport"
+        className="baselode-tool-map__viewport"
         style={{ height }}
-        aria-label={title ? `${title} map` : 'Collar map'}
+        aria-label={title ? `${title} map` : 'Map'}
         role="region"
       >
         {message ? (
-          <div className="baselode-tool-collar-map__message" role="status">
+          <div className="baselode-tool-map__message" role="status">
             <p>{message}</p>
             {failure && !prepared.error && (
               <button
@@ -504,13 +583,13 @@ export function BaselodeCollarMapToolUI({
           </div>
         ) : (
           <>
-            <div ref={containerRef} className="baselode-tool-collar-map__map" />
-            <canvas ref={labelCanvasRef} className="baselode-tool-collar-map__labels" aria-hidden="true" />
-            <div className="baselode-tool-collar-map__buttons">
-              <button type="button" title="Show every collar" aria-label="Show every collar" onClick={() => fit(true)}>⤢</button>
+            <div ref={containerRef} className="baselode-tool-map__map" />
+            <canvas ref={labelCanvasRef} className="baselode-tool-map__labels" aria-hidden="true" />
+            <div className="baselode-tool-map__buttons">
+              <button type="button" title="Show everything" aria-label="Show everything" onClick={() => fit(true)}>⤢</button>
             </div>
             {credits.length > 0 && (
-              <div className={`baselode-tool-collar-map__credits${creditsOpen ? ' is-open' : ''}`}>
+              <div className={`baselode-tool-map__credits${creditsOpen ? ' is-open' : ''}`}>
                 {creditsOpen && <span>{credits.join(' · ')}</span>}
                 <button
                   type="button"
@@ -523,15 +602,15 @@ export function BaselodeCollarMapToolUI({
                 </button>
               </div>
             )}
-            {hoveredCollar && (
+            {hoveredFeature && (
               <div
                 ref={tooltipRef}
-                className="baselode-tool-collar-map__tooltip"
+                className="baselode-tool-map__tooltip"
                 role="tooltip"
               >
-                <strong>{String(hoveredCollar.id)}</strong>
+                {hoveredLabel && <strong>{hoveredLabel}</strong>}
                 <dl>
-                  {tooltipRows(hoveredCollar, { geographic: prepared.geographic, colorBy, sizeBy }).map(([key, value]) => (
+                  {tooltipRows(hoveredFeature, { geographic: prepared.geographic, colorBy, sizeBy, labelBy }).map(([key, value]) => (
                     <div key={key}><dt>{key}</dt><dd>{value}</dd></div>
                   ))}
                 </dl>
@@ -540,9 +619,9 @@ export function BaselodeCollarMapToolUI({
           </>
         )}
       </div>
-      {skippedNote && <p className="baselode-tool-collar-map__note">{skippedNote}</p>}
+      {skippedNote && <p className="baselode-tool-map__note">{skippedNote}</p>}
       {prepared.legend?.items.length > 0 && (
-        <div className="baselode-tool-collar-map__legend">
+        <div className="baselode-tool-map__legend">
           <LegendChips
             title={prepared.legend.title}
             items={prepared.legend.items}

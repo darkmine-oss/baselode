@@ -1,0 +1,317 @@
+/*
+ * Copyright (C) 2026 Darkmine Pty Ltd
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, create } from 'react-test-renderer';
+
+// The registry the result view reads also holds the Plotly widgets.
+vi.mock('plotly.js-dist-min', () => ({ default: { react: vi.fn(), purge: vi.fn(), Plots: { resize: vi.fn() } } }));
+
+// MapLibre needs WebGL; this stand-in records what the widget asks of it.
+const maps = [];
+class FakeMap {
+  constructor(options) {
+    this.options = options;
+    this.handlers = [];
+    this.sources = {};
+    this.layers = [];
+    this.filters = {};
+    this.scrollZoom = { enable: vi.fn(), disable: vi.fn() };
+    this.canvas = { style: {} };
+    this.fitBounds = vi.fn();
+    this.remove = vi.fn();
+    maps.push(this);
+  }
+
+  on(type, layerOrHandler, handler) {
+    this.handlers.push(handler ? { type, layer: layerOrHandler, handler } : { type, layer: null, handler: layerOrHandler });
+    return this;
+  }
+
+  fire(type, layer = null, event = {}) {
+    this.handlers.filter((entry) => entry.type === type && entry.layer === layer)
+      .forEach((entry) => entry.handler(event));
+  }
+
+  addSource(id, source) {
+    this.sources[id] = { ...source, setData: vi.fn() };
+  }
+
+  getSource(id) { return this.sources[id]; }
+
+  addLayer(layer) { this.layers.push(layer); }
+
+  getLayer(id) { return this.layers.find((layer) => layer.id === id); }
+
+  setFilter(id, filter) { this.filters[id] = filter; }
+
+  setFeatureState() {}
+
+  getStyle() { return typeof this.options.style === 'object' ? this.options.style : { sources: {} }; }
+
+  getCanvas() { return this.canvas; }
+
+  getContainer() { return { clientWidth: 400, clientHeight: 300 }; }
+
+  project([x, y]) { return { x, y }; }
+
+  // What is under the pointer: set by a test as rendered features.
+  queryRenderedFeatures(point, { layers }) {
+    return (this.hits || []).filter((hit) => layers.includes(hit.layer.id));
+  }
+}
+
+import { BaselodeMapToolUI } from '../src/tool-ui/BaselodeMapToolUI.jsx';
+import { parseBaselodeToolUiResult } from '../src/tool-ui/contractCore.js';
+import { describeBaselodeToolUiEvent } from '../src/tool-ui/events.js';
+import { BaselodeToolUiResultView, checkWidgetProps } from '../src/tool-ui/resultView.jsx';
+import { setBaselodeMapLibre } from '../src/tool-ui/maplibre.js';
+import { prepareFeatureMap } from '../src/viz/featureMap.js';
+
+const nodeMock = () => ({
+  addEventListener: vi.fn(),
+  removeEventListener: vi.fn(),
+  clientWidth: 400,
+  clientHeight: 300,
+  width: 0,
+  height: 0,
+  getContext: () => null,
+});
+
+const point = (id, x, y, properties = {}) => ({ type: 'Feature', id, geometry: { type: 'Point', coordinates: [x, y] }, properties });
+
+// MGA zone 50 is centred on 117° E; northing 10,000,000 m is the equator.
+// Two collars, a trace and a tenement around them.
+const DATA = {
+  type: 'FeatureCollection',
+  features: [
+    point('H1', 500000, 10000000, { au: 0.2, type: 'RC' }),
+    point('H2', 500100, 9999900, { au: 4.5, type: 'DD' }),
+    { type: 'Feature', id: 'H2 trace', geometry: { type: 'LineString', coordinates: [[500100, 9999900], [500150, 9999850]] }, properties: { type: 'DD' } },
+    {
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [[[499900, 10000100], [500300, 10000100], [500300, 9999700], [499900, 9999700], [499900, 10000100]]] },
+      properties: { tenement: 'E 01/1', type: 'tenement' },
+    },
+  ],
+};
+
+const text = (node) => (typeof node === 'string' ? node : (node.children || []).map(text).join(''));
+
+// One module for every test: registering another makes mounted maps anew.
+setBaselodeMapLibre({ Map: FakeMap });
+
+beforeEach(() => {
+  maps.length = 0;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('document', { addEventListener: vi.fn(), removeEventListener: vi.fn(), createTextNode: (value) => value });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+async function render(props = {}) {
+  let renderer;
+  await act(async () => {
+    renderer = create(
+      <BaselodeMapToolUI id="map" data={DATA} crs="EPSG:28350" {...props} />,
+      { createNodeMock: nodeMock },
+    );
+  });
+  const map = maps.at(-1);
+  if (map) await act(async () => map.fire('style.load'));
+  return { renderer, map };
+}
+
+const drawn = (map) => map.sources['baselode-features'].data.features;
+const legendButtons = (renderer) => renderer.root.findAll(
+  (node) => node.type === 'button' && node.props['aria-pressed'] !== undefined,
+);
+// The rendered feature MapLibre would report for drawn feature *index*.
+const hit = (map, index, layer) => ({ ...drawn(map)[index], layer: { id: layer } });
+
+describe('map Tool UI', () => {
+  it('draws points, lines and polygons at their longitude and latitude, fitted to all of them', async () => {
+    const { map } = await render();
+    const [first, , line, polygon] = drawn(map);
+    expect(first.geometry.coordinates[0]).toBeCloseTo(117, 6);
+    expect(first.geometry.coordinates[1]).toBeCloseTo(0, 6);
+    expect(line.geometry.coordinates).toHaveLength(2);
+    expect(polygon.geometry.type).toBe('Polygon');
+    // The polygon reaches past the points, so the view does too.
+    const [[west, south], [east, north]] = map.options.bounds;
+    expect(west).toBeLessThan(first.geometry.coordinates[0]);
+    expect(north).toBeGreaterThan(first.geometry.coordinates[1]);
+    expect(east).toBeGreaterThan(west);
+    expect(south).toBeLessThan(north);
+  });
+
+  it('colours every kind of feature by a property, with missing values in the no-value colour', async () => {
+    const { renderer, map } = await render({ colorBy: 'au' });
+    const [low, high, line, polygon] = drawn(map).map((feature) => feature.properties);
+    expect(low.colour).not.toBe(high.colour);
+    const labels = legendButtons(renderer).map((button) => text(button));
+    expect(labels.at(-1)).toBe('No value');
+    const noValue = legendButtons(renderer).at(-1).findByProps({ className: 'baselode-tool-strip-log__chip-swatch' });
+    expect(line.colour).toBe(noValue.props.style.backgroundColor);
+    expect(polygon.colour).toBe(noValue.props.style.backgroundColor);
+  });
+
+  it('gives uncoloured features the chosen colour', async () => {
+    const { map } = await render({ color: '#b4c49c' });
+    expect(new Set(drawn(map).map((feature) => feature.properties.colour))).toEqual(new Set(['#b4c49c']));
+  });
+
+  it('hides a legend category from points, lines and polygons alike', async () => {
+    const { renderer, map } = await render({ colorBy: 'type', colourMap: { DD: '#123456' } });
+    expect(drawn(map)[1].properties.colour).toBe('#123456');
+    const dd = legendButtons(renderer).find((button) => text(button) === 'DD');
+    await act(async () => dd.props.onClick());
+    const hides = ['!', ['in', ['get', 'legendKey'], ['literal', ['DD']]]];
+    ['baselode-points', 'baselode-lines', 'baselode-line-hits', 'baselode-fills'].forEach((layer) => {
+      expect(map.filters[layer][0]).toBe('all');
+      expect(map.filters[layer][2]).toEqual(hides);
+    });
+  });
+
+  it('reports the clicked feature, preferring a point over the polygon under it', async () => {
+    const onFeatureClick = vi.fn();
+    const { map } = await render({ onFeatureClick });
+    map.hits = [hit(map, 3, 'baselode-fills'), hit(map, 1, 'baselode-points')];
+    await act(async () => map.fire('click', null, { point: { x: 10, y: 20 }, lngLat: { lng: 117.001, lat: -0.001 } }));
+    expect(onFeatureClick).toHaveBeenCalledWith({
+      id: 'H2',
+      label: 'H2',
+      properties: { au: 4.5, type: 'DD' },
+      geometryType: 'Point',
+      longitude: 117.001,
+      latitude: -0.001,
+    });
+    expect(describeBaselodeToolUiEvent({ type: 'feature-click', payload: onFeatureClick.mock.calls[0][0] }))
+      .toBe('The user clicked H2 on the map.');
+
+    // A polygon without an id reports its position in the data, named by labelBy.
+    const { map: named } = await render({ onFeatureClick, labelBy: 'tenement' });
+    named.hits = [hit(named, 3, 'baselode-fills')];
+    await act(async () => named.fire('click', null, { point: { x: 1, y: 1 }, lngLat: { lng: 117, lat: 0 } }));
+    expect(onFeatureClick.mock.calls.at(-1)[0]).toMatchObject({ id: 3, label: 'E 01/1', geometryType: 'Polygon' });
+  });
+
+  it('shows a hovered feature\'s values, with coordinates only for points', async () => {
+    const { renderer, map } = await render({ colorBy: 'au' });
+    const tooltip = () => renderer.root.findByProps({ role: 'tooltip' });
+    map.hits = [hit(map, 0, 'baselode-points')];
+    await act(async () => map.fire('mousemove', null, { point: { x: 5, y: 5 } }));
+    expect(text(tooltip())).toContain('H1');
+    expect(text(tooltip())).toContain('Easting');
+    map.hits = [hit(map, 3, 'baselode-fills')];
+    await act(async () => map.fire('mousemove', null, { point: { x: 50, y: 50 } }));
+    expect(text(tooltip())).toContain('E 01/1');
+    expect(text(tooltip())).not.toContain('Easting');
+    map.hits = [];
+    await act(async () => map.fire('mousemove', null, { point: { x: 90, y: 90 } }));
+    expect(renderer.root.findAllByProps({ role: 'tooltip' })).toHaveLength(0);
+  });
+
+  it('labels a few points, but not points that share a position', () => {
+    const few = prepareFeatureMap({ data: DATA, crs: 'EPSG:28350', labelBy: 'type' });
+    expect(few.features.features.map((feature) => feature.properties.label)).toEqual(['RC', 'DD', undefined, undefined]);
+    expect(few.coincident).toBe(false);
+    const stacked = prepareFeatureMap({ data: [point('A', 121.5, -30.7), point('B', 121.5, -30.7)] });
+    expect(stacked.coincident).toBe(true);
+  });
+
+  it('has no zoom buttons, and keeps tile credits folded until asked', async () => {
+    const { renderer, map } = await render();
+    const buttons = renderer.root.findAll((node) => node.type === 'button').map((button) => button.props['aria-label']);
+    expect(buttons).not.toContain('Zoom in');
+    expect(buttons).not.toContain('Zoom out');
+    expect(Object.values(map.options.style.sources).map((source) => source.type)).toEqual(['raster']);
+    const credits = () => renderer.root.find(
+      (node) => node.type === 'div' && String(node.props.className).includes('__credits'),
+    );
+    expect(text(credits())).toBe('i');
+    await act(async () => credits().findByType('button').props.onClick());
+    expect(text(credits())).toContain('Esri');
+    await act(async () => map.fire('dragstart', null, { originalEvent: {} }));
+    expect(text(credits())).toBe('i');
+  });
+
+  it('draws no tiles without a basemap, and takes a host style and callback over the result', async () => {
+    const { map } = await render({ basemap: 'none' });
+    expect(map.options.style.sources).toEqual({});
+
+    const payload = { id: 'm', data: DATA, crs: 'EPSG:28350', basemap: 'none' };
+    await act(async () => {
+      create(
+        <BaselodeToolUiResultView kind="map" payload={payload} hostProps={{ basemap: 'https://tiles.example/style.json' }} />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    expect(maps.at(-1).options.style).toBe('https://tiles.example/style.json');
+    expect(() => checkWidgetProps({ maps: { basemap: 'none' } })).toThrow(/unknown/);
+
+    // A host callback and the event handler both hear a click.
+    const own = vi.fn();
+    const onEvent = vi.fn();
+    await act(async () => {
+      create(
+        <BaselodeToolUiResultView kind="map" payload={payload} hostProps={{ onFeatureClick: own }} eventProps={{ onFeatureClick: onEvent }} />,
+        { createNodeMock: nodeMock },
+      );
+    });
+    const hosted = maps.at(-1);
+    await act(async () => hosted.fire('style.load'));
+    hosted.hits = [hit(hosted, 0, 'baselode-points')];
+    await act(async () => hosted.fire('click', null, { point: { x: 1, y: 1 }, lngLat: { lng: 117, lat: 0 } }));
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains coordinates it cannot place instead of drawing a map', async () => {
+    const { renderer } = await render({ crs: undefined });
+    expect(maps).toHaveLength(0);
+    expect(text(renderer.root.findByProps({ role: 'status' }))).toMatch(/coordinate system as crs/);
+
+    const { renderer: unknown } = await render({ crs: 'EPSG:999999' });
+    expect(text(unknown.root.findByProps({ role: 'status' }))).toMatch(/can't read the coordinate system/);
+  });
+
+  it('places geographic systems, crosses the antimeridian the short way and skips what it cannot place', () => {
+    const gda94 = prepareFeatureMap({ data: [point('A', 121.5, -30.7)], crs: 'EPSG:4283' });
+    expect(gda94.geographic).toBe(true);
+    const fiji = prepareFeatureMap({
+      data: [
+        point('A', 179.999, -17),
+        point('B', -179.999, -17.001),
+        { type: 'Feature', geometry: { type: 'LineString', coordinates: [[179.999, -17], [-179.999, -17]] } },
+      ],
+    });
+    const [[west], [east]] = fiji.bounds;
+    expect(west).toBe(179.999);
+    expect(east).toBe(-179.999);
+    expect(fiji.features.features[2].geometry.coordinates[1][0]).toBeCloseTo(180.001, 6);
+    // A missing or impossible position leaves that feature out rather than
+    // placing it at 0 or rejecting the map.
+    const gap = prepareFeatureMap({
+      data: [
+        point('A', 121.5, -30.7),
+        point('B', null, -30.8),
+        point('C', -999, -999),
+        { type: 'Feature', geometry: { type: 'LineString', coordinates: [[121.5, -30.7], [121.6, 95]] } },
+      ],
+    });
+    expect(gap.skipped).toBe(3);
+    // Text that reads as a number stays a category.
+    const zones = prepareFeatureMap({ data: [point('A', 121.5, -30.7, { zone: '01' }), point('B', 121.6, -30.7, { zone: '1' })], colorBy: 'zone' });
+    expect(zones.legend.items.map((item) => item.label)).toEqual(['01', '1']);
+  });
+
+  it('rejects a result whose positions are not numbers', () => {
+    const parsed = parseBaselodeToolUiResult('map', {
+      id: 'm', data: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: ['east', 1] } }] },
+    });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error.issues[0].path.slice(0, 3)).toEqual(['data', 'features', 0]);
+  });
+});

@@ -644,56 +644,67 @@ export function safeParseSerializableBaselodeTernaryPlot(value) {
   return parsed.success ? parsed.data : null;
 }
 
-// --- Collar map ------------------------------------------------------------
+// --- Map -------------------------------------------------------------------
 
-const CollarSchema = z.looseObject({
-  id: z.string().min(1).describe('Hole id; unique within the result.'),
-  x: z.number().describe('Longitude, or easting in the crs.'),
-  y: z.number().describe('Latitude, or northing in the crs.'),
-}).describe('One collar: id, x and y, plus any other values to show, colour or size by (depth, project, grade, ...).');
+const PositionSchema = z.array(z.number()).min(2).max(3)
+  .describe('[x, y]: longitude and latitude, or easting and northing in the crs.');
+const LineSchema = z.array(PositionSchema).min(2);
+const RingSchema = z.array(PositionSchema).min(4).describe('A closed ring: its last position repeats the first.');
 
-const CollarTraceSchema = z.object({
-  holeId: z.string().min(1).describe('Id of the collar this trace belongs to.'),
-  path: z.array(z.tuple([z.number(), z.number()])).min(2)
-    .describe('The hole\'s path in plan, [x, y] pairs from the collar down, in the crs.'),
-}).describe('A hole\'s trace in plan.');
+const GEOMETRY_TYPE = 'GeoJSON geometry type.';
+const geometry = (type, coordinates, what) => z.object({
+  type: z.literal(type).describe(GEOMETRY_TYPE),
+  coordinates: coordinates.describe(what),
+});
 
-export const SerializableBaselodeCollarMapSchema = z.object({
+const GeometrySchema = z.union([
+  geometry('Point', PositionSchema, 'The point\'s position.'),
+  geometry('MultiPoint', z.array(PositionSchema).min(1), 'The points\' positions.'),
+  geometry('LineString', LineSchema, 'The line\'s positions, in order.'),
+  geometry('MultiLineString', z.array(LineSchema).min(1), 'Each line\'s positions, in order.'),
+  geometry('Polygon', z.array(RingSchema).min(1), 'The outer ring, then any holes.'),
+  geometry('MultiPolygon', z.array(z.array(RingSchema).min(1)).min(1), 'Each polygon\'s rings: the outer ring, then any holes.'),
+]).describe('A GeoJSON geometry: a point (such as a drillhole collar), a line (such as a hole trace) or a polygon (such as a tenement).');
+
+const FeatureSchema = z.looseObject({
+  type: z.literal('Feature').describe('Always Feature.'),
+  id: z.union([z.string(), z.number()]).optional().describe('The feature\'s name or id, shown as its label (such as a hole id).'),
+  geometry: GeometrySchema.describe('Where the feature is.'),
+  properties: z.record(z.string(), PrimitiveJsonSchema).nullable().optional()
+    .describe('Values to show, colour or size by (depth, project, grade, ...).'),
+}).describe('One GeoJSON feature.');
+
+export const SerializableBaselodeMapSchema = z.object({
   id: z.string().min(1).describe(ID_DESCRIPTION),
   version: VersionSchema,
   title: z.string().optional().describe(TITLE_DESCRIPTION),
   subtitle: z.string().optional().describe(SUBTITLE_DESCRIPTION),
-  collars: z.array(CollarSchema).min(1).describe(
-    `Drillhole collars to place on the map. Send at most ${LIMIT('collar-map', 'collars')} collars.`,
+  data: z.looseObject({
+    type: z.literal('FeatureCollection').describe('Always FeatureCollection.'),
+    features: z.array(FeatureSchema).min(1).describe('The features to draw.'),
+  }).describe(
+    'A GeoJSON FeatureCollection of points, lines and polygons. '
+    + `Send at most ${LIMIT('map', 'features')} features and ${LIMIT('map', 'vertices')} positions in all.`,
   ),
   crs: z.union([z.string().min(1), z.number().int().positive()]).optional().describe(
-    'Coordinate system of x and y: an EPSG code such as EPSG:28350 (MGA zone 50) or a proj4 '
-    + 'definition. Omit it when x is longitude and y latitude (EPSG:4326).',
+    'Coordinate system of the positions: an EPSG code such as EPSG:28350 (MGA zone 50) or a proj4 '
+    + 'definition. Omit it for longitude and latitude (EPSG:4326).',
   ),
   colorBy: z.string().min(1).optional().describe(
-    'Property to colour collars by: numbers (such as a grade) use a colour ramp, text (such as '
+    'Property to colour features by: numbers (such as a grade) use a colour ramp, text (such as '
     + 'hole type or project) one colour per value.',
   ),
   colourMap: CategoricalColourMap.optional().describe(`${COLOUR_MAP_DESCRIPTION} Colours colorBy as categories.`),
-  sizeBy: z.string().min(1).optional().describe('Numeric property to size collars by, such as depth.'),
-  labels: z.boolean().optional().describe('Write hole ids beside the collars (default: only for 30 collars or fewer).'),
-  traces: z.array(CollarTraceSchema).optional().describe(
-    `Optional hole traces in plan, for inclined holes. Send at most ${LIMIT('collar-map', 'tracePoints')} points in all.`,
-  ),
+  color: z.string().min(1).optional().describe('CSS colour of features not coloured by a property.'),
+  sizeBy: z.string().min(1).optional().describe('Numeric property to size points by, such as depth.'),
+  labelBy: z.string().min(1).optional().describe('Property that names each feature, such as hole_id (default: the feature id).'),
+  labels: z.boolean().optional().describe('Write names beside points (default: only for 30 points or fewer).'),
   basemap: z.enum(['satellite', 'none']).optional()
-    .describe('Map under the collars: satellite imagery (default) or none.'),
+    .describe('Map under the features: satellite imagery (default) or none.'),
   height: z.number().positive().max(1200).optional().describe('Map height in pixels (default 360).'),
-}).superRefine((value, ctx) => {
-  const seen = new Set();
-  value.collars.forEach((collar, index) => {
-    if (seen.has(collar.id)) {
-      ctx.addIssue({ code: 'custom', path: ['collars', index, 'id'], message: `Collar id ${collar.id} is repeated; each collar needs its own id.` });
-    }
-    seen.add(collar.id);
-  });
-}).describe('Drillhole collars on a map in plan, optionally coloured or sized by a property, with hole traces.');
+}).describe('Points, lines and polygons on a map, optionally coloured by a property, with points sized and labelled.');
 
-export function safeParseSerializableBaselodeCollarMap(value) {
-  const parsed = SerializableBaselodeCollarMapSchema.safeParse(upgradeBaselodeToolUiResult('collar-map', value));
+export function safeParseSerializableBaselodeMap(value) {
+  const parsed = SerializableBaselodeMapSchema.safeParse(upgradeBaselodeToolUiResult('map', value));
   return parsed.success ? parsed.data : null;
 }

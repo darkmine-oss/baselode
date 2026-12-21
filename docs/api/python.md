@@ -1736,12 +1736,14 @@ columns drawn. Common options: `title`, `template` (`baselode`,
 | `box_plot_payload(frame, column, group_by=None, show_outliers=None, ...)` | `baselode_box_plot` |
 | `violin_plot_payload(frame, column, group_by=None, show_box=None, show_mean_line=None, ...)` | `baselode_violin_plot` |
 | `ternary_plot_payload(frame, a, b, c, color_by=None, ...)` | `baselode_ternary_plot` |
-| `collar_map_payload(collars, x=None, y=None, crs=None, *, hole_id=None, color_by=None, colour_map=None, size_by=None, properties=None, labels=None, traces=None, basemap=None, ...)` | `baselode_collar_map`; one row per hole, easting and northing with their crs or longitude and latitude |
+| `map_payload(data, x=None, y=None, crs=None, *, id_column=None, color_by=None, colour_map=None, color=None, size_by=None, label_by=None, labels=None, properties=None, basemap=None, subtitle=None, ...)` | `baselode_map`; a GeoDataFrame, a GeoJSON FeatureCollection, or a DataFrame of points (easting and northing with their crs, or longitude and latitude) |
+| `point_features(frame, x=None, y=None, crs=None)` | A GeoDataFrame of points from a DataFrame's coordinate columns, such as collars |
+| `trace_lines(traces, hole_id=None, x=None, y=None, crs=None)` | A GeoDataFrame of hole traces as lines, one per hole |
 | `json_value(value)` | One cell as plain JSON (`None` for missing) |
 
 The chart builders also take `max_rows` and `seed`, the strip-log builders
 take `max_points` (for several holes, split equally between them), and
-`collar_map_payload` takes `max_collars`, `seed` and `max_trace_points`, to thin a payload to that size; without them a payload
+`map_payload` takes `max_features`, `seed` and `max_vertices`, to thin a payload to that size; without them a payload
 larger than the recommended size gives a `ToolUiSizeWarning`.
 
 ### baselode.tool_ui.limits

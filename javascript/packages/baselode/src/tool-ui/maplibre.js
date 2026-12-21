@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// The collar map draws with MapLibre, which the app passes in. Baselode
+// The map draws with MapLibre, which the app passes in. Baselode
 // never imports maplibre-gl itself, so apps without maps build without it,
 // whatever their bundler.
 
@@ -11,8 +11,8 @@ let registered = null;
 const listeners = new Set();
 
 /**
- * Give the collar map Tool UI the MapLibre module to draw with, once, before
- * a collar map is shown:
+ * Give the map Tool UI the MapLibre module to draw with, once, before a map
+ * is shown:
  *
  *     import * as maplibregl from 'maplibre-gl';
  *     setBaselodeMapLibre(maplibregl);

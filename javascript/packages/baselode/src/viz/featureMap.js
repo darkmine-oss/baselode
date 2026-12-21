@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-// Data for the collar map: collars and traces as GeoJSON in longitude and
-// latitude, their colours, sizes and legend, and the map style for a
+// Data for the map Tool UI: GeoJSON features in longitude and latitude,
+// their colours, point sizes and labels, the legend, and the map style for a
 // basemap. Nothing here loads MapLibre, so it can be tested without WebGL.
 
 import proj4 from 'proj4';
@@ -27,11 +27,10 @@ const MIN_RADIUS = 4;
 const MAX_RADIUS = 12;
 
 /**
- * Basemaps a collar map can draw by name. Every tile service asks for a
- * credit; the map shows it in a small button that folds away once the user
- * moves the map.
+ * Basemaps the map can draw by name. Every tile service asks for a credit;
+ * the map keeps it behind a small i button.
  */
-export const BASELODE_COLLAR_MAP_BASEMAPS = Object.freeze({
+export const BASELODE_MAP_BASEMAPS = Object.freeze({
   satellite: Object.freeze({
     type: 'raster',
     tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
@@ -64,11 +63,11 @@ function emptyStyle(background) {
  * -------
  * string | object
  */
-export function collarMapStyle(basemap, background) {
+export function mapStyle(basemap, background) {
   if (basemap && typeof basemap === 'object') return basemap;
   const name = basemap ?? 'satellite';
   if (name === 'none') return emptyStyle(background);
-  const preset = BASELODE_COLLAR_MAP_BASEMAPS[name];
+  const preset = BASELODE_MAP_BASEMAPS[name];
   if (!preset) return name;
   const style = emptyStyle(background);
   style.sources[`baselode-${name}`] = { ...preset, tiles: [...preset.tiles] };
@@ -113,10 +112,10 @@ function isNumericColumn(rows, column) {
   return any;
 }
 
-// Colour per collar, and the legend that explains it.
-function colouring(collars, colorBy, colourMap) {
+// Colour per feature (from its properties), and the legend that explains it.
+function colouring(collars, colorBy, colourMap, defaultColour) {
   if (!colorBy) {
-    return { colourOf: () => [DEFAULT_COLOUR, null], legend: null };
+    return { colourOf: () => [defaultColour, null], legend: null };
   }
   const noValue = { key: NO_VALUE_KEY, label: 'No value', color: NO_VALUE_COLOUR };
   if (isNumericColumn(collars, colorBy) && !colourMap) {
@@ -124,7 +123,7 @@ function colouring(collars, colorBy, colourMap) {
       collars.map((collar) => asNumeric(collar?.[colorBy])).filter((value) => value != null),
       ASSAY_COLOR_PALETTE_10,
     );
-    // Bins sharing one value range (all collars equal) show once.
+    // Bins sharing one value range (all features equal) show once.
     const items = [];
     const used = new Set();
     let missing = false;
@@ -177,7 +176,7 @@ function colouring(collars, colorBy, colourMap) {
   return { colourOf, legend };
 }
 
-// Radius in pixels per collar: area grows with the value.
+// Radius in pixels per point: area grows with the value.
 function sizing(collars, sizeBy) {
   if (!sizeBy) return () => DEFAULT_RADIUS;
   const values = collars.map((collar) => asNumeric(collar?.[sizeBy])).filter((value) => value != null);
@@ -254,56 +253,121 @@ function longitudeSpan(longitudes) {
   return [west, east];
 }
 
+const POINT_TYPES = new Set(['Point', 'MultiPoint']);
+const SUPPORTED = new Set(['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon']);
+// How deep the positions sit in each geometry's coordinates.
+const DEPTH = { Point: 0, MultiPoint: 1, LineString: 1, MultiLineString: 2, Polygon: 2, MultiPolygon: 3 };
+
+// Every position of a geometry, in order, or null when one is unusable.
+function positionsOf(geometry) {
+  const depth = DEPTH[geometry?.type];
+  if (depth === undefined) return null;
+  const out = [];
+  const walk = (node, level) => {
+    if (!Array.isArray(node)) return false;
+    if (level === 0) {
+      const x = coordinate(node[0]);
+      const y = coordinate(node[1]);
+      if (!finitePair(x, y)) return false;
+      out.push([x, y]);
+      return true;
+    }
+    if (!node.length) return false;
+    return node.every((child) => walk(child, level - 1));
+  };
+  return walk(geometry.coordinates, depth) ? out : null;
+}
+
+// The geometry again with converted positions taken in order; lines and
+// rings are unwrapped so they cross the antimeridian the short way.
+function rebuild(geometry, positions) {
+  let next = 0;
+  const take = (level) => (level === 0 ? positions[next++] : null);
+  const build = (node, level) => {
+    if (level === 0) return take(0);
+    const children = node.map((child) => build(child, level - 1));
+    return level === 1 && geometry.type !== 'MultiPoint' ? unwrapLine(children) : children;
+  };
+  return { type: geometry.type, coordinates: build(geometry.coordinates, DEPTH[geometry.type]) };
+}
+
+function propertiesOf(feature) {
+  const properties = feature?.properties;
+  return properties && typeof properties === 'object' && !Array.isArray(properties) ? properties : {};
+}
+
+function labelText(value) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
 /**
- * Collars and traces ready to draw, or the reason they cannot be.
+ * GeoJSON features ready to draw, or the reason they cannot be.
  *
  * Parameters
  * ----------
  * options : object
- *     `collars` (rows with `id`, `x`, `y` and other properties), `crs` of
- *     x and y (default EPSG:4326, x longitude and y latitude), `colorBy`,
- *     `colourMap`, `sizeBy` and `traces` (`[{ holeId, path: [[x, y], ...] }]`
- *     in the same CRS; traces of holes not among the collars are left out).
+ *     `data` (a GeoJSON FeatureCollection, or an array of features, of
+ *     points, lines and polygons), `crs` of their coordinates (default
+ *     EPSG:4326, longitude and latitude), `colorBy` and `colourMap` (a
+ *     property to colour every feature by), `color` (the colour of features
+ *     not coloured by a property), `sizeBy` (a numeric property to size
+ *     points by) and `labelBy` (the property that names each feature;
+ *     default its id).
  *
  * Returns
  * -------
  * object
- *     `{ error }` when nothing can be drawn; otherwise `collars` and `traces`
- *     as GeoJSON FeatureCollections in longitude and latitude, `bounds`
- *     `[[west, south], [east, north]]` (west > east across the
- *     antimeridian), `legend` (`{ title, kind, items }` or null),
- *     `geographic` (x and y are longitude and latitude) and `skipped`
- *     (collars without usable coordinates).
+ *     `{ error }` when nothing can be drawn; otherwise `features`, a GeoJSON
+ *     FeatureCollection in longitude and latitude whose features carry
+ *     `index` (position in the input), `colour`, `legendKey`, `radius` and
+ *     `label` (points); `bounds` `[[west, south], [east, north]]` (west >
+ *     east across the antimeridian); `legend` (`{ title, kind, items }` or
+ *     null); `geographic` (the input is longitude and latitude); `points`
+ *     (number of point features); `coincident` (two points share a
+ *     position); and `skipped` (features with a position that cannot be
+ *     placed).
  */
-export function prepareCollarMap({ collars = [], crs, colorBy, colourMap, sizeBy, traces = [] } = {}) {
+export function prepareFeatureMap({ data, crs, colorBy, colourMap, color, sizeBy, labelBy } = {}) {
+  const input = Array.isArray(data) ? data : (Array.isArray(data?.features) ? data.features : []);
+  if (!input.length) return { error: 'There is nothing to show on the map.' };
   let source;
   try {
-    source = normaliseCrs(crs ?? GEOGRAPHIC, 'The collar map');
+    source = normaliseCrs(crs ?? GEOGRAPHIC, 'The map');
   } catch (error) {
-    return { error: `The collar map can't read the coordinate system ${String(crs)}. Use an EPSG code such as EPSG:28350, or a proj4 definition.` };
+    return { error: `The map can't read the coordinate system ${String(crs)}. Use an EPSG code such as EPSG:28350, or a proj4 definition.` };
   }
   const geographic = isGeographic(source);
+  // Every position of every usable feature, converted in one pass.
   const candidates = [];
-  collars.forEach((collar, row) => {
-    if (collar && finitePair(coordinate(collar.x), coordinate(collar.y))) candidates.push({ collar, row });
+  const flat = [];
+  input.forEach((feature, index) => {
+    const geometry = feature?.geometry;
+    if (!SUPPORTED.has(geometry?.type)) return;
+    const positions = positionsOf(geometry);
+    if (!positions) return;
+    candidates.push({ feature, index, start: flat.length, count: positions.length });
+    positions.forEach((position) => flat.push(position));
   });
-  const positions = transformPoints(source, GEOGRAPHIC, candidates.map(({ collar }) => [Number(collar.x), Number(collar.y)]));
-  // Colours, sizes and the legend come from the collars that are drawn.
-  const placed = candidates
-    .map((candidate, index) => ({ ...candidate, position: positions[index] }))
-    .filter(({ position }) => onEarth(position));
+  const converted = transformPoints(source, GEOGRAPHIC, flat);
+  // Colours, sizes and the legend come from the features that are drawn.
+  const placed = candidates.filter(({ start, count }) => {
+    for (let at = start; at < start + count; at += 1) if (!onEarth(converted[at])) return false;
+    return true;
+  });
   if (!placed.length && crs == null && candidates.length) {
-    return { error: 'These collar coordinates look like eastings and northings. Give their coordinate system as crs, for example EPSG:28350 for MGA zone 50.' };
+    return { error: 'These coordinates look like eastings and northings. Give their coordinate system as crs, for example EPSG:28350 for MGA zone 50.' };
   }
   if (!placed.length) {
     return { error: geographic
-      ? 'None of the collars has a longitude and latitude on the map. If x and y are eastings and northings, give their coordinate system as crs.'
-      : `None of the collars has coordinates that can be placed on the map in ${source}.` };
+      ? 'Nothing has a longitude and latitude on the map. If the coordinates are eastings and northings, give their coordinate system as crs.'
+      : `Nothing has coordinates that can be placed on the map in ${source}.` };
   }
-  const rows = placed.map(({ collar }) => collar);
-  const { colourOf, legend } = colouring(rows, colorBy, colourMap);
-  const radiusOf = sizing(rows, sizeBy);
-  const styleByHole = new Map();
+  const rows = placed.map(({ feature }) => propertiesOf(feature));
+  const { colourOf, legend } = colouring(rows, colorBy, colourMap, color || DEFAULT_COLOUR);
+  const pointRows = placed.filter(({ feature }) => POINT_TYPES.has(feature.geometry.type)).map(({ feature }) => propertiesOf(feature));
+  const radiusOf = sizing(pointRows, sizeBy);
   const longitudes = [];
   let south = Infinity;
   let north = -Infinity;
@@ -312,42 +376,35 @@ export function prepareCollarMap({ collars = [], crs, colorBy, colourMap, sizeBy
     south = Math.min(south, latitude);
     north = Math.max(north, latitude);
   };
-  const features = placed.map(({ collar, row, position }, index) => {
-    const [colour, legendKey] = colourOf(collar);
-    const holeId = String(collar.id);
-    styleByHole.set(holeId, [colour, legendKey]);
-    include(position);
-    return {
-      type: 'Feature',
-      id: index,
-      geometry: { type: 'Point', coordinates: position },
-      properties: { holeId, row, colour, radius: radiusOf(collar), legendKey },
-    };
-  });
-  const traceFeatures = [];
-  (traces || []).forEach((trace) => {
-    const holeId = String(trace?.holeId);
-    const style = styleByHole.get(holeId);
-    if (!style) return;
-    const points = (trace.path || []).filter((point) => Array.isArray(point) && finitePair(coordinate(point[0]), coordinate(point[1])));
-    const line = unwrapLine(transformPoints(source, GEOGRAPHIC, points.map((point) => [coordinate(point[0]), coordinate(point[1])]))
-      .filter(onEarth));
-    if (line.length < 2) return;
-    traceFeatures.push({
-      type: 'Feature',
-      geometry: { type: 'LineString', coordinates: line },
-      properties: { holeId, colour: style[0], legendKey: style[1] },
-    });
-    line.forEach(include);
+  const seen = new Set();
+  let coincident = false;
+  const features = placed.map(({ feature, index, start, count }, drawn) => {
+    const properties = propertiesOf(feature);
+    const positions = converted.slice(start, start + count);
+    positions.forEach(include);
+    const [colour, legendKey] = colourOf(properties);
+    const point = POINT_TYPES.has(feature.geometry.type);
+    const out = { index, colour, legendKey };
+    if (point) {
+      out.radius = radiusOf(properties);
+      out.label = labelText(labelBy ? properties[labelBy] : feature.id);
+      positions.forEach(([longitude, latitude]) => {
+        const key = `${longitude},${latitude}`;
+        if (seen.has(key)) coincident = true;
+        seen.add(key);
+      });
+    }
+    return { type: 'Feature', id: drawn, geometry: rebuild(feature.geometry, positions), properties: out };
   });
   const [west, east] = longitudeSpan(longitudes);
   return {
     error: null,
-    collars: { type: 'FeatureCollection', features },
-    traces: { type: 'FeatureCollection', features: traceFeatures },
+    features: { type: 'FeatureCollection', features },
     bounds: [[west, south], [east, north]],
     legend: legend ? legend() : null,
     geographic,
-    skipped: collars.length - features.length,
+    points: pointRows.length,
+    coincident,
+    skipped: input.length - features.length,
   };
 }

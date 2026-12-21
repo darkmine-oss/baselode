@@ -12,7 +12,7 @@ export type BaselodeToolUiKind =
   | 'box-plot'
   | 'violin-plot'
   | 'ternary-plot'
-  | 'collar-map';
+  | 'map';
 
 export interface BaselodePropertyMeta {
   label?: string;
@@ -409,69 +409,93 @@ export interface BaselodeTernaryPlotResult extends BaselodeAnalyticsResultBase {
   markerOpacity?: number;
 }
 
-/** One collar: id, x and y, plus any other values to show, colour or size by. */
-export interface BaselodeCollar {
-  id: string;
-  /** Longitude, or easting in the result's crs. */
-  x: number;
-  /** Latitude, or northing in the result's crs. */
-  y: number;
-  [property: string]: unknown;
+/** A GeoJSON position: [x, y], longitude and latitude unless the result gives a crs. */
+export type BaselodeMapPosition = [number, number] | [number, number, number];
+
+export type BaselodeMapGeometry =
+  | { type: 'Point'; coordinates: BaselodeMapPosition }
+  | { type: 'MultiPoint'; coordinates: BaselodeMapPosition[] }
+  | { type: 'LineString'; coordinates: BaselodeMapPosition[] }
+  | { type: 'MultiLineString'; coordinates: BaselodeMapPosition[][] }
+  | { type: 'Polygon'; coordinates: BaselodeMapPosition[][] }
+  | { type: 'MultiPolygon'; coordinates: BaselodeMapPosition[][][] };
+
+/** One GeoJSON feature: a geometry and the values to show, colour or size by. */
+export interface BaselodeMapFeature {
+  type: 'Feature';
+  /** The feature's name or id, its default label. */
+  id?: string | number;
+  geometry: BaselodeMapGeometry;
+  properties?: Record<string, string | number | boolean | null> | null;
+}
+
+export interface BaselodeMapFeatureCollection {
+  type: 'FeatureCollection';
+  features: BaselodeMapFeature[];
 }
 
 /**
- * The map under a collar map: 'satellite' (Esri World Imagery, the default)
+ * The map under the features: 'satellite' (Esri World Imagery, the default)
  * or 'none' from a result; a host may also give a MapLibre style URL or
  * style object, through widgetProps or the component's props.
  */
-export type BaselodeCollarMapBasemap = 'satellite' | 'none' | string | Record<string, unknown>;
+export type BaselodeMapBasemap = 'satellite' | 'none' | string | Record<string, unknown>;
 
-export interface BaselodeCollarMapResult {
+export interface BaselodeMapResult {
   id: string;
   version?: number;
   title?: string;
   subtitle?: string;
-  collars: BaselodeCollar[];
-  /** Coordinate system of x and y: EPSG code or proj4 definition (default EPSG:4326). */
+  /** Points, lines and polygons. */
+  data: BaselodeMapFeatureCollection;
+  /** Coordinate system of the positions: EPSG code or proj4 definition (default EPSG:4326). */
   crs?: string | number;
   /** Numbers use a colour ramp, text one colour per value. */
   colorBy?: string;
   colourMap?: string | Record<string, string>;
-  /** Numeric property to size collars by. */
+  /** CSS colour of features not coloured by a property. */
+  color?: string;
+  /** Numeric property to size points by. */
   sizeBy?: string;
-  /** Hole ids beside the collars (default: only for 30 collars or fewer). */
+  /** Property that names each feature (default: the feature id). */
+  labelBy?: string;
+  /** Names beside points (default: only for 30 points or fewer, none sharing a position). */
   labels?: boolean;
-  /** Hole traces in plan, [x, y] pairs in the crs. */
-  traces?: Array<{ holeId: string; path: Array<[number, number]> }>;
   basemap?: 'satellite' | 'none';
   /** Map height in pixels (default 360). */
   height?: number;
 }
 
-export interface BaselodeCollarClickEvent {
-  holeId: string;
-  /** The collar's x and y, as given. */
-  x: number;
-  y: number;
+export interface BaselodeFeatureClickEvent {
+  /** The feature's id, or its position in data.features when it has none. */
+  id: string | number;
+  /** The feature's name (labelBy, else its id), or null. */
+  label: string | null;
+  properties: Record<string, unknown>;
+  geometryType: BaselodeMapGeometry['type'];
+  /** Where the user clicked. */
+  longitude: number | null;
+  latitude: number | null;
 }
 
-export interface BaselodeCollarMapCallbacks {
-  onHoleClick?: (event: BaselodeCollarClickEvent) => void;
+export interface BaselodeMapCallbacks {
+  onFeatureClick?: (event: BaselodeFeatureClickEvent) => void;
 }
 
-export type BaselodeCollarMapToolUiProps = Omit<BaselodeCollarMapResult, 'basemap'>
-  & BaselodeCollarMapCallbacks
-  & { basemap?: BaselodeCollarMapBasemap };
+/** The component also takes an array of features as data. */
+export type BaselodeMapToolUiProps = Omit<BaselodeMapResult, 'basemap' | 'data'>
+  & BaselodeMapCallbacks
+  & { basemap?: BaselodeMapBasemap; data: BaselodeMapFeatureCollection | BaselodeMapFeature[] };
 
 /**
- * Give the collar map Tool UI the MapLibre module (maplibre-gl 5 or later) to
- * draw with, once, before a collar map is shown. Baselode never imports
- * maplibre-gl itself.
+ * Give the map Tool UI the MapLibre module (maplibre-gl 5 or later) to draw
+ * with, once, before a map is shown. Baselode never imports maplibre-gl
+ * itself.
  */
 export function setBaselodeMapLibre(maplibre: unknown): void;
 
-/** Basemaps a collar map draws by name. */
-export const BASELODE_COLLAR_MAP_BASEMAPS: Readonly<Record<'satellite', Readonly<Record<string, unknown>>>>;
+/** Basemaps the map draws by name. */
+export const BASELODE_MAP_BASEMAPS: Readonly<Record<'satellite', Readonly<Record<string, unknown>>>>;
 
 export interface BaselodeToolUiResultMap {
   'strip-log': BaselodeStripLogResult;
@@ -483,7 +507,7 @@ export interface BaselodeToolUiResultMap {
   'box-plot': BaselodeBoxPlotResult;
   'violin-plot': BaselodeViolinPlotResult;
   'ternary-plot': BaselodeTernaryPlotResult;
-  'collar-map': BaselodeCollarMapResult;
+  map: BaselodeMapResult;
 }
 
 /** A drillhole clicked in the 3D scene. */
@@ -556,11 +580,11 @@ export interface BaselodeToolUiCallbacksMap {
   'box-plot': Pick<BaselodeChartCallbacks, 'onPointClick'>;
   'violin-plot': Pick<BaselodeChartCallbacks, 'onPointClick'>;
   'ternary-plot': BaselodeChartCallbacks;
-  'collar-map': BaselodeCollarMapCallbacks;
+  map: BaselodeMapCallbacks;
 }
 
-// The collar map's props take more basemaps than its result does.
-export interface BaselodeToolUiPropsMap extends Omit<BaselodeToolUiResultMap, 'collar-map'> {
+// The map's props take more basemaps and data shapes than its result does.
+export interface BaselodeToolUiPropsMap extends Omit<BaselodeToolUiResultMap, 'map'> {
   'strip-log': BaselodeStripLogToolUiProps;
   'strip-log-grid': BaselodeStripLogGridToolUiProps;
   '3d-scene': Baselode3DSceneToolUiProps;
@@ -570,7 +594,7 @@ export interface BaselodeToolUiPropsMap extends Omit<BaselodeToolUiResultMap, 'c
   'box-plot': BaselodeBoxPlotToolUiProps;
   'violin-plot': BaselodeViolinPlotToolUiProps;
   'ternary-plot': BaselodeTernaryPlotToolUiProps;
-  'collar-map': BaselodeCollarMapToolUiProps;
+  map: BaselodeMapToolUiProps;
 }
 
 /** The `onEvent` type each Tool UI callback is reported as. */
@@ -581,6 +605,7 @@ export const BASELODE_TOOL_UI_EVENT_TYPES: Readonly<{
   onDepthRangeChange: 'depth-range-change';
   onViewChange: 'view-change';
   onHoleClick: 'hole-click';
+  onFeatureClick: 'feature-click';
   onStructureClick: 'structure-click';
   onBlockClick: 'block-click';
   onPointClick: 'point-click';
@@ -636,7 +661,7 @@ export const BASELODE_TOOL_UI_KINDS: Readonly<{
   BOX_PLOT: 'box-plot';
   VIOLIN_PLOT: 'violin-plot';
   TERNARY_PLOT: 'ternary-plot';
-  COLLAR_MAP: 'collar-map';
+  MAP: 'map';
 }>;
 
 export const BASELODE_TOOL_UI_TOOL_NAMES: Readonly<Record<BaselodeToolUiKind, string>>;
@@ -657,7 +682,7 @@ export const SerializableBaselodeHistogramPlotSchema: ZodType<BaselodeHistogramP
 export const SerializableBaselodeBoxPlotSchema: ZodType<BaselodeBoxPlotResult>;
 export const SerializableBaselodeViolinPlotSchema: ZodType<BaselodeViolinPlotResult>;
 export const SerializableBaselodeTernaryPlotSchema: ZodType<BaselodeTernaryPlotResult>;
-export const SerializableBaselodeCollarMapSchema: ZodType<BaselodeCollarMapResult>;
+export const SerializableBaselodeMapSchema: ZodType<BaselodeMapResult>;
 
 export function safeParseSerializableBaselodeStripLog(value: unknown): BaselodeStripLogResult | null;
 export function safeParseSerializableBaselodeStripLogGrid(value: unknown): BaselodeStripLogGridResult | null;
@@ -668,7 +693,7 @@ export function safeParseSerializableBaselodeHistogramPlot(value: unknown): Base
 export function safeParseSerializableBaselodeBoxPlot(value: unknown): BaselodeBoxPlotResult | null;
 export function safeParseSerializableBaselodeViolinPlot(value: unknown): BaselodeViolinPlotResult | null;
 export function safeParseSerializableBaselodeTernaryPlot(value: unknown): BaselodeTernaryPlotResult | null;
-export function safeParseSerializableBaselodeCollarMap(value: unknown): BaselodeCollarMapResult | null;
+export function safeParseSerializableBaselodeMap(value: unknown): BaselodeMapResult | null;
 
 export function getBaselodeToolUiContract<K extends BaselodeToolUiKind>(kind: K): BaselodeToolUiContract<K>;
 export function getBaselodeToolUiContract(kind: string): BaselodeToolUiContract | null;
@@ -743,7 +768,7 @@ export interface BaselodeToolUiSizeLimits {
   'box-plot': { readonly rows: number };
   'violin-plot': { readonly rows: number };
   'ternary-plot': { readonly rows: number };
-  'collar-map': { readonly collars: number; readonly tracePoints: number };
+  map: { readonly features: number; readonly vertices: number };
 }
 
 export interface BaselodeToolUiSampleOptions {
@@ -790,7 +815,7 @@ export const BaselodeBoxPlotToolUI: ComponentType<BaselodeBoxPlotToolUiProps>;
 export const BaselodeViolinPlotToolUI: ComponentType<BaselodeViolinPlotToolUiProps>;
 export const BaselodeTernaryPlotToolUI: ComponentType<BaselodeTernaryPlotToolUiProps>;
 /** Loads MapLibre (an optional peer) on first render. */
-export const BaselodeCollarMapToolUI: ComponentType<BaselodeCollarMapToolUiProps>;
+export const BaselodeMapToolUI: ComponentType<BaselodeMapToolUiProps>;
 export const PlotlyChart: ComponentType<{
   data: BaselodeJsonObject[];
   layout: BaselodeJsonObject;

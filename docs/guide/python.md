@@ -977,7 +977,7 @@ These payloads can be serialised to JSON and consumed by the JavaScript `Baselod
 ### Chat Tool UI
 
 The JavaScript package draws ten widgets in chat apps: single- and
-multi-hole strip logs, a 3D scene, a geophysics raster, a collar map and five charts (see the JavaScript guide's Tool UI
+multi-hole strip logs, a 3D scene, a geophysics raster, a map and five charts (see the JavaScript guide's Tool UI
 section). A Python backend can give a model the widgets as tools, build their
 payloads from DataFrames and check a payload before sending it.
 
@@ -1018,20 +1018,32 @@ multi-hole strip log from rows with a `hole_id` column: every hole, or the
 holes listed, left to right, with tracks chosen from all of their rows.
 `hole_labels` and `metadata` are dicts keyed by hole id.
 
-`collar_map_payload(collars, ...)` builds the collar map from one row per
-hole. It reads `easting` and `northing` with their `crs` (from the `crs`
-column when it holds one code, or the `crs` argument), or else `longitude`
-and `latitude`; `x` and `y` name other columns. `color_by` colours collars
-by a grade (a colour ramp) or a category, `size_by` sizes them, `properties`
-adds columns to show when the user points at a collar, and `traces` takes
-hole paths in plan as rows of hole id, x and y. A CRS the widget can't
-convert itself (outside the Australian MGA and AMG zones and WGS84 UTM) is
-sent as a proj4 definition. Collars without coordinates are left out with a
-warning.
+`map_payload(data, ...)` builds the map from a GeoDataFrame of any
+geometries, a GeoJSON FeatureCollection, or a DataFrame of points such as one
+row per collar. A DataFrame's points are read from `easting` and `northing`
+with their `crs` (from the `crs` column when it holds one code, or the `crs`
+argument), or else `longitude` and `latitude`; `x` and `y` name other
+columns. A GeoDataFrame uses its own crs. `id_column` names the features
+(default `hole_id`), `color_by` colours them by a grade (a colour ramp) or a
+category, `size_by` sizes points, and `properties` adds columns to show when
+the user points at a feature. A CRS the widget can't convert itself (outside
+the Australian MGA and AMG zones and WGS84 UTM) is converted to longitude and
+latitude with pyproj. Features without usable coordinates are left out with
+a warning; `max_features` and `max_vertices` thin a large map.
+
+`point_features(frame, ...)` and `trace_lines(traces, ...)` turn collars and
+desurveyed traces into GeoDataFrames, to draw together with tenements or
+other shapes:
 
 ```python
-collar_map = tool_ui_builders.collar_map_payload(
-    collars, color_by='max_au_ppm', properties=['depth'], traces=plan_traces,
+import pandas as pd
+
+holes = pd.concat([
+    tool_ui_builders.point_features(collars),
+    tool_ui_builders.trace_lines(plan_traces, crs='EPSG:28351'),
+])
+prospect_map = tool_ui_builders.map_payload(
+    holes, color_by='max_au_ppm', properties=['depth'],
 )
 ```
 

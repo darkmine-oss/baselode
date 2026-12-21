@@ -56,7 +56,7 @@ function checkOptions(options) {
  *   kind's tool name.
  * @param {string} [options.toolCallId] - Reported on events.
  * @param {object} [options.widgetProps] - Props drawn over the result's
- *   own, per widget kind, such as `{ 'collar-map': { basemap: 'none' } }`.
+ *   own, per widget kind, such as `{ map: { basemap: 'none' } }`.
  * @returns {{ update: function, setOptions: function, unmount: function }}
  *   `update(result, options?)` draws new data: the result is checked again
  *   even when it is the same object changed in place, and options are

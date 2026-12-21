@@ -11,6 +11,7 @@ export const BASELODE_TOOL_UI_EVENT_TYPES = Object.freeze({
   onDepthRangeChange: 'depth-range-change',
   onViewChange: 'view-change',
   onHoleClick: 'hole-click',
+  onFeatureClick: 'feature-click',
   onStructureClick: 'structure-click',
   onBlockClick: 'block-click',
   onPointClick: 'point-click',
@@ -83,6 +84,10 @@ export function describeBaselodeToolUiEvent(event) {
     case 'hole-click':
       return `The user clicked drillhole ${identifier(payload.holeId) ?? '(unknown)'}${
         payload.md != null && metres(payload.md) ? ` at ${metres(payload.md)} measured depth` : ''}.`;
+    case 'feature-click': {
+      const name = identifier(payload.label) ?? identifier(payload.id);
+      return `The user clicked ${name ?? 'a feature'} on the map.`;
+    }
     case 'structure-click': {
       const details = joinParts([
         text(payload.structure_type),

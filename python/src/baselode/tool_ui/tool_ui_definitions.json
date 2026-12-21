@@ -2168,9 +2168,9 @@
       }
     },
     {
-      "kind": "collar-map",
-      "name": "baselode_collar_map",
-      "description": "Show drillhole collars on a map in plan, optionally coloured by a grade or a category, sized by a property, with hole traces. Use it for where holes are and how a property varies across a prospect. Give x and y with their crs (EPSG code), or longitude and latitude.",
+      "kind": "map",
+      "name": "baselode_map",
+      "description": "Show points, lines and polygons on a map from GeoJSON, such as drillhole collars, hole traces, samples or tenements, optionally coloured by a grade or a category, with points sized and labelled. Use it for where things are and how a property varies across an area. Give positions as longitude and latitude, or eastings and northings with their crs (EPSG code).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2193,38 +2193,257 @@
             "description": "Smaller text under the title.",
             "type": "string"
           },
-          "collars": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Hole id; unique within the result."
-                },
-                "x": {
-                  "type": "number",
-                  "description": "Longitude, or easting in the crs."
-                },
-                "y": {
-                  "type": "number",
-                  "description": "Latitude, or northing in the crs."
-                }
+          "data": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "FeatureCollection",
+                "description": "Always FeatureCollection."
               },
-              "required": [
-                "id",
-                "x",
-                "y"
-              ],
-              "additionalProperties": {},
-              "description": "One collar: id, x and y, plus any other values to show, colour or size by (depth, project, grade, ...)."
+              "features": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "Feature",
+                      "description": "Always Feature."
+                    },
+                    "id": {
+                      "description": "The feature's name or id, shown as its label (such as a hole id).",
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "geometry": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "Point",
+                              "description": "GeoJSON geometry type."
+                            },
+                            "coordinates": {
+                              "minItems": 2,
+                              "maxItems": 3,
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "description": "The point's position."
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "coordinates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "MultiPoint",
+                              "description": "GeoJSON geometry type."
+                            },
+                            "coordinates": {
+                              "minItems": 1,
+                              "type": "array",
+                              "items": {
+                                "minItems": 2,
+                                "maxItems": 3,
+                                "type": "array",
+                                "items": {
+                                  "type": "number"
+                                },
+                                "description": "[x, y]: longitude and latitude, or easting and northing in the crs."
+                              },
+                              "description": "The points' positions."
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "coordinates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "LineString",
+                              "description": "GeoJSON geometry type."
+                            },
+                            "coordinates": {
+                              "minItems": 2,
+                              "type": "array",
+                              "items": {
+                                "minItems": 2,
+                                "maxItems": 3,
+                                "type": "array",
+                                "items": {
+                                  "type": "number"
+                                },
+                                "description": "[x, y]: longitude and latitude, or easting and northing in the crs."
+                              },
+                              "description": "The line's positions, in order."
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "coordinates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "MultiLineString",
+                              "description": "GeoJSON geometry type."
+                            },
+                            "coordinates": {
+                              "minItems": 1,
+                              "type": "array",
+                              "items": {
+                                "minItems": 2,
+                                "type": "array",
+                                "items": {
+                                  "minItems": 2,
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "number"
+                                  },
+                                  "description": "[x, y]: longitude and latitude, or easting and northing in the crs."
+                                }
+                              },
+                              "description": "Each line's positions, in order."
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "coordinates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "Polygon",
+                              "description": "GeoJSON geometry type."
+                            },
+                            "coordinates": {
+                              "minItems": 1,
+                              "type": "array",
+                              "items": {
+                                "minItems": 4,
+                                "type": "array",
+                                "items": {
+                                  "minItems": 2,
+                                  "maxItems": 3,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "number"
+                                  },
+                                  "description": "[x, y]: longitude and latitude, or easting and northing in the crs."
+                                },
+                                "description": "A closed ring: its last position repeats the first."
+                              },
+                              "description": "The outer ring, then any holes."
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "coordinates"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "MultiPolygon",
+                              "description": "GeoJSON geometry type."
+                            },
+                            "coordinates": {
+                              "minItems": 1,
+                              "type": "array",
+                              "items": {
+                                "minItems": 1,
+                                "type": "array",
+                                "items": {
+                                  "minItems": 4,
+                                  "type": "array",
+                                  "items": {
+                                    "minItems": 2,
+                                    "maxItems": 3,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "number"
+                                    },
+                                    "description": "[x, y]: longitude and latitude, or easting and northing in the crs."
+                                  },
+                                  "description": "A closed ring: its last position repeats the first."
+                                }
+                              },
+                              "description": "Each polygon's rings: the outer ring, then any holes."
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "coordinates"
+                          ]
+                        }
+                      ],
+                      "description": "Where the feature is."
+                    },
+                    "properties": {
+                      "description": "Values to show, colour or size by (depth, project, grade, ...).",
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": [
+                              "string",
+                              "number",
+                              "boolean",
+                              "null"
+                            ]
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "geometry"
+                  ],
+                  "additionalProperties": {},
+                  "description": "One GeoJSON feature."
+                },
+                "description": "The features to draw."
+              }
             },
-            "description": "Drillhole collars to place on the map. Send at most 2,000 collars."
+            "required": [
+              "type",
+              "features"
+            ],
+            "additionalProperties": {},
+            "description": "A GeoJSON FeatureCollection of points, lines and polygons. Send at most 5,000 features and 50,000 positions in all."
           },
           "crs": {
-            "description": "Coordinate system of x and y: an EPSG code such as EPSG:28350 (MGA zone 50) or a proj4 definition. Omit it when x is longitude and y latitude (EPSG:4326).",
+            "description": "Coordinate system of the positions: an EPSG code such as EPSG:28350 (MGA zone 50) or a proj4 definition. Omit it for longitude and latitude (EPSG:4326).",
             "anyOf": [
               {
                 "type": "string",
@@ -2238,7 +2457,7 @@
             ]
           },
           "colorBy": {
-            "description": "Property to colour collars by: numbers (such as a grade) use a colour ramp, text (such as hole type or project) one colour per value.",
+            "description": "Property to colour features by: numbers (such as a grade) use a colour ramp, text (such as hole type or project) one colour per value.",
             "type": "string",
             "minLength": 1
           },
@@ -2256,49 +2475,27 @@
               }
             ]
           },
+          "color": {
+            "description": "CSS colour of features not coloured by a property.",
+            "type": "string",
+            "minLength": 1
+          },
           "sizeBy": {
-            "description": "Numeric property to size collars by, such as depth.",
+            "description": "Numeric property to size points by, such as depth.",
+            "type": "string",
+            "minLength": 1
+          },
+          "labelBy": {
+            "description": "Property that names each feature, such as hole_id (default: the feature id).",
             "type": "string",
             "minLength": 1
           },
           "labels": {
-            "description": "Write hole ids beside the collars (default: only for 30 collars or fewer).",
+            "description": "Write names beside points (default: only for 30 points or fewer).",
             "type": "boolean"
           },
-          "traces": {
-            "description": "Optional hole traces in plan, for inclined holes. Send at most 20,000 points in all.",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "holeId": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Id of the collar this trace belongs to."
-                },
-                "path": {
-                  "minItems": 2,
-                  "type": "array",
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "number"
-                    },
-                    "minItems": 2,
-                    "maxItems": 2
-                  },
-                  "description": "The hole's path in plan, [x, y] pairs from the collar down, in the crs."
-                }
-              },
-              "required": [
-                "holeId",
-                "path"
-              ],
-              "description": "A hole's trace in plan."
-            }
-          },
           "basemap": {
-            "description": "Map under the collars: satellite imagery (default) or none.",
+            "description": "Map under the features: satellite imagery (default) or none.",
             "type": "string",
             "enum": [
               "satellite",
@@ -2314,7 +2511,7 @@
         },
         "required": [
           "id",
-          "collars"
+          "data"
         ]
       }
     }
@@ -2352,9 +2549,9 @@
     "ternary-plot": {
       "rows": 2000
     },
-    "collar-map": {
-      "collars": 2000,
-      "tracePoints": 20000
+    "map": {
+      "features": 5000,
+      "vertices": 50000
     }
   },
   "resultVersion": 1

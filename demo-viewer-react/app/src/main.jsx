@@ -13,7 +13,7 @@ import './index.css';
 
 // maplibre-gl 6 loads its worker from a file beside its own module, which a
 // bundler moves; every MapLibre map in the app (the home page's and the
-// collar map Tool UI) needs to be told where the worker is.
+// map Tool UI) needs to be told where the worker is.
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 setBaselodeMapLibre(maplibregl);
 

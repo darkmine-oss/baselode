@@ -13,7 +13,7 @@ import {
   BaselodeBoxPlotToolUI,
   BaselodeViolinPlotToolUI,
   BaselodeTernaryPlotToolUI,
-  BaselodeCollarMapToolUI,
+  BaselodeMapToolUI,
 } from 'baselode/tool-ui';
 import 'baselode/tool-ui/style.css';
 import './ChatHelpers.css';
@@ -185,12 +185,41 @@ const SECTION_COLLARS = SECTION_HOLES.map((hole, index) => ({
 const MAP_COLLARS = [...PROSPECT_COLLARS, ...SECTION_COLLARS];
 // The diamond holes dip 60° towards the north-east.
 const MAP_TRACES = SECTION_COLLARS.map((collar) => ({
-  holeId: collar.id,
-  path: [0, 0.5, 1].map((share) => {
-    const reach = collar.depth * Math.cos(Math.PI / 3) * share;
-    return [collar.x + reach * Math.SQRT1_2, collar.y + reach * Math.SQRT1_2];
-  }),
+  type: 'Feature',
+  id: collar.id,
+  geometry: {
+    type: 'LineString',
+    coordinates: [0, 0.5, 1].map((share) => {
+      const reach = collar.depth * Math.cos(Math.PI / 3) * share;
+      return [collar.x + reach * Math.SQRT1_2, collar.y + reach * Math.SQRT1_2];
+    }),
+  },
+  properties: { type: 'DD trace' },
 }));
+// The tenement the prospect sits in.
+const [EAST, NORTH] = PROSPECT_ORIGIN;
+const MAP_TENEMENT = {
+  type: 'Feature',
+  id: 'E 51/1234',
+  geometry: {
+    type: 'Polygon',
+    coordinates: [[
+      [EAST - 120, NORTH - 120], [EAST + 520, NORTH - 160], [EAST + 560, NORTH + 380],
+      [EAST - 80, NORTH + 420], [EAST - 120, NORTH - 120],
+    ]],
+  },
+  properties: { type: 'Tenement', holder: 'Section A Pty Ltd' },
+};
+const MAP_DATA = {
+  type: 'FeatureCollection',
+  features: [
+    MAP_TENEMENT,
+    ...MAP_TRACES,
+    ...MAP_COLLARS.map(({ id, x, y, ...properties }) => ({
+      type: 'Feature', id, geometry: { type: 'Point', coordinates: [x, y] }, properties,
+    })),
+  ],
+};
 
 const MAX_EVENTS = 5;
 
@@ -334,21 +363,20 @@ function ChatHelpers() {
         <ChatMessage role="assistant">
           <p>
             Here are the prospect's {MAP_COLLARS.length} collars on satellite
-            imagery, coloured by their best Au assay. The three diamond holes on
-            the section are drawn with their traces. Point at a collar for its
-            details, click it to tell the assistant, and click the map to zoom
-            with the scroll wheel.
+            imagery inside their tenement, coloured by their best Au assay. The
+            three diamond holes on the section are drawn with their traces. Point
+            at a collar, trace or the tenement for its details, click it to tell
+            the assistant, and use the scroll wheel to zoom.
           </p>
           <div className="chat-tool">
-            <BaselodeCollarMapToolUI
-              id="chat-collar-map"
+            <BaselodeMapToolUI
+              id="chat-map"
               title="Collars, Section A prospect"
               subtitle="MGA zone 51 (GDA94)"
-              collars={MAP_COLLARS}
+              data={MAP_DATA}
               crs="EPSG:28351"
               colorBy="max_au_ppm"
-              traces={MAP_TRACES}
-              onHoleClick={handler('hole-click', 'collar-map')}
+              onFeatureClick={handler('feature-click', 'map')}
             />
           </div>
         </ChatMessage>

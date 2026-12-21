@@ -254,7 +254,7 @@ def validate_tool_ui_payload(kind, payload):
     increasing stretch limits; for the 3D scene, colour intervals for the
     selected property, strip logs on a drillhole of the scene with two or
     more depths with values and one value per depth, and overlay bounds the scene can read;
-    for the multi-hole strip log and the collar map, hole ids used once each.
+    for the multi-hole strip log, hole ids used once each.
 
     Parameters
     ----------
@@ -297,8 +297,6 @@ def validate_tool_ui_payload(kind, payload):
         _scene_issues(payload, issues)
     if kind == "strip-log-grid" and isinstance(payload, dict):
         _repeated_id_issues(payload.get("holes"), "holes", "Hole", issues)
-    if kind == "collar-map" and isinstance(payload, dict):
-        _repeated_id_issues(payload.get("collars"), "collars", "Collar", issues)
     return issues
 
 
