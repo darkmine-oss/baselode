@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import { buildTernaryPlotConfig } from '../viz/ternaryPlotViz.js';
 import { useChartRowEvents } from './chartEvents.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
-import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
+import { defaultMarkerColour, toolUiPlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeTernaryPlotToolUI({
   id,
@@ -28,7 +28,7 @@ export function BaselodeTernaryPlotToolUI({
   onSelectionChange,
 }) {
   const { chartRows, rowIndex, events, selectable, clickable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
-  const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
+  const [rootRef, resolvedTemplate, palette] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildTernaryPlotConfig(chartRows, {
       aProp,
@@ -36,13 +36,13 @@ export function BaselodeTernaryPlotToolUI({
       cProp,
       colorBy,
       colourMap,
-      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate),
+      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate, palette),
       markerSize,
       markerOpacity,
-      template: resolvePlotTemplate(resolvedTemplate),
+      template: toolUiPlotTemplate(resolvedTemplate, palette),
       rowIndex,
     }),
-    [chartRows, aProp, bProp, cProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, resolvedTemplate, rowIndex],
+    [chartRows, aProp, bProp, cProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, resolvedTemplate, palette, rowIndex],
   );
 
   return (
@@ -51,6 +51,7 @@ export function BaselodeTernaryPlotToolUI({
       rootRef={rootRef}
       kind="ternary"
       template={resolvedTemplate}
+      ready={palette != null}
       title={title}
       data={data}
       layout={layout}

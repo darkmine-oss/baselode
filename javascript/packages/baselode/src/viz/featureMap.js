@@ -121,12 +121,13 @@ function isNumericColumn(rows, column) {
 }
 
 // Colour per feature (from its properties), and the legend that explains
-// it. `color`, when given, colours features without a colorBy value too.
-function colouring(collars, colorBy, colourMap, color) {
+// it. `color`, when given, colours features without a colorBy value too;
+// otherwise *defaults* gives { point, noValue } colours.
+function colouring(collars, colorBy, colourMap, color, defaults) {
   if (!colorBy) {
-    return { colourOf: () => [color || DEFAULT_COLOUR, null], legend: null };
+    return { colourOf: () => [color || defaults.point, null], legend: null };
   }
-  const missingColour = color || NO_VALUE_COLOUR;
+  const missingColour = color || defaults.noValue;
   const noValue = { key: NO_VALUE_KEY, label: 'No value', color: missingColour };
   if (isNumericColumn(collars, colorBy) && !colourMap) {
     const scale = buildEqualRangeColorScale(
@@ -440,8 +441,10 @@ export function featureName(feature, labelBy) {
  *     property to colour every feature by), `color` (the colour of features
  *     not coloured by a property), `sizeBy` (a numeric property to size
  *     points by), `labelBy` (the property that names each feature;
- *     default its id) and `crowdPoints` (points drawn at full size before
- *     they shrink; default 500).
+ *     default its id), `crowdPoints` (points drawn at full size before
+ *     they shrink; default 500), `defaultColour` (features when there is
+ *     neither `colorBy` nor `color`; default #b4c49c) and `noValueColour`
+ *     (features without a `colorBy` value; default #94a3b8).
  *
  * Returns
  * -------
@@ -459,6 +462,7 @@ export function featureName(feature, labelBy) {
  */
 export function prepareFeatureMap({
   data, crs, colorBy, colourMap, color, sizeBy, labelBy, crowdPoints = CROWD_POINTS,
+  defaultColour = DEFAULT_COLOUR, noValueColour = NO_VALUE_COLOUR,
 } = {}) {
   const input = Array.isArray(data) ? data : (Array.isArray(data?.features) ? data.features : []);
   if (!input.length) return { error: 'There is nothing to show on the map.' };
@@ -495,7 +499,8 @@ export function prepareFeatureMap({
       : `Nothing has coordinates that can be placed on the map in ${source}.` };
   }
   const rows = placed.map(({ feature }) => propertiesOf(feature));
-  const { colourOf, legend } = colouring(rows, colorBy, colourMap, color);
+  const { colourOf, legend } = colouring(rows, colorBy, colourMap, color,
+    { point: defaultColour, noValue: noValueColour });
   const pointFeatures = placed.filter(({ feature }) => POINT_TYPES.has(feature.geometry.type));
   const radiusOf = sizing(pointFeatures.map(({ feature }) => propertiesOf(feature)), sizeBy);
   // Points drawn: a MultiPoint draws one per position.

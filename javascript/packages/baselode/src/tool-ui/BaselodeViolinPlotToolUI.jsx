@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import { buildViolinPlotConfig } from '../viz/violinPlotViz.js';
 import { useChartRowEvents } from './chartEvents.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
-import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
+import { defaultMarkerColour, toolUiPlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeViolinPlotToolUI({
   id,
@@ -27,20 +27,20 @@ export function BaselodeViolinPlotToolUI({
 }) {
   // Clicks only: Plotly selects box and violin points only when every point is drawn.
   const { chartRows, rowIndex, events, clickable } = useChartRowEvents(rows, { onPointClick });
-  const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
+  const [rootRef, resolvedTemplate, palette] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildViolinPlotConfig(chartRows, {
       prop,
       groupBy,
       colourMap,
-      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate),
+      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate, palette),
       showBox,
       showMeanLine,
       log,
-      template: resolvePlotTemplate(resolvedTemplate),
+      template: toolUiPlotTemplate(resolvedTemplate, palette),
       rowIndex,
     }),
-    [chartRows, prop, groupBy, colourMap, markerColor, showBox, showMeanLine, log, resolvedTemplate, rowIndex],
+    [chartRows, prop, groupBy, colourMap, markerColor, showBox, showMeanLine, log, resolvedTemplate, palette, rowIndex],
   );
 
   return (
@@ -49,6 +49,7 @@ export function BaselodeViolinPlotToolUI({
       rootRef={rootRef}
       kind="violin"
       template={resolvedTemplate}
+      ready={palette != null}
       title={title}
       data={data}
       layout={layout}

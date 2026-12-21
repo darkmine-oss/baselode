@@ -60,6 +60,8 @@ class FakeMap {
 
   setFilter(id, filter) { this.filters[id] = filter; }
 
+  setPaintProperty(id, name, value) { this.getLayer(id).paint[name] = value; }
+
   setFeatureState() {}
 
   getStyle() { return typeof this.options.style === 'object' ? this.options.style : { sources: {} }; }
@@ -465,6 +467,20 @@ describe('map Tool UI', () => {
     expect(single.points).toBe(4);
     expect(multi.features.features[0].properties.radius).toBeCloseTo(single.features.features[0].properties.radius, 6);
     expect(multi.features.features[0].properties.edge).toBeLessThan(1);
+  });
+
+  it('draws in the colours and font the app set', async () => {
+    // The card's computed style when an app sets --baselode-tool-* on an ancestor.
+    const values = { '--_bt-ink': '#ede6da', '--_bt-panel': '#2e2927', '--_bt-map-point': '#c08a5b', '--_bt-map-edge': '#000000' };
+    vi.stubGlobal('getComputedStyle', () => ({
+      fontFamily: 'Georgia, serif',
+      getPropertyValue: (name) => values[name] ?? '',
+    }));
+    const { map } = await render({ data: [point('A', 117, -31)], crs: undefined, labels: true });
+    expect(drawn(map)[0].properties.colour).toBe('#c08a5b');
+    expect(map.getLayer('baselode-points').paint['circle-stroke-color']).toEqual(['case', expect.anything(), '#2e2927', '#000000']);
+    expect(context.fillStyle).toBe('#ede6da');
+    expect(context.font).toContain('Georgia, serif');
   });
 
   it('draws polygon outlines under lines, whatever the order of the features', async () => {

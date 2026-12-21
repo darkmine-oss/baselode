@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import { buildHistogramPlotConfig } from '../viz/histogramViz.js';
 import { useChartRowEvents } from './chartEvents.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
-import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
+import { defaultMarkerColour, toolUiPlotTemplate, useToolUiTemplate } from './theme.js';
 
 export function BaselodeHistogramPlotToolUI({
   id,
@@ -27,20 +27,20 @@ export function BaselodeHistogramPlotToolUI({
   onSelectionChange,
 }) {
   const { chartRows, rowIndex, events, selectable, clickable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
-  const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
+  const [rootRef, resolvedTemplate, palette] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildHistogramPlotConfig(chartRows, {
       prop,
       groupBy,
       colourMap,
-      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate),
+      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate, palette),
       bins,
       opacity,
       log,
-      template: resolvePlotTemplate(resolvedTemplate),
+      template: toolUiPlotTemplate(resolvedTemplate, palette),
       rowIndex,
     }),
-    [chartRows, prop, groupBy, colourMap, markerColor, bins, opacity, log, resolvedTemplate, rowIndex],
+    [chartRows, prop, groupBy, colourMap, markerColor, bins, opacity, log, resolvedTemplate, palette, rowIndex],
   );
 
   return (
@@ -49,6 +49,7 @@ export function BaselodeHistogramPlotToolUI({
       rootRef={rootRef}
       kind="histogram"
       template={resolvedTemplate}
+      ready={palette != null}
       title={title}
       data={data}
       layout={layout}

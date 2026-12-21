@@ -39,7 +39,7 @@ export function BaselodeStripLogGridToolUI({
   onIntervalClick,
   onDepthRangeChange,
 }) {
-  const [rootRef, template] = useToolUiTemplate(templateProp);
+  const [rootRef, template, palette] = useToolUiTemplate(templateProp);
   // Tracks choose from every hole's columns.
   const allRows = useMemo(
     () => ({ id: id || 'holes', points: holes.flatMap((hole) => hole?.points || []) }),
@@ -131,6 +131,7 @@ export function BaselodeStripLogGridToolUI({
                   propertyMeta={resolvedPropertyMeta}
                   height={height}
                   template={template}
+                  palette={palette}
                   showModeBar={showModeBar}
                   depthRange={resolvedDepthRange}
                   categoryColours={legendColumns[index] ? sharedColours.get(legendColumns[index]) : undefined}

@@ -66,6 +66,9 @@ const SELECTABLE_MODEBAR_REMOVE = ['autoScale2d'];
  *     Modifier class, e.g. 'scatter' gives `baselode-tool-plot--scatter`.
  * template : string
  *     The resolved template name: 'baselode', 'baselode-dark' or 'plotly-default'.
+ * ready : boolean, optional
+ *     False until the widget has read its palette (`useToolUiTemplate`'s
+ *     third value): the chart is drawn once, in the app's colours.
  * title : string, optional
  *     Shown in the card header rather than inside the chart.
  * data, layout : object
@@ -95,6 +98,7 @@ export function ToolUiPlotFrame({
   events,
   selectable = false,
   clickable = false,
+  ready = true,
 }) {
   // Plotly keeps selected points by trace index; new data clears them so a
   // selection never moves to a different sample.
@@ -147,7 +151,9 @@ export function ToolUiPlotFrame({
         </p>
       )}
       <div className={`baselode-tool-plot__chart ${toolUiChartClassName(template)}`}>
-        <PlotlyChart data={data} layout={shownLayout} height={height} showModeBar={showModeBar} config={config} events={events} />
+        {ready
+          ? <PlotlyChart data={data} layout={shownLayout} height={height} showModeBar={showModeBar} config={config} events={events} />
+          : <div style={{ height }} />}
       </div>
     </article>
   );

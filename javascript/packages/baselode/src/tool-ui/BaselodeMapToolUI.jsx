@@ -17,7 +17,7 @@ import {
 } from '../viz/featureMap.js';
 import { LegendChips } from './LegendChips.jsx';
 import { getBaselodeMapLibre, onBaselodeMapLibre } from './maplibre.js';
-import { getToolUiThemeName, getToolUiThemeStyle, useToolUiTemplate } from './theme.js';
+import { getToolUiPalette, getToolUiThemeName, useToolUiTemplate } from './theme.js';
 
 const SOURCE = 'baselode-features';
 const FILLS = 'baselode-fills';
@@ -31,7 +31,6 @@ const INTERACTIVE = [POINTS, LINE_HITS, OUTLINES, FILLS];
 const FIT_PADDING = 36;
 const FIT_MAX_ZOOM = 16;
 const MAX_TOOLTIP_PROPERTIES = 6;
-const LABEL_FONT = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
 const POINT_FILTER = ['in', ['geometry-type'], ['literal', ['Point', 'MultiPoint']]];
 const LINE_FILTER = ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]];
 const POLYGON_FILTER = ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]];
@@ -156,7 +155,7 @@ function radiusAt(radius, zoom) {
 
 // Point names beside the points, on a canvas over the map, skipping any
 // label that would overlap one already drawn.
-function drawLabels(map, canvas, features, hidden, ink, halo) {
+function drawLabels(map, canvas, features, hidden, { ink, panel, font }) {
   const container = map.getContainer();
   const width = container.clientWidth;
   const height = container.clientHeight;
@@ -169,11 +168,11 @@ function drawLabels(map, canvas, features, hidden, ink, halo) {
   if (!context) return;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   context.clearRect(0, 0, width, height);
-  context.font = LABEL_FONT;
+  context.font = `600 11px ${font}`;
   context.textBaseline = 'middle';
   context.lineJoin = 'round';
   context.lineWidth = 3;
-  context.strokeStyle = halo;
+  context.strokeStyle = panel;
   context.fillStyle = ink;
   const placed = [];
   // MapLibre draws a point on the world copy nearest the view's centre.
@@ -199,6 +198,11 @@ function drawLabels(map, canvas, features, hidden, ink, halo) {
       context.fillText(label, left, point.y);
     });
   });
+}
+
+// Point edges: the palette's edge colour, and its panel colour on hover.
+function pointEdge({ panel, mapEdge }) {
+  return ['case', HOVER, panel, mapEdge];
 }
 
 /**
@@ -227,10 +231,13 @@ export function BaselodeMapToolUI({
   onFeatureClick,
 }) {
   const maplibregl = useMapLibre();
-  const [rootRef, template] = useToolUiTemplate(undefined);
+  const [rootRef, template, readPalette] = useToolUiTemplate(undefined);
   const theme = getToolUiThemeName(template);
-  const palette = getToolUiThemeStyle(theme);
-  const background = palette['--baselode-tool-panel'];
+  // The app's colours and font, read from the card (Baselode's until then).
+  const palette = readPalette ?? getToolUiPalette(theme);
+  const paletteRead = readPalette != null;
+  const background = palette.panel;
+  const { mapPoint, mapNoValue, mapEdge } = palette;
   const viewportRef = useRef(null);
   const containerRef = useRef(null);
   const labelCanvasRef = useRef(null);
@@ -251,8 +258,11 @@ export function BaselodeMapToolUI({
   const near = useNearViewport(viewportRef);
 
   const prepared = useMemo(
-    () => prepareFeatureMap({ data, crs, colorBy, colourMap, color, sizeBy, labelBy }),
-    [data, crs, colorBy, colourMap, color, sizeBy, labelBy],
+    () => prepareFeatureMap({
+      data, crs, colorBy, colourMap, color, sizeBy, labelBy,
+      defaultColour: mapPoint, noValueColour: mapNoValue,
+    }),
+    [data, crs, colorBy, colourMap, color, sizeBy, labelBy, mapPoint, mapNoValue],
   );
   // Labels by default for a few points, unless some share a position and
   // a label could name the wrong one.
@@ -288,8 +298,7 @@ export function BaselodeMapToolUI({
       canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
       return;
     }
-    drawLabels(map, canvas, current.features.features, off,
-      colours['--baselode-tool-ink'], colours['--baselode-tool-panel']);
+    drawLabels(map, canvas, current.features.features, off, colours);
   }, []);
 
   const fit = useCallback((animate) => {
@@ -303,7 +312,8 @@ export function BaselodeMapToolUI({
   // Create the map once the card is near the viewport. Another basemap, or
   // trying again after a failure, makes a new map.
   useEffect(() => {
-    if (!near || !maplibregl || failure || prepared.error || !containerRef.current) return undefined;
+    // Made once the card's colours are read, so it opens in them.
+    if (!near || !paletteRead || !maplibregl || failure || prepared.error || !containerRef.current) return undefined;
     const container = containerRef.current;
     const initialBounds = latest.current.prepared.bounds;
     let map;
@@ -372,7 +382,7 @@ export function BaselodeMapToolUI({
           'circle-radius': ['interpolate', ['linear'], ['zoom'],
             ...POINT_SCALE.flatMap(([zoom, share]) => [zoom, ['*', ['get', 'radius'], share]])],
           'circle-color': ['get', 'colour'],
-          'circle-stroke-color': ['case', HOVER, '#ffffff', '#1a1714'],
+          'circle-stroke-color': pointEdge(latest.current.palette),
           // Zoom may only lead an expression, so hover is checked per stop.
           'circle-stroke-width': ['interpolate', ['linear'], ['zoom'],
             4, ['case', HOVER, 2, ['*', ['get', 'edge'], 0.5]],
@@ -485,7 +495,7 @@ export function BaselodeMapToolUI({
     // The map is made again only for a new style, MapLibre or attempt; data
     // changes go to its source.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [near, maplibregl, style, failure, attempt, prepared.error, redrawLabels, fit]);
+  }, [near, paletteRead, maplibregl, style, failure, attempt, prepared.error, redrawLabels, fit]);
 
   // New features: replace the source's data, and fit the view when their
   // extent changed.
@@ -504,8 +514,11 @@ export function BaselodeMapToolUI({
     if (ready && map?.getLayer?.('baselode-background')) {
       map.setPaintProperty('baselode-background', 'background-color', background);
     }
+    if (ready && map?.getLayer?.(POINTS)) {
+      map.setPaintProperty(POINTS, 'circle-stroke-color', pointEdge({ panel: background, mapEdge }));
+    }
     redrawLabels();
-  }, [ready, background, redrawLabels]);
+  }, [ready, background, mapEdge, palette.ink, palette.font, redrawLabels]);
 
   // Legend toggles hide those features from every layer.
   useEffect(() => {

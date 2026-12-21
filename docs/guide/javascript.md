@@ -1324,38 +1324,45 @@ import { BaselodeToolUiThemeProvider } from 'baselode/tool-ui';
 </BaselodeToolUiThemeProvider>
 ```
 
-The card colours are `--baselode-tool-*` CSS variables taken from the Baselode light and dark palettes, chosen by the card's `data-baselode-theme` attribute. The stylesheet sets them with no specificity, so any rule of your own wins:
+#### Styling Tool UI in your app
+
+The widgets take your app's styling. Set any of these CSS variables on the widgets or on any ancestor (`html`, `body`, a chat column), and every card, chart, map and raster uses them: the Plotly charts' paper, text, grid and hover labels, and the map's background, labels and point colours. Those you leave unset keep Baselode's light or dark value, chosen by the card's theme:
 
 ```css
-.my-assistant-theme .baselode-tool[data-baselode-theme='baselode'] {
-  --baselode-tool-bg: #ffffff;
-  --baselode-tool-panel: #f8fafc;
-  --baselode-tool-ink: #1e293b;
-  --baselode-tool-ink-soft: #64748b;
-  --baselode-tool-grid: #e8e8e8;
-  --baselode-tool-line: #d0d0d0;
-  --baselode-tool-accent: #f59e0b;
-  --baselode-tool-muted-1: #94a3b8;
-  --baselode-tool-muted-2: #cbd5e1;
-  --baselode-tool-muted-3: #e2e8f0;
-  --baselode-tool-primary: #8b1e3f;
+.chat {
+  --baselode-tool-panel: #2e2927;  /* card background */
+  --baselode-tool-bg: #3e3836;     /* chart paper, menus, inputs */
+  --baselode-tool-ink: #ede6da;    /* text */
+  --baselode-tool-ink-soft: #c9bfb0;
+  --baselode-tool-muted-1: #978d7f;
+  --baselode-tool-grid: rgba(237, 230, 218, 0.12);
+  --baselode-tool-line: rgba(237, 230, 218, 0.12);
 }
 ```
 
-The card frame has hooks of its own, unset by default. Set them on the cards or on any ancestor:
-
 | Variable | Controls |
 |---|---|
-| `--baselode-tool-font`, `--baselode-tool-title-font` | Body and title font families |
+| `--baselode-tool-bg`, `-panel` | Chart, menu and input background; card background |
+| `--baselode-tool-ink`, `-ink-soft` | Text; quieter text (titles, ticks, captions) |
+| `--baselode-tool-grid`, `-line` | Chart grid; axis lines and control edges |
+| `--baselode-tool-accent`, `-primary` | Focus rings and highlights |
+| `--baselode-tool-muted-1`, `-muted-2`, `-muted-3` | Dividers, borders and quiet fills |
+| `--baselode-tool-map-point` | Map features without a colour (`#b4c49c`) |
+| `--baselode-tool-map-edge` | Map point edges (`#1a1714`) |
+| `--baselode-tool-map-no-value` | Map features without a value to colour by (`#94a3b8`) |
+| `--baselode-tool-font`, `--baselode-tool-title-font` | Body and title font; by default the app's font |
 | `--baselode-tool-radius`, `--baselode-tool-control-radius` | Card and select corner radius |
 | `--baselode-tool-surface` | Card background (any `background` value, gradients included) |
 | `--baselode-tool-header-bg` | Header background |
 | `--baselode-tool-control-bg` | Select background |
 | `--baselode-tool-border-color` | Card border and dividers |
+| `--baselode-tool-divider` | Header and legend rules |
 | `--baselode-tool-shadow` | Card shadow |
 | `--baselode-tool-backdrop` | A `backdrop-filter` for the card |
 
-The `baselode-style` package sets these for the Baselode look, and its opt-in liquid glass scheme (`class="glass"`) turns the cards into frosted glass.
+The text uses your app's font unless `--baselode-tool-font` is set. Charts and maps read the values when they draw and again when the page switches between light and dark, so set different values per scheme (for example under `.dark`) to restyle both. A `template` of `plotly-default` keeps Plotly's own look.
+
+The `baselode-style` package sets the frame variables for the Baselode look, and its opt-in liquid glass scheme (`class="glass"`) turns the cards into frosted glass.
 
 ### Plotly templates
 
