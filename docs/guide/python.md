@@ -1037,7 +1037,10 @@ a closed line), while points and polygons are sent whole.
 
 `point_features(frame, ...)` and `trace_lines(traces, ...)` turn collars and
 desurveyed traces into GeoDataFrames, to draw together with tenements or
-other shapes:
+other shapes. Both put their geometry in a column named `geometry` (the
+points replace a `geometry` column of geometries, such as `load_collars`
+makes), so `pandas.concat` combines them when they share a coordinate
+system; otherwise convert one with `to_crs` first:
 
 ```python
 import pandas as pd

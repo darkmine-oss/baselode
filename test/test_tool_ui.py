@@ -19,6 +19,7 @@ import pyproj
 import pytest
 import shapely.geometry
 
+import baselode.drill.data
 import baselode.geophysics.raster
 import baselode.tool_ui.builders
 import baselode.tool_ui.definitions
@@ -766,24 +767,52 @@ def test_map_builder_sends_large_whole_number_ids_as_text():
     assert ids == ["9007199254740992", "9007199254740993", 42]
 
 
-def test_point_features_keep_a_geometry_column_and_choose_placeable_columns():
-    frame = pd.DataFrame({"hole_id": ["A"], "geometry": ["vertical"], "easting": [400100.0], "northing": [10.0],
+def test_point_features_choose_placeable_columns_and_refuse_a_geometry_column_of_values():
+    frame = pd.DataFrame({"hole_id": ["A"], "easting": [400100.0], "northing": [10.0],
                           "crs": ["EPSG:28350"], "longitude": [117.0], "latitude": [-31.0]})
     # The eastings land past the widget's latitude limit, so longitude and latitude are used.
     points = builders.point_features(frame)
-    assert list(points["geometry"]) == ["vertical"]
     assert (points.geometry.iloc[0].x, points.geometry.iloc[0].y) == (117.0, -31.0)
-    payload = builders.map_payload(frame, properties=["geometry"])
-    assert payload["data"]["features"][0]["properties"] == {"geometry": "vertical"}
+    with pytest.raises(ValueError, match="rename it"):
+        builders.point_features(frame.assign(geometry=["vertical"]))
 
 
-def test_collars_with_a_geometry_column_combine_with_their_traces():
-    collars = pd.DataFrame({"hole_id": ["A"], "geometry": ["vertical"], "longitude": [117.0], "latitude": [-31.0]})
-    traces = pd.DataFrame({"hole_id": ["A", "A"], "longitude": [117.0, 117.01], "latitude": [-31.0, -31.01]})
-    holes = pd.concat([builders.point_features(collars), builders.trace_lines(traces)])
-    features = builders.map_payload(holes)["data"]["features"]
-    assert [(feature["id"], feature["geometry"]["type"]) for feature in features] == [
+def test_loaded_collars_combine_with_their_traces():
+    # load_collars makes a longitude and latitude geometry column; the points
+    # replace it, in the system of the eastings the traces share.
+    collars = baselode.drill.data.load_collars(pd.DataFrame({
+        "hole_id": ["A"], "longitude": [117.0], "latitude": [-31.0],
+        "easting": [400000.0], "northing": [6500000.0], "crs": ["EPSG:28350"]}))
+    traces = pd.DataFrame({"hole_id": ["A", "A"], "easting": [400000.0, 400020.0],
+                           "northing": [6500000.0, 6499980.0]})
+    holes = pd.concat([builders.point_features(collars, crs="EPSG:28350"),
+                       builders.trace_lines(traces, crs="EPSG:28350")])
+    payload = builders.map_payload(holes)
+    assert payload["crs"] == "EPSG:28350"
+    assert [(feature["id"], feature["geometry"]["type"]) for feature in payload["data"]["features"]] == [
         ("A", "Point"), ("A", "LineString")]
+    assert payload["data"]["features"][0]["geometry"]["coordinates"] == [400000.0, 6500000.0]
+
+
+def test_map_builder_leaves_out_geometries_that_collapse_in_plan_before_sampling():
+    frame = geopandas.GeoDataFrame(
+        {"name": ["vertical", "sliver", "collar"]},
+        geometry=[shapely.from_wkt("LINESTRING Z (117 -31 0, 117 -31 -100)"),
+                  shapely.from_wkt("POLYGON ((117 -31, 117.1 -31, 117 -31, 117.1 -31, 117 -31))"),
+                  shapely.geometry.Point(117.2, -31)],
+        crs="EPSG:4326",
+    )
+    with pytest.warns(UserWarning, match="2 features without usable coordinates"):
+        payload = builders.map_payload(frame, id_column="name", max_features=1)
+    assert [feature["id"] for feature in payload["data"]["features"]] == ["collar"]
+
+
+def test_map_builder_thins_an_out_and_back_closed_line_to_distinct_positions():
+    a, b, c, d = [117.0, -31.0], [117.1, -31.0], [117.1, -31.1], [117.0, -31.1]
+    star = [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": [a, b, a, c, a, d, a]}}]
+    path = builders.map_payload(star, max_vertices=4)["data"]["features"][0]["geometry"]["coordinates"]
+    assert len(path) == 4 and path[0] == path[-1] == a
+    assert len({tuple(position) for position in path}) == 3
 
 
 def test_map_builder_drops_repeated_positions_so_closed_lines_keep_their_shape():
@@ -801,7 +830,7 @@ def test_map_builder_drops_empty_holes_and_never_sends_an_empty_map():
     # A polygon whose only ring is one position repeated has nothing to draw.
     degenerate = geopandas.GeoDataFrame(
         geometry=[shapely.from_wkt("LINESTRING (117 -31, 117 -31)")], crs="EPSG:4326")
-    with pytest.raises(ValueError, match="nothing has a position"):
+    with pytest.raises(ValueError, match="nothing has a position"), pytest.warns(UserWarning):
         builders.map_payload(degenerate)
 
 

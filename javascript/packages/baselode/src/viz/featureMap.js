@@ -234,17 +234,38 @@ export function wrapLongitude(longitude) {
 
 // Each vertex moved by whole turns to sit next to the one before, so a
 // line across the antimeridian is drawn short, not around the world.
-function unwrapLine(line) {
+// Each position moved by whole turns of longitude to the copy nearest the
+// one before it. A step of exactly half a turn has two nearest copies:
+// `tie` says which to take, 0 (as given), 1 (east) or -1 (west).
+function unwrapLine(line, tie = 0) {
   const out = [];
   line.forEach(([longitude, latitude]) => {
     const previous = out[out.length - 1];
-    const step = previous ? previous[0] - longitude : 0;
-    // A step of exactly half a turn either way stays as given, so a ring
-    // such as -90, 90, 90, -90, -90 still closes.
-    const turns = Math.abs(step) <= 180 ? 0 : Math.round(step / 360);
-    out.push([longitude + 360 * turns, latitude]);
+    if (!previous) {
+      out.push([longitude, latitude]);
+      return;
+    }
+    const step = previous[0] - longitude;
+    let next = longitude + 360 * Math.round(step / 360);
+    if (Math.abs(previous[0] - next) === 180) {
+      next = tie === 0 ? longitude + 360 * (Math.abs(step) <= 180 ? 0 : Math.round(step / 360)) : previous[0] + 180 * tie;
+    }
+    out.push([next, latitude]);
   });
   return out;
+}
+
+// A closed ring unwrapped so it still closes, whichever of its positions
+// comes first: half-turn steps are settled for the whole ring, trying
+// each way until the ring closes.
+function unwrapRing(ring) {
+  const closed = (candidate) => candidate[0][0] === candidate[candidate.length - 1][0];
+  if (!closed(ring)) return unwrapLine(ring);
+  for (const tie of [0, 1, -1]) {
+    const candidate = unwrapLine(ring, tie);
+    if (closed(candidate)) return candidate;
+  }
+  return unwrapLine(ring);
 }
 
 function onEarth([longitude, latitude]) {
@@ -367,7 +388,7 @@ function rebuild(geometry, positions) {
   const build = (node, level) => {
     if (level === 0) return positions[next++];
     const children = node.map((child) => build(child, level - 1));
-    if (level === 1 && geometry.type !== 'MultiPoint') return unwrapLine(children);
+    if (level === 1 && geometry.type !== 'MultiPoint') return polygon ? unwrapRing(children) : unwrapLine(children);
     if (level === 2 && polygon) return children.map((ring, at) => (at ? besideRing(ring, children[0]) : ring));
     return children;
   };

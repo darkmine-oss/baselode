@@ -973,8 +973,8 @@ def _clean_geometry(geometry):
         Positions repeated straight after themselves in a line or ring are
         dropped, and rings are closed (the first position repeated at the
         end when it is not).  None for a missing or empty geometry, a
-        position without finite x and y, a line of fewer than two positions
-        or a ring of fewer than four.
+        position without finite x and y, a line of fewer than two distinct
+        positions or a ring of fewer than three.
     """
     if not isinstance(geometry, dict) or geometry.get("type") not in _GEOMETRY_DEPTH:
         return None
@@ -995,7 +995,8 @@ def _clean_geometry(geometry):
         if depth == ring_depth:
             if children[0] != children[-1]:
                 children.append(list(children[0]))
-            return children if len(children) >= 4 else None
+            distinct = len({tuple(child) for child in children})
+            return children if len(children) >= 4 and distinct >= 3 else None
         if depth == 1 and kind in _LINE_TYPES and len(children) < 2:
             return None
         return children
@@ -1024,6 +1025,32 @@ def _thin_path(path, keep):
         return path
     step = (len(path) - 1) / (keep - 1)
     return [path[round(index * step)] for index in range(keep)]
+
+
+def _thin_closed(path, keep):
+    """Return *keep* positions of a closed path: its ends, and between them
+    positions that differ from the ends and from each other where the path
+    has them, evenly spaced along it.
+
+    *keep* is at least 4 and less than ``len(path)``.
+    """
+    inside = keep - 2
+    seen = {tuple(path[0])}
+    distinct = []
+    for at in range(1, len(path) - 1):
+        if tuple(path[at]) not in seen:
+            seen.add(tuple(path[at]))
+            distinct.append(at)
+    if len(distinct) >= inside:
+        step = (len(distinct) - 1) / (inside - 1) if inside > 1 else 0
+        chosen = {distinct[round(index * step)] for index in range(inside)}
+    else:
+        # Every distinct position, and evenly spaced others to fill.
+        chosen = set(distinct)
+        others = [at for at in range(1, len(path) - 1) if at not in chosen]
+        step = len(others) / (inside - len(chosen))
+        chosen.update(others[int(index * step)] for index in range(inside - len(chosen)))
+    return [path[0], *(path[at] for at in sorted(chosen)), path[-1]]
 
 
 def _thin_lines(features, max_vertices):
@@ -1056,7 +1083,10 @@ def _thin_lines(features, max_vertices):
     between = sum(len(line) - floor for line, floor in zip(lines, floors))
     for line, floor in zip(lines, floors):
         share = int(spare * (len(line) - floor) / between) if between else 0
-        line[:] = _thin_path(list(line), floor + share)
+        keep = floor + share
+        if len(line) > keep:
+            closed = line[0] == line[-1] and keep >= 4
+            line[:] = _thin_closed(list(line), keep) if closed else _thin_path(list(line), keep)
 
 
 def _point_columns(frame, x, y, crs):
@@ -1107,7 +1137,9 @@ def point_features(frame, x=None, y=None, crs=None):
 
     Rows without finite coordinates are left out with a warning.  Use it to
     combine points, such as collars, with lines or polygons before
-    ``map_payload``.
+    ``map_payload``: ``pandas.concat([points, trace_lines(traces)])`` works
+    when both are in the same coordinate system; otherwise convert one
+    with ``GeoDataFrame.to_crs`` first.
 
     Parameters
     ----------
@@ -1126,14 +1158,16 @@ def point_features(frame, x=None, y=None, crs=None):
     -------
     geopandas.GeoDataFrame
         The rows with coordinates, every column kept, in the coordinate
-        system of x and y.  The points are the ``geometry`` column, or
-        ``_geometry`` when the frame already has a ``geometry`` column.
+        system of x and y.  The points are the ``geometry`` column; a
+        ``geometry`` column of geometries already in the frame, such as
+        ``load_collars`` makes, is replaced by them.
 
     Raises
     ------
     ValueError
-        For missing columns, no row with coordinates, an unknown crs, or
-        projected coordinates without a crs.
+        For missing columns, no row with coordinates, an unknown crs,
+        projected coordinates without a crs, or a ``geometry`` column
+        holding anything but geometries.
     """
     _require_frame(frame)
     x, y, crs = _point_columns(frame, x, y, crs)
@@ -1142,21 +1176,26 @@ def point_features(frame, x=None, y=None, crs=None):
         raise ValueError("no row has coordinates that can be placed on the map")
     if not usable.all():
         warnings.warn(f"{int((~usable).sum())} rows without usable coordinates are left out", stacklevel=2)
-    rows = frame.loc[usable].copy()
+    rows = frame.loc[usable]
+    if "geometry" in rows.columns:
+        # A geometry column of points (as load_collars makes) is the same
+        # place, and is replaced; anything else would be lost, so ask.
+        values = np.asarray(rows["geometry"].array, dtype=object)
+        held = shapely.is_geometry(values) | pd.isna(rows["geometry"]).to_numpy()
+        if not held.all():
+            raise ValueError("the frame's geometry column holds values that are not geometries; rename it "
+                             "before making points")
+    rows = pd.DataFrame(rows).drop(columns="geometry", errors="ignore")
     points = geopandas.points_from_xy(pd.to_numeric(rows[x]).astype(float), pd.to_numeric(rows[y]).astype(float))
-    # A column already named geometry is kept, beside the points.
-    name = "geometry"
-    while name in rows.columns:
-        name = f"_{name}"
-    rows[name] = points
-    return geopandas.GeoDataFrame(rows, geometry=name, crs=_parse_crs(crs) if crs is not None else "EPSG:4326")
+    return geopandas.GeoDataFrame(rows, geometry=points, crs=_parse_crs(crs) if crs is not None else "EPSG:4326")
 
 
 def trace_lines(traces, hole_id=None, x=None, y=None, crs=None):
     """Return a GeoDataFrame of hole traces as lines, one per hole.
 
     Combine it with ``point_features`` of the collars to draw holes and
-    their traces on one map: ``pandas.concat([points, lines])``.
+    their traces on one map: ``pandas.concat([points, lines])``, when
+    both are in the same coordinate system (else ``to_crs`` one first).
 
     Parameters
     ----------
@@ -1262,35 +1301,6 @@ def _without_empty_holes(geometry):
     return shapely.geometry.Polygon(geometry.exterior, [ring for ring in geometry.interiors if not ring.is_empty])
 
 
-def _active_geometries(frame):
-    """The frame's active geometries, a row without one taking a geometry
-    from another column.
-
-    ``pandas.concat`` of frames whose geometry columns are named
-    differently, such as collar points (``_geometry`` when the collars had
-    a ``geometry`` column) and trace lines (``geometry``), leaves each row's
-    geometry in its own frame's column.  Geometry columns in another crs
-    are not used.
-    """
-    geometries = np.asarray(frame.geometry.array, dtype=object).copy()
-    for column in frame.columns:
-        missing = shapely.is_missing(geometries)
-        if not missing.any():
-            break
-        if column == frame.geometry.name:
-            continue
-        values = frame[column]
-        if isinstance(values.dtype, geopandas.array.GeometryDtype):
-            if values.crs is not None and frame.crs is not None and not values.crs.equals(frame.crs):
-                continue
-        elif values.dtype != object:
-            continue
-        values = np.asarray(values.array, dtype=object)
-        fill = missing & shapely.is_geometry(values)
-        geometries[fill] = values[fill]
-    return geometries
-
-
 def _frame_geometries(frame):
     """The frame's geometries in 2D, LinearRings as LineStrings, without
     empty polygon holes or empty members of multipart geometries.
@@ -1300,7 +1310,7 @@ def _frame_geometries(frame):
     ValueError
         For geometries the map can't draw, such as GeometryCollection.
     """
-    geometries = shapely.force_2d(_active_geometries(frame))
+    geometries = shapely.force_2d(np.asarray(frame.geometry.array, dtype=object))
     kinds = shapely.get_type_id(geometries)
     # Type ids 0 to 6: points, lines, rings and polygons, single or multipart.
     names = {geometry.geom_type for geometry in geometries[(kinds >= 0) & ~np.isin(kinds, range(7))]}
@@ -1323,6 +1333,41 @@ def _frame_geometries(frame):
             kept = parts[~empty]
             geometries[at] = type(geometries[at])(list(kept)) if len(kept) else None
     return geometries
+
+
+def _collapsed(geometries):
+    """Which geometries have nothing to draw in plan.
+
+    A line without two distinct positions, or a polygon ring without
+    three, as ``_clean_geometry`` would reject them.  Vectorised: one pass
+    over every line and ring.
+
+    Parameters
+    ----------
+    geometries : numpy.ndarray
+        2D shapely geometries (or None).
+
+    Returns
+    -------
+    numpy.ndarray
+        One bool per geometry.
+    """
+    collapsed = np.zeros(len(geometries), dtype=bool)
+    parts, owner = shapely.get_parts(geometries, return_index=True)
+    kinds = shapely.get_type_id(parts)
+    lines = kinds == 1
+    polygons = kinds == 3
+    rings, ring_part = shapely.get_rings(parts[polygons], return_index=True)
+    pieces = np.concatenate([parts[lines], rings])
+    if not len(pieces):
+        return collapsed
+    piece_owner = np.concatenate([owner[lines], owner[polygons][ring_part]])
+    needed = np.concatenate([np.full(int(lines.sum()), 2), np.full(len(rings), 3)])
+    coordinates, piece = shapely.get_coordinates(pieces, return_index=True)
+    distinct = np.unique(np.column_stack([piece, coordinates]), axis=0)
+    counts = np.bincount(distinct[:, 0].astype(int), minlength=len(pieces))
+    collapsed[piece_owner[counts < needed]] = True
+    return collapsed
 
 
 def _placeable_rows(coordinates, index, rows, check):
@@ -1401,6 +1446,7 @@ def _frame_payload_features(frame, crs, id_column, columns, numeric, max_feature
         source = _parse_crs(fallback) if fallback is not None else None
     sent_crs, convert, check = _sent_crs(source)
     present = ~(shapely.is_missing(geometries) | shapely.is_empty(geometries))
+    present[present] = ~_collapsed(geometries[present])
     if convert is not None and present.any():
         geometries[present] = shapely.transform(geometries[present], _transform_xy(convert))
     coordinates, index = shapely.get_coordinates(geometries, return_index=True)

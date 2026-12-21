@@ -426,6 +426,21 @@ describe('map Tool UI', () => {
     expect(inner[0][0]).toBe(110);
   });
 
+  it('closes a ring with half-turn steps and fits it the same, whichever position comes first', () => {
+    const ring = [[90, 0], [-90, 0], [180, -10], [90, 0]];
+    const rotated = [[-90, 0], [180, -10], [90, 0], [-90, 0]];
+    const [first, second] = [ring, rotated].map((coordinates) => prepareFeatureMap({
+      data: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [coordinates] } }],
+    }));
+    [first, second].forEach((prepared) => {
+      const [outer] = prepared.features.features[0].geometry.coordinates;
+      expect(outer.at(-1)).toEqual(outer[0]);
+    });
+    expect(second.bounds).toEqual(first.bounds);
+    const [[west], [east]] = first.bounds;
+    expect((east - west + 360) % 360).toBe(180);
+  });
+
   it('names and colours by a feature\'s own values only', async () => {
     const plain = [{ type: 'Feature', id: 'P1', geometry: { type: 'Point', coordinates: [121, -30] }, properties: {} }];
     const prepared = prepareFeatureMap({ data: plain, labelBy: 'constructor', colorBy: 'constructor' });
