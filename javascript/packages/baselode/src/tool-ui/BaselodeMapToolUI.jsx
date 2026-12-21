@@ -374,8 +374,9 @@ export function BaselodeMapToolUI({
             ...POINT_SCALE.flatMap(([zoom, share]) => [zoom, ['*', ['get', 'radius'], share]])],
           'circle-color': ['get', 'colour'],
           'circle-stroke-color': ['case', HOVER, '#ffffff', '#1a1714'],
-          'circle-stroke-width': ['case', HOVER, 2,
-            ['interpolate', ['linear'], ['zoom'], 4, 0.5, 8, 1, 10, 1.5]],
+          // Zoom may only lead an expression, so hover is checked per stop.
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'],
+            4, ['case', HOVER, 2, 0.5], 8, ['case', HOVER, 2, 1], 10, ['case', HOVER, 2, 1.5]],
         },
       });
       // The result may have changed while the style loaded.

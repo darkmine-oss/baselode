@@ -5,6 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, create } from 'react-test-renderer';
+import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 
 // The registry the result view reads also holds the Plotly widgets.
 vi.mock('plotly.js-dist-min', () => ({ default: { react: vi.fn(), purge: vi.fn(), Plots: { resize: vi.fn() } } }));
@@ -41,7 +42,17 @@ class FakeMap {
 
   getSource(id) { return this.sources[id]; }
 
-  addLayer(layer) { this.layers.push(layer); }
+  // MapLibre leaves out a layer its style rules reject, so the stand-in
+  // refuses it too.
+  addLayer(layer) {
+    const errors = validateStyleMin({
+      version: 8,
+      sources: { [layer.source]: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } },
+      layers: [layer],
+    });
+    if (errors.length) throw new Error(`Layer ${layer.id}: ${errors.map((error) => error.message).join('; ')}`);
+    this.layers.push(layer);
+  }
 
   getLayer(id) { return this.layers.find((layer) => layer.id === id); }
 
