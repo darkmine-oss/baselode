@@ -10,6 +10,7 @@ payload Python accepts is one the widget draws.
 """
 
 import json
+import math
 
 import geopandas
 import numpy as np
@@ -676,10 +677,10 @@ def test_map_builder_draws_geodataframes_of_any_geometry():
 
 def test_trace_lines_combine_with_collar_points():
     collars = builders.point_features(collar_frame())
-    traces = pd.DataFrame({"hole_id": [1, 1, None, 2], "easting": [400000, 400010, 400020, 400100],
-                           "northing": [6500000, 6500010, 6500020, 6500100]})
+    traces = pd.DataFrame({"hole_id": [1, 1, None, 2, " ", " "], "easting": [400000, 400010, 400020, 400100, 1, 2],
+                           "northing": [6500000, 6500010, 6500020, 6500100, 1, 2]})
     lines = builders.trace_lines(traces, crs="EPSG:28350")
-    # Numeric ids read as text; a hole with one position has no line.
+    # Numeric ids read as text; a hole with one position, or a blank id, has no line.
     assert list(lines["hole_id"]) == ["1"]
     assert list(lines.geometry.iloc[0].coords) == [(400000.0, 6500000.0), (400010.0, 6500010.0)]
     payload = builders.map_payload(pd.concat([collars, lines]))
@@ -706,26 +707,94 @@ def test_map_builder_asks_for_the_crs_of_eastings_in_geojson():
         builders.map_payload("not geojson")
 
 
-def test_map_builder_thins_lines_keeping_their_ends_and_every_point(monkeypatch):
+def test_map_builder_simplifies_shapes_keeping_them_valid_and_every_point(monkeypatch):
     line = {"type": "Feature", "geometry": {"type": "LineString",
-                                            "coordinates": [[117 + i / 1000, -31.0] for i in range(10)]}}
+                                            "coordinates": [[117 + i / 1000, -31.0 + (i % 2) / 1e5] for i in range(10)]}}
     point = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [117.0, -31.0]}}
-    ring = [[117.0, -31.0], [117.1, -31.0], [117.1, -31.1], [117.05, -31.15], [117.0, -31.1], [117.0, -31.0]]
-    polygon = {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]}}
-    payload = builders.map_payload([line, point, polygon], max_vertices=10)
+    shell = [[117.0 + 0.1 * math.cos(i * math.pi / 20), -31.0 + 0.1 * math.sin(i * math.pi / 20)] for i in range(40)]
+    hole = [[117.0 + 0.09 * math.cos(i * math.pi / 10), -31.0 + 0.09 * math.sin(i * math.pi / 10)] for i in range(20)]
+    polygon = {"type": "Feature", "geometry": {"type": "Polygon",
+                                               "coordinates": [shell + shell[:1], hole[::-1] + hole[-1:]]}}
+    payload = builders.map_payload([line, point, polygon], max_vertices=30)
     thinned, kept, shape = payload["data"]["features"]
     path = thinned["geometry"]["coordinates"]
-    assert path[0] == [117.0, -31.0] and path[-1] == [117.009, -31.0]
-    assert kept == point
-    outline = shape["geometry"]["coordinates"][0]
-    assert outline[0] == outline[-1] and len(outline) >= 4
-    assert len(path) + 1 + len(outline) <= 10
-    with pytest.raises(ValueError, match="allow at least 7"):
-        builders.map_payload([line, point, polygon], max_vertices=6)
+    assert path[0] == [117.0, -31.0] and path[-1] == [117.009, pytest.approx(-30.99999)]
+    assert kept["geometry"] == point["geometry"]
+    simplified = shapely.geometry.shape(shape["geometry"])
+    assert simplified.is_valid and len(simplified.interiors) == 1
+    assert sum(len(ring) for ring in shape["geometry"]["coordinates"]) + len(path) + 1 <= 30
+    # A shell can't be simplified through its hole, so 10 positions can't keep a valid polygon.
+    with pytest.raises(ValueError, match=r"valid shape for every line and polygon; allow at least \d+"):
+        builders.map_payload([line, point, polygon], max_vertices=10)
+
+
+def test_map_builder_samples_only_features_it_can_draw(monkeypatch):
+    usable = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [117 + i / 100, -31.0]}}
+              for i in range(5)]
+    missing = [{"type": "Feature", "geometry": None}] * 5
+    with pytest.warns(UserWarning, match="5 features without usable coordinates"):
+        payload = builders.map_payload(missing + usable, max_features=5)
+    assert len(payload["data"]["features"]) == 5
     limits = baselode.tool_ui.limits.size_limits()
     limits["map"] = {**limits["map"], "features": 1}
     monkeypatch.setattr(baselode.tool_ui.limits, "size_limits", lambda: limits)
     with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="max_features=1"):
         builders.map_payload(collar_frame())
-    assert len(builders.map_payload(collar_frame(), max_features=1)["data"]["features"]) == 1
+
+
+def test_map_builder_takes_a_geodataframe_crs_from_its_crs_column():
+    frame = geopandas.GeoDataFrame(
+        {"hole_id": ["A"], "crs": ["EPSG:28350"]},
+        geometry=[shapely.geometry.Point(400000.0, 6500000.0)],
+    )
+    assert frame.crs is None
+    assert builders.map_payload(frame)["crs"] == "EPSG:28350"
+
+
+def test_map_builder_sends_x_y_and_a_finite_z_only():
+    frame = geopandas.GeoDataFrame(
+        {"name": ["flat", "deep"]},
+        geometry=[shapely.geometry.Point(117.0, -31.0, float("nan")), shapely.geometry.Point(117.1, -31.0, -250.0)],
+        crs="EPSG:4326",
+    )
+    flat, deep = builders.map_payload(frame)["data"]["features"]
+    assert flat["geometry"]["coordinates"] == [117.0, -31.0]
+    assert deep["geometry"]["coordinates"] == [117.1, -31.0, -250.0]
+    measured = [{"type": "Feature", "geometry": {"type": "LineString",
+                                                 "coordinates": [[117, -31, 5, 9], [117.1, -31, 6, 10]]}}]
+    assert builders.map_payload(measured)["data"]["features"][0]["geometry"]["coordinates"] == [
+        [117.0, -31.0, 5.0], [117.1, -31.0, 6.0]]
+
+
+def test_map_builder_leaves_out_missing_and_empty_geojson_geometries():
+    features = [
+        {"type": "Feature", "id": "kept", "geometry": {"type": "Point", "coordinates": [117.0, -31.0]}},
+        {"type": "Feature", "geometry": None},
+        {"type": "Feature", "geometry": {"type": "LineString", "coordinates": []}},
+        {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[117, -31], [117.1, -31], [117, -31]]]}},
+    ]
+    with pytest.warns(UserWarning, match="3 features without usable coordinates"):
+        payload = builders.map_payload(features)
+    assert [feature["id"] for feature in payload["data"]["features"]] == ["kept"]
+    with pytest.raises(ValueError, match="nothing has a position"), pytest.warns(UserWarning):
+        builders.map_payload(features[1:])
+
+
+def test_map_builder_leaves_out_property_values_the_widget_cannot_show(tmp_path):
+    features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [117.0, -31.0]},
+                 "properties": {"au": np.float64(1.5), "extra": {"source": "GSWA"}, "tags": ["a"], "ok": True}}]
+    with pytest.warns(UserWarning, match="left out: extra, tags"):
+        payload = builders.map_payload(features)
+    assert payload["data"]["features"][0]["properties"] == {"au": 1.5, "ok": True}
+    assert zod_results([("map", payload)], tmp_path)[0]["success"]
+
+
+def test_map_builder_draws_rings_and_refuses_collections():
+    ring = geopandas.GeoDataFrame(geometry=[shapely.geometry.LinearRing([(117, -31), (117.1, -31), (117.1, -31.1)])],
+                                  crs="EPSG:4326")
+    assert builders.map_payload(ring)["data"]["features"][0]["geometry"]["type"] == "LineString"
+    collection = geopandas.GeoDataFrame(
+        geometry=[shapely.geometry.GeometryCollection([shapely.geometry.Point(117, -31)])], crs="EPSG:4326")
+    with pytest.raises(ValueError, match="not GeometryCollection; explode"):
+        builders.map_payload(collection)
 

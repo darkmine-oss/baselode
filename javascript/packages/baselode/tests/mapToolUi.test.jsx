@@ -37,7 +37,9 @@ class FakeMap {
   }
 
   addSource(id, source) {
-    this.sources[id] = { ...source, setData: vi.fn() };
+    const stored = { ...source };
+    stored.setData = vi.fn((data) => { stored.data = data; });
+    this.sources[id] = stored;
   }
 
   getSource(id) { return this.sources[id]; }
@@ -329,6 +331,42 @@ describe('map Tool UI', () => {
     // Text that reads as a number stays a category.
     const zones = prepareFeatureMap({ data: [point('A', 121.5, -30.7, { zone: '01' }), point('B', 121.6, -30.7, { zone: '1' })], colorBy: 'zone' });
     expect(zones.legend.items.map((item) => item.label)).toEqual(['01', '1']);
+  });
+
+  it('ignores a hit on features drawn from data that has since changed', async () => {
+    const onFeatureClick = vi.fn();
+    const { renderer, map } = await render({ onFeatureClick });
+    const stale = hit(map, 0, 'baselode-points');
+    const moved = { ...DATA, features: [point('H9', 500000, 10000000, { au: 1 }), ...DATA.features.slice(1)] };
+    await act(async () => renderer.update(
+      <BaselodeMapToolUI id="map" data={moved} crs="EPSG:28350" onFeatureClick={onFeatureClick} />,
+    ));
+    // MapLibre has not redrawn yet: the rendered feature is the old one.
+    map.hits = [stale];
+    await act(async () => map.fire('click', null, { point: { x: 1, y: 1 }, lngLat: { lng: 117, lat: 0 } }));
+    expect(onFeatureClick).not.toHaveBeenCalled();
+    map.hits = [hit(map, 0, 'baselode-points')];
+    await act(async () => map.fire('click', null, { point: { x: 1, y: 1 }, lngLat: { lng: 117, lat: 0 } }));
+    expect(onFeatureClick).toHaveBeenCalledWith(expect.objectContaining({ id: 'H9' }));
+  });
+
+  it('keeps a polygon\'s hole beside its outer ring across the antimeridian', () => {
+    const shell = [[179.5, -17.5], [-179.5, -17.5], [-179.5, -16.5], [179.5, -16.5], [179.5, -17.5]];
+    const hole = [[-179.9, -17.1], [-179.8, -17.1], [-179.8, -16.9], [-179.9, -17.1]];
+    const prepared = prepareFeatureMap({ data: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [shell, hole] } }] });
+    const [outer, inner] = prepared.features.features[0].geometry.coordinates;
+    expect(outer[1][0]).toBeCloseTo(180.5, 6);
+    inner.forEach(([longitude]) => expect(longitude).toBeGreaterThan(180));
+  });
+
+  it('counts each position of a MultiPoint as a point when crowding and labelling', () => {
+    const positions = [[121.5, -30.7], [121.6, -30.7], [121.7, -30.7], [121.8, -30.7]];
+    const multi = prepareFeatureMap({ data: [{ type: 'Feature', geometry: { type: 'MultiPoint', coordinates: positions } }], crowdPoints: 2 });
+    const single = prepareFeatureMap({ data: positions.map(([x, y], at) => point(`P${at}`, x, y)), crowdPoints: 2 });
+    expect(multi.points).toBe(4);
+    expect(single.points).toBe(4);
+    expect(multi.features.features[0].properties.radius).toBeCloseTo(single.features.features[0].properties.radius, 6);
+    expect(multi.features.features[0].properties.edge).toBeLessThan(1);
   });
 
   it('rejects a result whose positions are not numbers', () => {

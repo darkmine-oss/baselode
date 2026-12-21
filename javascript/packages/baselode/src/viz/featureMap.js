@@ -280,18 +280,31 @@ function positionsOf(geometry) {
   return walk(geometry.coordinates, depth) ? out : null;
 }
 
+// A ring moved by whole turns of longitude to sit beside another.
+function besideRing(ring, exterior) {
+  const turns = Math.round((exterior[0][0] - ring[0][0]) / 360);
+  return turns ? ring.map(([longitude, latitude]) => [longitude + 360 * turns, latitude]) : ring;
+}
+
 // The geometry again with converted positions taken in order; lines and
-// rings are unwrapped so they cross the antimeridian the short way.
+// rings are unwrapped so they cross the antimeridian the short way, and a
+// polygon's holes stay beside its outer ring.
 function rebuild(geometry, positions) {
   let next = 0;
-  const take = (level) => (level === 0 ? positions[next++] : null);
+  const polygon = geometry.type === 'Polygon' || geometry.type === 'MultiPolygon';
   const build = (node, level) => {
-    if (level === 0) return take(0);
+    if (level === 0) return positions[next++];
     const children = node.map((child) => build(child, level - 1));
-    return level === 1 && geometry.type !== 'MultiPoint' ? unwrapLine(children) : children;
+    if (level === 1 && geometry.type !== 'MultiPoint') return unwrapLine(children);
+    if (level === 2 && polygon) return children.map((ring, at) => (at ? besideRing(ring, children[0]) : ring));
+    return children;
   };
   return { type: geometry.type, coordinates: build(geometry.coordinates, DEPTH[geometry.type]) };
 }
+
+// Each prepared map's features carry its revision, so a hit on features
+// drawn from older data is told apart from the data now sent.
+let revisions = 0;
 
 function propertiesOf(feature) {
   const properties = feature?.properties;
@@ -315,23 +328,27 @@ function labelText(value) {
  *     EPSG:4326, longitude and latitude), `colorBy` and `colourMap` (a
  *     property to colour every feature by), `color` (the colour of features
  *     not coloured by a property), `sizeBy` (a numeric property to size
- *     points by) and `labelBy` (the property that names each feature;
- *     default its id).
+ *     points by), `labelBy` (the property that names each feature;
+ *     default its id) and `crowdPoints` (points drawn at full size before
+ *     they shrink; default 500).
  *
  * Returns
  * -------
  * object
  *     `{ error }` when nothing can be drawn; otherwise `features`, a GeoJSON
  *     FeatureCollection in longitude and latitude whose features carry
- *     `index` (position in the input), `colour`, `legendKey`, `radius` and
- *     `label` (points); `bounds` `[[west, south], [east, north]]` (west >
+ *     `index` (position in the input), `rev` (the revision), `colour`,
+ *     `legendKey`, and for points `radius`, `edge` and `label`; `bounds` `[[west, south], [east, north]]` (west >
  *     east across the antimeridian); `legend` (`{ title, kind, items }` or
  *     null); `geographic` (the input is longitude and latitude); `points`
- *     (number of point features); `coincident` (two points share a
- *     position); and `skipped` (features with a position that cannot be
- *     placed).
+ *     (points drawn, a MultiPoint's positions each counted); `coincident`
+ *     (two points share a position); `skipped` (features with a position
+ *     that cannot be placed); `revision`, a number new to each call; and
+ *     `inputs`, the input features that `index` refers to.
  */
-export function prepareFeatureMap({ data, crs, colorBy, colourMap, color, sizeBy, labelBy } = {}) {
+export function prepareFeatureMap({
+  data, crs, colorBy, colourMap, color, sizeBy, labelBy, crowdPoints = CROWD_POINTS,
+} = {}) {
   const input = Array.isArray(data) ? data : (Array.isArray(data?.features) ? data.features : []);
   if (!input.length) return { error: 'There is nothing to show on the map.' };
   let source;
@@ -368,11 +385,15 @@ export function prepareFeatureMap({ data, crs, colorBy, colourMap, color, sizeBy
   }
   const rows = placed.map(({ feature }) => propertiesOf(feature));
   const { colourOf, legend } = colouring(rows, colorBy, colourMap, color || DEFAULT_COLOUR);
-  const pointRows = placed.filter(({ feature }) => POINT_TYPES.has(feature.geometry.type)).map(({ feature }) => propertiesOf(feature));
-  const radiusOf = sizing(pointRows, sizeBy);
+  const pointFeatures = placed.filter(({ feature }) => POINT_TYPES.has(feature.geometry.type));
+  const radiusOf = sizing(pointFeatures.map(({ feature }) => propertiesOf(feature)), sizeBy);
+  // Points drawn: a MultiPoint draws one per position.
+  const pointCount = pointFeatures.reduce((sum, { count }) => sum + count, 0);
   // Crowded maps draw smaller points with finer edges, so thousands of
   // points stay apart: full size up to 500 points, down to 45% by 2,500.
-  const crowding = pointRows.length <= CROWD_POINTS ? 1 : Math.max(MIN_CROWD_SCALE, Math.sqrt(CROWD_POINTS / pointRows.length));
+  const crowding = pointCount <= crowdPoints ? 1 : Math.max(MIN_CROWD_SCALE, Math.sqrt(crowdPoints / pointCount));
+  revisions += 1;
+  const revision = revisions;
   const longitudes = [];
   let south = Infinity;
   let north = -Infinity;
@@ -389,7 +410,7 @@ export function prepareFeatureMap({ data, crs, colorBy, colourMap, color, sizeBy
     positions.forEach(include);
     const [colour, legendKey] = colourOf(properties);
     const point = POINT_TYPES.has(feature.geometry.type);
-    const out = { index, colour, legendKey };
+    const out = { index, rev: revision, colour, legendKey };
     if (point) {
       out.radius = radiusOf(properties) * crowding;
       out.edge = crowding;
@@ -409,7 +430,9 @@ export function prepareFeatureMap({ data, crs, colorBy, colourMap, color, sizeBy
     bounds: [[west, south], [east, north]],
     legend: legend ? legend() : null,
     geographic,
-    points: pointRows.length,
+    points: pointCount,
+    revision,
+    inputs: input,
     coincident,
     skipped: input.length - features.length,
   };

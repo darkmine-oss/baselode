@@ -273,10 +273,9 @@ export function BaselodeMapToolUI({
   const legendItems = prepared.legend?.items;
   useEffect(() => setHidden(new Set()), [legendItems]);
 
-  const inputFeatures = Array.isArray(data) ? data : (data?.features || []);
   // Handlers read the latest props without re-creating the map.
   const latest = useRef({});
-  latest.current = { prepared, hidden, showLabels, onFeatureClick, inputFeatures, labelBy, palette };
+  latest.current = { prepared, hidden, showLabels, onFeatureClick, labelBy, palette };
 
   const redrawLabels = useCallback(() => {
     const map = mapRef.current;
@@ -409,10 +408,15 @@ export function BaselodeMapToolUI({
       if (!layers.length) return null;
       const hits = map.queryRenderedFeatures?.(point, { layers }) || [];
       const rank = (feature) => INTERACTIVE.indexOf(feature.layer?.id);
-      const found = [...hits].sort((a, b) => rank(a) - rank(b))[0];
+      // Hits on features drawn from older data (setData is asynchronous)
+      // are ignored; the rest name a feature of the data sent.
+      const sent = sentRef.current;
+      const found = [...hits]
+        .filter((hit) => sent && hit.properties?.rev === sent.revision)
+        .sort((a, b) => rank(a) - rank(b))[0];
       if (!found) return null;
-      const index = found.properties?.index;
-      const input = latest.current.inputFeatures[index];
+      const index = found.properties.index;
+      const input = sent.inputs[index];
       return input ? { id: found.id, index, input } : null;
     };
     let hovered = null;
@@ -436,7 +440,7 @@ export function BaselodeMapToolUI({
       }
       map.getCanvas().style.cursor = 'pointer';
       setHovered(found.id);
-      setHover({ index: found.index, x: event.point.x, y: event.point.y });
+      setHover({ input: found.input, x: event.point.x, y: event.point.y });
     });
     map.on('mouseout', () => {
       map.getCanvas().style.cursor = '';
@@ -453,7 +457,7 @@ export function BaselodeMapToolUI({
       }
       // A tap on a touch screen shows the tooltip, as hovering does.
       setHovered(found.id);
-      setHover({ index: found.index, x: event.point.x, y: event.point.y });
+      setHover({ input: found.input, x: event.point.x, y: event.point.y });
       const { input } = found;
       latest.current.onFeatureClick?.({
         id: input.id ?? found.index,
@@ -526,7 +530,7 @@ export function BaselodeMapToolUI({
     });
   }, []);
 
-  const hoveredFeature = hover ? inputFeatures[hover.index] : null;
+  const hoveredFeature = hover ? hover.input : null;
   const hoveredLabel = hoveredFeature ? featureLabel(hoveredFeature, labelBy) : null;
   // The tooltip opens beside the pointer, on whichever side it fits, and
   // stays inside the map.
