@@ -651,7 +651,9 @@ const PositionSchema = z.array(z.number()).min(2).max(3)
 const LineSchema = z.array(PositionSchema).min(2);
 const RingSchema = z.array(PositionSchema).min(4)
   .refine(
-    (ring) => ring[0].length === ring.at(-1).length && ring[0].every((value, at) => value === ring.at(-1)[at]),
+    // Zod runs this even when the ring is too short or malformed.
+    (ring) => ring.length < 4 || !Array.isArray(ring[0]) || !Array.isArray(ring.at(-1))
+      || (ring[0].length === ring.at(-1).length && ring[0].every((value, at) => value === ring.at(-1)[at])),
     { message: 'A ring must close: its last position repeats the first.' },
   )
   .describe('A closed ring: its last position repeats the first.');

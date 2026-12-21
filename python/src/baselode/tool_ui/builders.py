@@ -904,7 +904,7 @@ def _finite_pairs(frame, x, y):
 
 
 def _placeable(frame, x, y, crs):
-    """How many rows have x and y that land on the map in the given CRS."""
+    """How many rows have x and y that land on the widget's map in the given CRS."""
     usable = _finite_pairs(frame, x, y)
     xs = pd.to_numeric(frame.loc[usable, x]).to_numpy(dtype=float)
     ys = pd.to_numeric(frame.loc[usable, y]).to_numpy(dtype=float)
@@ -915,7 +915,7 @@ def _placeable(frame, x, y, crs):
             return 0
         xs, ys = transformer.transform(xs, ys)
         xs, ys = np.asarray(xs, dtype=float), np.asarray(ys, dtype=float)
-    return int((np.isfinite(xs) & np.isfinite(ys) & (np.abs(xs) <= 180) & (np.abs(ys) <= 90)).sum())
+    return int((np.isfinite(xs) & np.isfinite(ys) & (np.abs(xs) <= 180) & (np.abs(ys) <= _MAX_LATITUDE)).sum())
 
 
 def _id_text(values):
@@ -1025,29 +1025,34 @@ def _thin_path(path, keep):
 def _thin_lines(features, max_vertices):
     """Thin lines to at most *max_vertices* positions in all, in place.
 
-    Points and polygons are kept whole; every line keeps both ends, and the
-    positions between share what the budget leaves, evenly spaced along
-    each line.
+    Points and polygons are kept whole; every line keeps both ends (a
+    closed line four positions), and the positions between share what the
+    budget leaves, evenly spaced along each line.
 
     Raises
     ------
     ValueError
-        When the budget cannot keep every point and polygon position and
-        both ends of every line.
+        When the budget cannot keep every point and polygon position, both
+        ends of every open line and four positions of every closed one.
     """
     total = sum(len(_positions(feature["geometry"])) for feature in features)
     if total <= max_vertices:
         return
     lines = [line for feature in features for line in _lines_of(feature["geometry"])]
+    # An open line keeps its two ends; a closed one (ending where it
+    # starts) keeps four positions, three of them distinct, so it still
+    # has length.
+    floors = [min(len(line), 4) if line[0] == line[-1] else 2 for line in lines]
     kept = total - sum(len(line) for line in lines)
-    least = kept + 2 * len(lines)
+    least = kept + sum(floors)
     if max_vertices < least:
         raise ValueError(f"max_vertices={max_vertices} cannot keep every point and polygon and both ends of "
-                         f"every line; allow at least {least}")
+                         f"every line (four positions of a closed line); allow at least {least}")
     spare = max_vertices - least
-    between = sum(len(line) - 2 for line in lines)
-    for line in lines:
-        line[:] = _thin_path(list(line), 2 + int(spare * (len(line) - 2) / between))
+    between = sum(len(line) - floor for line, floor in zip(lines, floors))
+    for line, floor in zip(lines, floors):
+        share = int(spare * (len(line) - floor) / between) if between else 0
+        line[:] = _thin_path(list(line), floor + share)
 
 
 def _point_columns(frame, x, y, crs):
@@ -1117,7 +1122,8 @@ def point_features(frame, x=None, y=None, crs=None):
     -------
     geopandas.GeoDataFrame
         The rows with coordinates, every column kept, in the coordinate
-        system of x and y.
+        system of x and y.  The points are the ``geometry`` column, or
+        ``_geometry`` when the frame already has a ``geometry`` column.
 
     Raises
     ------
@@ -1132,9 +1138,14 @@ def point_features(frame, x=None, y=None, crs=None):
         raise ValueError("no row has coordinates that can be placed on the map")
     if not usable.all():
         warnings.warn(f"{int((~usable).sum())} rows without usable coordinates are left out", stacklevel=2)
-    rows = frame.loc[usable]
+    rows = frame.loc[usable].copy()
     points = geopandas.points_from_xy(pd.to_numeric(rows[x]).astype(float), pd.to_numeric(rows[y]).astype(float))
-    return geopandas.GeoDataFrame(rows.copy(), geometry=points, crs=_parse_crs(crs) if crs is not None else "EPSG:4326")
+    # A column already named geometry is kept, beside the points.
+    name = "geometry"
+    while name in rows.columns:
+        name = f"_{name}"
+    rows[name] = points
+    return geopandas.GeoDataFrame(rows, geometry=name, crs=_parse_crs(crs) if crs is not None else "EPSG:4326")
 
 
 def trace_lines(traces, hole_id=None, x=None, y=None, crs=None):
@@ -1174,7 +1185,7 @@ def trace_lines(traces, hole_id=None, x=None, y=None, crs=None):
     rows = rows[rows[hole_column].notna() & rows[hole_column].astype(str).str.strip().ne("")]
     holes = []
     lines = []
-    for hole, group in rows.groupby(hole_column, sort=False):
+    for hole, group in rows.groupby(rows[hole_column], sort=False):
         positions = list(zip(pd.to_numeric(group[x]).astype(float), pd.to_numeric(group[y]).astype(float)))
         # A vertical hole has no length in plan.
         if len(set(positions)) >= 2:
@@ -1216,16 +1227,27 @@ def _scalar_properties(properties, dropped):
     return out
 
 
+# Larger whole numbers lose their identity as JavaScript numbers.
+_MAX_SAFE_INTEGER = 2 ** 53 - 1
+
+
 def _feature_id(value):
-    """A feature id as text or a finite number, or None when it is missing."""
+    """A feature id as text or a finite number, or None when it is missing.
+
+    Whole numbers beyond JavaScript's safe range are sent as text, so two
+    ids stay two ids in the browser.
+    """
     value = json_value(value)
+    if isinstance(value, int) and not isinstance(value, bool) and abs(value) > _MAX_SAFE_INTEGER:
+        return str(value)
     if isinstance(value, str) or _finite_number(value):
         return value
     return None
 
 
 def _frame_geometries(frame):
-    """The frame's geometries in 2D, LinearRings as LineStrings.
+    """The frame's geometries in 2D, LinearRings as LineStrings, without
+    empty members of multipart geometries.
 
     Raises
     ------
@@ -1238,10 +1260,18 @@ def _frame_geometries(frame):
         raise ValueError(f"the map draws points, lines and polygons, not {', '.join(unsupported)}; "
                          "explode collections (GeoDataFrame.explode) or convert them first")
     geometries = shapely.force_2d(np.asarray(frame.geometry.array, dtype=object))
-    rings = shapely.get_type_id(geometries) == 2
-    if rings.any():
-        geometries[rings] = shapely.linestrings(
-            [shapely.get_coordinates(ring) for ring in geometries[rings]])
+    kinds = shapely.get_type_id(geometries)
+    # Each ring on its own: rings of different lengths can't be stacked.
+    for at in np.flatnonzero(kinds == 2):
+        geometries[at] = shapely.LineString(shapely.get_coordinates(geometries[at]))
+    # Empty members of a multipart geometry are dropped; one left with
+    # none is missing.
+    for at in np.flatnonzero(np.isin(kinds, [4, 5, 6])):
+        parts = shapely.get_parts(geometries[at])
+        empty = shapely.is_empty(parts)
+        if empty.any():
+            kept = parts[~empty]
+            geometries[at] = type(geometries[at])(list(kept)) if len(kept) else None
     return geometries
 
 
@@ -1346,7 +1376,8 @@ def _frame_payload_features(frame, crs, id_column, columns, numeric, max_feature
             feature["id"] = feature_id
         feature["geometry"] = _clean_geometry(json_value(shapely.geometry.mapping(geometries[row])))
         feature["properties"] = _scalar_properties(values, dropped)
-        features.append(feature)
+        if feature["geometry"] is not None:
+            features.append(feature)
     return features, sent_crs, dropped
 
 

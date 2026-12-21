@@ -13,6 +13,7 @@ import {
   mapStyle,
   prepareFeatureMap,
   styleAttributions,
+  wrapLongitude,
 } from '../viz/featureMap.js';
 import { LegendChips } from './LegendChips.jsx';
 import { getBaselodeMapLibre, onBaselodeMapLibre } from './maplibre.js';
@@ -20,12 +21,13 @@ import { getToolUiThemeName, getToolUiThemeStyle, useToolUiTemplate } from './th
 
 const SOURCE = 'baselode-features';
 const FILLS = 'baselode-fills';
+const OUTLINES = 'baselode-outlines';
 const LINES = 'baselode-lines';
 const LINE_HITS = 'baselode-line-hits';
 const POINTS = 'baselode-points';
-// Points first, then lines, then polygons: the smallest target under the
-// pointer wins.
-const INTERACTIVE = [POINTS, LINE_HITS, FILLS];
+// Points first, then lines, then polygons (outline, then inside): the
+// smallest target under the pointer wins.
+const INTERACTIVE = [POINTS, LINE_HITS, OUTLINES, FILLS];
 const FIT_PADDING = 36;
 const FIT_MAX_ZOOM = 16;
 const MAX_TOOLTIP_PROPERTIES = 6;
@@ -33,10 +35,11 @@ const LABEL_FONT = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
 const POINT_FILTER = ['in', ['geometry-type'], ['literal', ['Point', 'MultiPoint']]];
 const LINE_FILTER = ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]];
 const POLYGON_FILTER = ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]];
-const OUTLINE_FILTER = ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString', 'Polygon', 'MultiPolygon']]];
+// Drawn bottom to top: fills, polygon outlines, lines, points.
 const LAYER_FILTERS = {
   [FILLS]: POLYGON_FILTER,
-  [LINES]: OUTLINE_FILTER,
+  [OUTLINES]: POLYGON_FILTER,
+  [LINES]: LINE_FILTER,
   [LINE_HITS]: LINE_FILTER,
   [POINTS]: POINT_FILTER,
 };
@@ -345,13 +348,11 @@ export function BaselodeMapToolUI({
         filter: POLYGON_FILTER,
         paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': ['case', HOVER, 0.32, 0.18] },
       });
-      map.addLayer({
-        id: LINES,
-        type: 'line',
-        source: SOURCE,
-        filter: OUTLINE_FILTER,
-        paint: { 'line-color': ['get', 'colour'], 'line-width': ['case', HOVER, 3, 2], 'line-opacity': 0.9 },
-      });
+      // Polygon outlines on their own layer, so lines along a boundary
+      // draw over it whatever the order of the features.
+      const linePaint = { 'line-color': ['get', 'colour'], 'line-width': ['case', HOVER, 3, 2], 'line-opacity': 0.9 };
+      map.addLayer({ id: OUTLINES, type: 'line', source: SOURCE, filter: POLYGON_FILTER, paint: linePaint });
+      map.addLayer({ id: LINES, type: 'line', source: SOURCE, filter: LINE_FILTER, paint: linePaint });
       // Thin lines are hard to point at: a wider, invisible line takes the
       // pointer for them.
       map.addLayer({
@@ -460,7 +461,8 @@ export function BaselodeMapToolUI({
         label: featureName(input, latest.current.labelBy),
         properties: propertiesOf(input),
         geometryType: input.geometry?.type,
-        longitude: event.lngLat?.lng ?? null,
+        // A click on another world copy reads beyond ±180°.
+        longitude: Number.isFinite(event.lngLat?.lng) ? wrapLongitude(event.lngLat.lng) : null,
         latitude: event.lngLat?.lat ?? null,
       });
     });
@@ -508,7 +510,7 @@ export function BaselodeMapToolUI({
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    [FILLS, LINES, LINE_HITS, POINTS].forEach((layer) => map.setFilter(layer, layerFilter(layer, hidden)));
+    Object.keys(LAYER_FILTERS).forEach((layer) => map.setFilter(layer, layerFilter(layer, hidden)));
     clearHoverRef.current();
     redrawLabels();
   }, [ready, hidden, redrawLabels]);

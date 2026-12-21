@@ -684,7 +684,8 @@ def test_trace_lines_combine_with_collar_points():
     traces = pd.DataFrame({"hole_id": [1, 1, None, 2, " ", " ", 3, 3], "easting": [400000, 400010, 400020, 400100, 1, 2,
                                                                                    400200, 400200],
                            "northing": [6500000, 6500010, 6500020, 6500100, 1, 2, 6500200, 6500200]})
-    lines = builders.trace_lines(traces, crs="EPSG:28350")
+    # A hole id index beside the column is fine.
+    lines = builders.trace_lines(traces.set_index("hole_id", drop=False), crs="EPSG:28350")
     # Numeric ids read as text; a hole with one position in plan (such as a
     # vertical hole), or a blank id, has no line.
     assert list(lines["hole_id"]) == ["1"]
@@ -724,8 +725,56 @@ def test_map_builder_thins_only_lines_keeping_their_ends():
     assert thinned["geometry"]["coordinates"] == [[117.0, -31.0], [117.004, -31.0], [117.009, -31.0]]
     assert kept["geometry"] == point["geometry"]
     assert shape["geometry"]["coordinates"] == [ring]
-    with pytest.raises(ValueError, match="both ends of every line; allow at least 9"):
+    with pytest.raises(ValueError, match="allow at least 9"):
         builders.map_payload([line, point, polygon], max_vertices=8)
+
+
+def test_map_builder_keeps_closed_lines_drawable_when_thinning():
+    loop = [[117 + 0.1 * math.cos(i * math.pi / 5), -31 + 0.1 * math.sin(i * math.pi / 5)] for i in range(10)]
+    closed = [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": loop + loop[:1]}}]
+    path = builders.map_payload(closed, max_vertices=4)["data"]["features"][0]["geometry"]["coordinates"]
+    assert len(path) == 4 and path[0] == path[-1]
+    assert len({tuple(position) for position in path}) == 3
+    with pytest.raises(ValueError, match="allow at least 4"):
+        builders.map_payload(closed, max_vertices=3)
+
+
+def test_map_builder_draws_rings_of_any_length_and_skips_empty_parts():
+    frame = geopandas.GeoDataFrame(
+        {"name": ["triangle", "square", "parts", "points", "nothing"]},
+        geometry=[
+            shapely.geometry.LinearRing([(117, -31), (117.1, -31), (117.1, -31.1)]),
+            shapely.geometry.LinearRing([(117, -31), (117.1, -31), (117.1, -31.1), (117, -31.1)]),
+            shapely.from_wkt("MULTILINESTRING (EMPTY, (117 -31, 118 -31))"),
+            shapely.from_wkt("MULTIPOINT (EMPTY, (117 -31))"),
+            shapely.from_wkt("MULTILINESTRING (EMPTY)"),
+        ],
+        crs="EPSG:4326",
+    )
+    with pytest.warns(UserWarning, match="1 features without usable coordinates"):
+        features = builders.map_payload(frame, id_column="name")["data"]["features"]
+    assert [(f["id"], f["geometry"]["type"], len(f["geometry"]["coordinates"])) for f in features] == [
+        ("triangle", "LineString", 4), ("square", "LineString", 5),
+        ("parts", "MultiLineString", 1), ("points", "MultiPoint", 1)]
+
+
+def test_map_builder_sends_large_whole_number_ids_as_text():
+    features = [{"type": "Feature", "id": 9007199254740992 + i,
+                 "geometry": {"type": "Point", "coordinates": [117, -31]}} for i in range(2)]
+    features.append({"type": "Feature", "id": 42, "geometry": {"type": "Point", "coordinates": [117, -31]}})
+    ids = [feature["id"] for feature in builders.map_payload(features)["data"]["features"]]
+    assert ids == ["9007199254740992", "9007199254740993", 42]
+
+
+def test_point_features_keep_a_geometry_column_and_choose_placeable_columns():
+    frame = pd.DataFrame({"hole_id": ["A"], "geometry": ["vertical"], "easting": [400100.0], "northing": [10.0],
+                          "crs": ["EPSG:28350"], "longitude": [117.0], "latitude": [-31.0]})
+    # The eastings land past the widget's latitude limit, so longitude and latitude are used.
+    points = builders.point_features(frame)
+    assert list(points["geometry"]) == ["vertical"]
+    assert (points.geometry.iloc[0].x, points.geometry.iloc[0].y) == (117.0, -31.0)
+    payload = builders.map_payload(frame, properties=["geometry"])
+    assert payload["data"]["features"][0]["properties"] == {"geometry": "vertical"}
 
 
 def test_map_builder_samples_only_features_it_can_draw(monkeypatch):

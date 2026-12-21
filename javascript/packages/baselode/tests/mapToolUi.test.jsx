@@ -78,6 +78,7 @@ class FakeMap {
 
 import { BaselodeMapToolUI } from '../src/tool-ui/BaselodeMapToolUI.jsx';
 import { parseBaselodeToolUiResult } from '../src/tool-ui/contractCore.js';
+import { safeParseSerializableBaselodeMap } from '../src/tool-ui/schema.js';
 import { describeBaselodeToolUiEvent } from '../src/tool-ui/events.js';
 import { BaselodeToolUiResultView, checkWidgetProps } from '../src/tool-ui/resultView.jsx';
 import { setBaselodeMapLibre } from '../src/tool-ui/maplibre.js';
@@ -195,7 +196,7 @@ describe('map Tool UI', () => {
     const dd = legendButtons(renderer).find((button) => text(button) === 'DD');
     await act(async () => dd.props.onClick());
     const hides = ['!', ['in', ['get', 'legendKey'], ['literal', ['DD']]]];
-    ['baselode-points', 'baselode-lines', 'baselode-line-hits', 'baselode-fills'].forEach((layer) => {
+    ['baselode-points', 'baselode-lines', 'baselode-line-hits', 'baselode-outlines', 'baselode-fills'].forEach((layer) => {
       expect(map.filters[layer][0]).toBe('all');
       expect(map.filters[layer][2]).toEqual(hides);
     });
@@ -250,8 +251,10 @@ describe('map Tool UI', () => {
 
     const bare = [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[121, -30], [121.1, -30]] } }];
     const { renderer: quiet, map: plain } = await render({ data: bare, crs: undefined });
-    plain.hits = [hit(plain, 0, 'baselode-lines')];
+    plain.hits = [hit(plain, 0, 'baselode-line-hits')];
     await act(async () => plain.fire('mousemove', null, { point: { x: 5, y: 5 } }));
+    // The line is picked (the pointer shows it), but has nothing to show.
+    expect(plain.canvas.style.cursor).toBe('pointer');
     expect(quiet.root.findAllByProps({ role: 'tooltip' })).toHaveLength(0);
   });
 
@@ -364,8 +367,8 @@ describe('map Tool UI', () => {
       ],
     });
     const [[west], [east]] = fiji.bounds;
-    expect(west).toBe(179.999);
-    expect(east).toBe(-179.999);
+    expect(west).toBeCloseTo(179.999, 9);
+    expect(east).toBeCloseTo(-179.999, 9);
     expect(fiji.features.features[2].geometry.coordinates[1][0]).toBeCloseTo(180.001, 6);
     // A missing or impossible position leaves that feature out rather than
     // placing it at 0 or rejecting the map.
@@ -417,6 +420,37 @@ describe('map Tool UI', () => {
     expect(single.points).toBe(4);
     expect(multi.features.features[0].properties.radius).toBeCloseTo(single.features.features[0].properties.radius, 6);
     expect(multi.features.features[0].properties.edge).toBeLessThan(1);
+  });
+
+  it('draws polygon outlines under lines, whatever the order of the features', async () => {
+    const { map } = await render({ data: [DATA.features[3], DATA.features[2]] });
+    expect(map.layers.map((layer) => layer.id)).toEqual([
+      'baselode-fills', 'baselode-outlines', 'baselode-lines', 'baselode-line-hits', 'baselode-points']);
+    const shown = (layer, type) => map.layers.find((each) => each.id === layer).filter.flat(2).includes(type);
+    expect(shown('baselode-outlines', 'Polygon')).toBe(true);
+    expect(shown('baselode-lines', 'Polygon')).toBe(false);
+  });
+
+  it('reports a click on another world copy at its longitude within ±180°', async () => {
+    const onFeatureClick = vi.fn();
+    const { map } = await render({ onFeatureClick });
+    map.hits = [hit(map, 0, 'baselode-points')];
+    await act(async () => map.fire('click', null, { point: { x: 1, y: 1 }, lngLat: { lng: 180.5, lat: -17 } }));
+    expect(onFeatureClick.mock.calls[0][0].longitude).toBeCloseTo(-179.5, 9);
+  });
+
+  it('fits a line to its own path, however far it reaches', () => {
+    const wide = prepareFeatureMap({ data: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[-120, 0], [30, 5], [150, 10]] } }] });
+    const [[west], [east]] = wide.bounds;
+    expect([west, east]).toEqual([-120, 150]);
+  });
+
+  it('rejects a malformed polygon without throwing', () => {
+    const bad = (coordinates) => ({
+      id: 'm', data: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates } }] },
+    });
+    expect(safeParseSerializableBaselodeMap(bad([[]]))).toBeNull();
+    expect(safeParseSerializableBaselodeMap(bad([[[117, -31], [118, -31], [118, -32], [117, -32]]]))).toBeNull();
   });
 
   it('rejects a result whose positions are not numbers', () => {

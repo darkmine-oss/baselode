@@ -1032,8 +1032,8 @@ latitude with pyproj. Features without usable coordinates are left out with
 a warning, as are features that would sit off the widget's map. The map is a
 plan view, so positions are sent as x and y only, and polygon rings are
 closed. `max_features` samples the features that can be drawn;
-`max_vertices` thins lines only, keeping both ends of each, while points and
-polygons are sent whole.
+`max_vertices` thins lines only, keeping both ends of each (four positions of
+a closed line), while points and polygons are sent whole.
 
 `point_features(frame, ...)` and `trace_lines(traces, ...)` turn collars and
 desurveyed traces into GeoDataFrames, to draw together with tenements or

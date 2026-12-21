@@ -210,7 +210,18 @@ function coordinate(value) {
   return Number(value);
 }
 
-function wrapLongitude(longitude) {
+/**
+ * A longitude in [-180, 180].
+ *
+ * Parameters
+ * ----------
+ * longitude : number
+ *
+ * Returns
+ * -------
+ * number
+ */
+export function wrapLongitude(longitude) {
   if (longitude >= -180 && longitude <= 180) return longitude;
   return ((((longitude + 180) % 360) + 360) % 360) - 180;
 }
@@ -240,21 +251,60 @@ function isGeographic(crs) {
   }
 }
 
-// [west, east] of the shortest longitude interval holding every longitude:
-// west > east when it crosses the antimeridian, as MapLibre reads bounds.
-function longitudeSpan(longitudes) {
-  const sorted = [...longitudes].sort((a, b) => a - b);
-  let gap = sorted[0] + 360 - sorted[sorted.length - 1];
-  let west = sorted[0];
-  let east = sorted[sorted.length - 1];
-  for (let index = 1; index < sorted.length; index += 1) {
-    if (sorted[index] - sorted[index - 1] > gap) {
-      gap = sorted[index] - sorted[index - 1];
-      west = sorted[index];
-      east = sorted[index - 1];
-    }
+// [west, east] of the shortest stretch of longitude covering every piece,
+// each `[start, length]` eastwards: west > east when it crosses the
+// antimeridian, as MapLibre reads bounds.
+function longitudeSpan(pieces) {
+  if (pieces.some(([, length]) => length >= 360)) return [-180, 180];
+  const merged = [];
+  pieces
+    .map(([start, length]) => [wrapLongitude(start), length])
+    .sort((a, b) => a[0] - b[0])
+    .forEach(([start, length]) => {
+      const last = merged[merged.length - 1];
+      if (last && start <= last[1]) last[1] = Math.max(last[1], start + length);
+      else merged.push([start, start + length]);
+    });
+  // The last stretch may run on round past the first ones.
+  while (merged.length > 1 && merged[merged.length - 1][1] >= merged[0][0] + 360) {
+    const first = merged.shift();
+    const last = merged[merged.length - 1];
+    last[1] = Math.max(last[1], first[1] + 360);
   }
-  return [west, east];
+  let gap = -Infinity;
+  let west = -180;
+  let east = 180;
+  merged.forEach(([, end], index) => {
+    const following = merged[(index + 1) % merged.length][0];
+    const next = index + 1 < merged.length ? following : following + 360;
+    if (next - end > gap) {
+      gap = next - end;
+      west = following;
+      east = wrapLongitude(end);
+    }
+  });
+  return gap > 0 ? [west, east] : [-180, 180];
+}
+
+// The connected pieces of a geometry (unwrapped, as drawn), each as
+// [start, length] of the longitudes it covers.
+function longitudePieces(geometry) {
+  const { type, coordinates } = geometry;
+  const groups = type === 'Point' ? [[coordinates]]
+    : type === 'MultiPoint' ? coordinates.map((position) => [position])
+      : type === 'LineString' ? [coordinates]
+        : type === 'MultiLineString' ? coordinates
+          : type === 'Polygon' ? [coordinates.flat()]
+            : coordinates.map((polygon) => polygon.flat());
+  return groups.map((positions) => {
+    let low = Infinity;
+    let high = -Infinity;
+    positions.forEach(([longitude]) => {
+      low = Math.min(low, longitude);
+      high = Math.max(high, longitude);
+    });
+    return [low, high - low];
+  });
 }
 
 const POINT_TYPES = new Set(['Point', 'MultiPoint']);
@@ -414,11 +464,10 @@ export function prepareFeatureMap({
   const crowding = pointCount <= crowdPoints ? 1 : Math.max(MIN_CROWD_SCALE, Math.sqrt(crowdPoints / pointCount));
   revisions += 1;
   const revision = revisions;
-  const longitudes = [];
+  const pieces = [];
   let south = Infinity;
   let north = -Infinity;
-  const include = ([longitude, latitude]) => {
-    longitudes.push(wrapLongitude(longitude));
+  const include = ([, latitude]) => {
     south = Math.min(south, latitude);
     north = Math.max(north, latitude);
   };
@@ -441,9 +490,11 @@ export function prepareFeatureMap({
         seen.add(key);
       });
     }
-    return { type: 'Feature', id: drawn, geometry: rebuild(feature.geometry, positions), properties: out };
+    const geometry = rebuild(feature.geometry, positions);
+    longitudePieces(geometry).forEach((piece) => pieces.push(piece));
+    return { type: 'Feature', id: drawn, geometry, properties: out };
   });
-  const [west, east] = longitudeSpan(longitudes);
+  const [west, east] = longitudeSpan(pieces);
   return {
     error: null,
     features: { type: 'FeatureCollection', features },
