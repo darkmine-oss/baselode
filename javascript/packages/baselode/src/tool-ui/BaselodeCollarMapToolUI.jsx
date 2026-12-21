@@ -18,7 +18,6 @@ import { getBaselodeMapLibre, onBaselodeMapLibre } from './maplibre.js';
 import { getToolUiThemeName, getToolUiThemeStyle, useToolUiTemplate } from './theme.js';
 
 const COLLARS = 'baselode-collars';
-const COLLAR_RIMS = 'baselode-collar-rims';
 const TRACES = 'baselode-traces';
 const FIT_PADDING = 36;
 const FIT_MAX_ZOOM = 16;
@@ -189,7 +188,8 @@ export function BaselodeCollarMapToolUI({
   const [attempt, setAttempt] = useState(0);
   const [hover, setHover] = useState(null);
   const [credits, setCredits] = useState([]);
-  const [creditsOpen, setCreditsOpen] = useState(true);
+  // Credits start folded to their i button, so they cover no collars.
+  const [creditsOpen, setCreditsOpen] = useState(false);
   const [hidden, setHidden] = useState(() => new Set());
   const near = useNearViewport(viewportRef);
 
@@ -277,7 +277,7 @@ export function BaselodeCollarMapToolUI({
     mapRef.current = map;
     fittedRef.current = initialBounds;
     map.touchZoomRotate?.disableRotation?.();
-    setCreditsOpen(true);
+    setCreditsOpen(false);
     let styleLoaded = false;
 
     const showCredits = () => {
@@ -300,25 +300,25 @@ export function BaselodeCollarMapToolUI({
         source: TRACES,
         paint: { 'line-color': ['get', 'colour'], 'line-width': 2, 'line-opacity': 0.9 },
       });
-      map.addLayer({
-        id: COLLAR_RIMS,
-        type: 'circle',
-        source: COLLARS,
-        paint: {
-          'circle-radius': ['+', ['get', 'radius'], 1.5],
-          'circle-color': '#1f1f1f',
-          'circle-opacity': 0.75,
-        },
-      });
+      // Collars shrink as the map zooms out, so thousands stay apart at a
+      // regional view; a thin dark edge keeps each one distinct.
       map.addLayer({
         id: COLLARS,
         type: 'circle',
         source: COLLARS,
         paint: {
-          'circle-radius': ['get', 'radius'],
+          'circle-radius': [
+            'interpolate', ['linear'], ['zoom'],
+            4, ['*', ['get', 'radius'], 0.4],
+            8, ['*', ['get', 'radius'], 0.6],
+            12, ['get', 'radius'],
+          ],
           'circle-color': ['get', 'colour'],
-          'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0],
+          'circle-stroke-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ffffff', '#1a1714'],
+          'circle-stroke-width': [
+            'case', ['boolean', ['feature-state', 'hover'], false], 2,
+            ['interpolate', ['linear'], ['zoom'], 4, 0.5, 8, 1, 12, 1.5],
+          ],
         },
       });
       // The result may have changed while the style loaded.
@@ -381,7 +381,7 @@ export function BaselodeCollarMapToolUI({
         && map.queryRenderedFeatures?.(event.point, { layers: [COLLARS] })?.length;
       if (!onCollar) clearHover();
     });
-    // The credits fold away once the user moves the map.
+    // Credits opened with the i button fold away once the user moves the map.
     const fold = (event) => {
       if (event?.originalEvent) setCreditsOpen(false);
     };
@@ -427,7 +427,7 @@ export function BaselodeCollarMapToolUI({
     const map = mapRef.current;
     if (!ready || !map) return;
     const filter = hiddenFilter(hidden);
-    [COLLARS, COLLAR_RIMS, TRACES].forEach((layer) => map.setFilter(layer, filter));
+    [COLLARS, TRACES].forEach((layer) => map.setFilter(layer, filter));
     clearHoverRef.current();
     redrawLabels();
   }, [ready, hidden, redrawLabels]);
@@ -507,8 +507,6 @@ export function BaselodeCollarMapToolUI({
             <div ref={containerRef} className="baselode-tool-collar-map__map" />
             <canvas ref={labelCanvasRef} className="baselode-tool-collar-map__labels" aria-hidden="true" />
             <div className="baselode-tool-collar-map__buttons">
-              <button type="button" title="Zoom in" aria-label="Zoom in" onClick={() => mapRef.current?.zoomIn()}>+</button>
-              <button type="button" title="Zoom out" aria-label="Zoom out" onClick={() => mapRef.current?.zoomOut()}>−</button>
               <button type="button" title="Show every collar" aria-label="Show every collar" onClick={() => fit(true)}>⤢</button>
             </div>
             {credits.length > 0 && (
