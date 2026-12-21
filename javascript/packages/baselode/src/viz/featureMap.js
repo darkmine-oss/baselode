@@ -19,7 +19,7 @@ import {
 const GEOGRAPHIC = 'EPSG:4326';
 // Web Mercator, which MapLibre draws, stops short of the poles.
 const MAX_LATITUDE = 85.0511;
-const DEFAULT_COLOUR = '#c8a24a';
+const DEFAULT_COLOUR = '#b4c49c';
 const NO_VALUE_COLOUR = '#94a3b8';
 const NO_VALUE_KEY = '\u0000none';
 const DEFAULT_RADIUS = 5;

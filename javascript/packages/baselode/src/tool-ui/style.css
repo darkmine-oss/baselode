@@ -16,8 +16,9 @@
  *   --baselode-tool-control-bg   select background
  *   --baselode-tool-surface      card background (any `background` value)
  *   --baselode-tool-header-bg    header background
- *   --baselode-tool-border-color
- *   --baselode-tool-shadow
+ *   --baselode-tool-border-color card edge (none by default)
+ *   --baselode-tool-divider      header and legend rules
+ *   --baselode-tool-shadow       (none by default)
  *   --baselode-tool-backdrop     a `backdrop-filter` value
  */
 
@@ -60,10 +61,11 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  /* A flat card on the panel colour: no edge or shadow unless an app sets one. */
+  border: 1px solid var(--baselode-tool-border-color, transparent);
   border-radius: var(--baselode-tool-radius, 12px);
-  background: var(--baselode-tool-surface, var(--baselode-tool-bg));
-  box-shadow: var(--baselode-tool-shadow, var(--baselode-tool-elevation));
+  background: var(--baselode-tool-surface, var(--baselode-tool-panel));
+  box-shadow: var(--baselode-tool-shadow, none);
   -webkit-backdrop-filter: var(--baselode-tool-backdrop, none);
   backdrop-filter: var(--baselode-tool-backdrop, none);
   color: var(--baselode-tool-ink);
@@ -73,8 +75,10 @@
 }
 
 .baselode-tool__header {
-  padding: 14px 18px 12px;
-  border-bottom: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--baselode-tool-divider, color-mix(in srgb, var(--baselode-tool-muted-1) 15%, transparent));
   background: var(--baselode-tool-header-bg, transparent);
 }
 
@@ -83,13 +87,15 @@
   margin: 0;
 }
 
+/* A quiet label, not a heading: small tracked capitals in the muted ink. */
 .baselode-tool__title {
-  color: var(--baselode-tool-ink);
+  color: var(--baselode-tool-muted-1);
   font-family: var(--baselode-tool-title-font, inherit);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
 }
 
 .baselode-tool__eyebrow {
@@ -103,9 +109,9 @@
 }
 
 .baselode-tool__subtitle {
-  margin-top: 2px;
   color: var(--baselode-tool-ink-soft);
-  font-size: 13px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ─── Charts ───────────────────────────────────────────────────────── */
@@ -674,15 +680,15 @@
 
 .baselode-tool-map__buttons button,
 .baselode-tool-map__credits button {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  border: 0;
   border-radius: 6px;
-  background: var(--baselode-tool-bg);
+  background: color-mix(in srgb, var(--baselode-tool-panel) 80%, transparent);
   color: var(--baselode-tool-ink);
   font: inherit;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1;
   cursor: pointer;
   opacity: 0.9;
@@ -734,21 +740,25 @@
   z-index: 1;
   min-width: min(140px, calc(100% - 8px));
   max-width: min(260px, calc(100% - 8px));
-  padding: 8px 10px;
-  border: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  padding: 8px;
   border-radius: 8px;
   background: var(--baselode-tool-bg);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
   color: var(--baselode-tool-ink);
-  font-size: 12px;
+  font-size: 11px;
   pointer-events: none;
   transform: translate(12px, 12px);
+}
+
+.baselode-tool-map__tooltip strong {
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .baselode-tool-map__tooltip dl {
   display: grid;
   gap: 1px;
-  margin: 4px 0 0;
+  margin: 2px 0 0;
 }
 
 .baselode-tool-map__tooltip dl div {
@@ -804,6 +814,7 @@
 }
 
 .baselode-tool-map__legend {
-  padding: 8px 12px 10px;
-  border-top: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--baselode-tool-divider, color-mix(in srgb, var(--baselode-tool-muted-1) 15%, transparent));
+  font-size: 11px;
 }
