@@ -25,8 +25,6 @@ const NO_VALUE_KEY = '\u0000none';
 const DEFAULT_RADIUS = 5;
 const MIN_RADIUS = 4;
 const MAX_RADIUS = 12;
-const CROWD_POINTS = 500;
-const MIN_CROWD_SCALE = 0.45;
 
 /**
  * Basemaps the map can draw by name. Every tile service asks for a credit;
@@ -441,8 +439,7 @@ export function featureName(feature, labelBy) {
  *     property to colour every feature by), `color` (the colour of features
  *     not coloured by a property), `sizeBy` (a numeric property to size
  *     points by), `labelBy` (the property that names each feature;
- *     default its id), `crowdPoints` (points drawn at full size before
- *     they shrink; default 500), `defaultColour` (features when there is
+ *     default its id), `defaultColour` (features when there is
  *     neither `colorBy` nor `color`; default #b4c49c) and `noValueColour`
  *     (features without a `colorBy` value; default #94a3b8).
  *
@@ -452,7 +449,7 @@ export function featureName(feature, labelBy) {
  *     `{ error }` when nothing can be drawn; otherwise `features`, a GeoJSON
  *     FeatureCollection in longitude and latitude whose features carry
  *     `index` (position in the input), `rev` (the revision), `colour`,
- *     `legendKey`, and for points `radius`, `edge` and `label`; `bounds` `[[west, south], [east, north]]` (west >
+ *     `legendKey`, and for points `radius` and `label`; `bounds` `[[west, south], [east, north]]` (west >
  *     east across the antimeridian); `legend` (`{ title, kind, items }` or
  *     null); `geographic` (the input is longitude and latitude); `points`
  *     (points drawn, a MultiPoint's positions each counted); `coincident`
@@ -476,7 +473,7 @@ function collapsesInPlan({ type, coordinates }) {
 }
 
 export function prepareFeatureMap({
-  data, crs, colorBy, colourMap, color, sizeBy, labelBy, crowdPoints = CROWD_POINTS,
+  data, crs, colorBy, colourMap, color, sizeBy, labelBy,
   defaultColour = DEFAULT_COLOUR, noValueColour = NO_VALUE_COLOUR,
 } = {}) {
   const input = Array.isArray(data) ? data : (Array.isArray(data?.features) ? data.features : []);
@@ -520,9 +517,6 @@ export function prepareFeatureMap({
   const radiusOf = sizing(pointFeatures.map(({ feature }) => propertiesOf(feature)), sizeBy);
   // Points drawn: a MultiPoint draws one per position.
   const pointCount = pointFeatures.reduce((sum, { count }) => sum + count, 0);
-  // Crowded maps draw smaller points with finer edges, so thousands of
-  // points stay apart: full size up to 500 points, down to 45% by 2,500.
-  const crowding = pointCount <= crowdPoints ? 1 : Math.max(MIN_CROWD_SCALE, Math.sqrt(crowdPoints / pointCount));
   revisions += 1;
   const revision = revisions;
   const pieces = [];
@@ -542,8 +536,7 @@ export function prepareFeatureMap({
     const point = POINT_TYPES.has(feature.geometry.type);
     const out = { index, rev: revision, colour, legendKey };
     if (point) {
-      out.radius = radiusOf(properties) * crowding;
-      out.edge = crowding;
+      out.radius = radiusOf(properties);
       out.label = featureName(feature, labelBy);
       positions.forEach(([longitude, latitude]) => {
         const key = `${longitude},${latitude}`;
