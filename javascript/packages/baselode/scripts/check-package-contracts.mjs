@@ -239,6 +239,22 @@ assert(rasterRules.length > 5, 'GeophysicsRasterViewer.css rules not found');
 for (const rule of rasterRules) {
   assert(toolUiCss.includes(rule), `src/tool-ui/style.css is missing a raster viewer rule: ${rule}`);
 }
+
+// The Tool UI stylesheet's palette fallbacks are baselode_style.json's light
+// and dark palettes; fail when they drift apart.
+const stylePalettes = JSON.parse(readFileSync(join(root, 'src/data/baselode_style.json'), 'utf8')).palettes;
+const cssFallbacks = new Map();
+for (const [, name, value] of toolUiCss.matchAll(/var\(\s*--baselode-tool-([a-z0-9-]+)\s*,\s*([^)]+?)\s*\)/g)) {
+  cssFallbacks.set(name, (cssFallbacks.get(name) || new Set()).add(value.toLowerCase()));
+}
+for (const [scheme, palette] of Object.entries({ light: stylePalettes.light, dark: stylePalettes.dark })) {
+  for (const key of ['bg', 'panel', 'ink', 'ink_soft', 'grid', 'line', 'accent', 'muted_1', 'muted_2', 'muted_3', 'primary']) {
+    const name = key.replace('_', '-');
+    const value = (palette[key] || palette.accent).toLowerCase();
+    assert(cssFallbacks.get(name)?.has(value),
+      `src/tool-ui/style.css: --baselode-tool-${name} has no ${scheme} fallback ${value} (baselode_style.json)`);
+  }
+}
 assert(files.has('README.md'));
 
 assert.equal(geophysics.describeGeophysicsIgrf().model.model, 'IGRF14');

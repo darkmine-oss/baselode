@@ -142,7 +142,7 @@ export function toolUiEventProps(kind, toolIdentity, options) {
 /**
  * Check a host's `widgetProps` option: an object mapping widget kinds to
  * props drawn over each result of that kind, such as
- * `{ 'collar-map': { basemap: 'none' } }`.
+ * `{ map: { basemap: 'none' } }`.
  *
  * @throws {TypeError} For anything else.
  */

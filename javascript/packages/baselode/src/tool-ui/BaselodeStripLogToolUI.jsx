@@ -15,12 +15,6 @@ import {
 import { LegendChips, legendKey } from './LegendChips.jsx';
 import { resolveTrackSettings, TrackSettingsMenu } from '../viz/TrackSettings.jsx';
 import {
-  BASELODE_TEMPLATE,
-} from '../viz/baselodeTemplate.js';
-import {
-  BASELODE_DARK_TEMPLATE,
-} from '../viz/baselodeDarkTemplate.js';
-import {
   MULTI_SERIES_COLORWAY,
   buildIntervalPoints,
   buildPlotConfig,
@@ -47,6 +41,7 @@ import {
   getToolUiThemeName,
   resolvePlotTemplate,
   toolUiChartClassName,
+  toolUiPlotTemplate,
   useToolUiTemplate,
 } from './theme.js';
 
@@ -303,6 +298,7 @@ export function StripLogTrack({
   propertyMeta,
   height,
   template,
+  palette,
   showModeBar,
   depthRange,
   categoryColours,
@@ -414,6 +410,12 @@ export function StripLogTrack({
       : null;
   }, [choiceHole, hole, isMulti, isCategorical, categoricalCols, track.colorBy, categoryColours]);
 
+  // A strip log passes the palette it read (null until then); a track used
+  // alone draws in the Baselode template.
+  const plotTemplate = useMemo(
+    () => (palette === undefined ? resolvePlotTemplate(template) : toolUiPlotTemplate(template, palette)),
+    [palette, template],
+  );
   const plotConfig = useMemo(() => {
     if (lacksAssays) return { data: [], layout: {} };
     // Point log renders the categorical interval points (category in `val`,
@@ -425,7 +427,7 @@ export function StripLogTrack({
           categoryKey: 'val',
           colourMap: categoryColours?.colourMap,
           startFromZero: track.startFromZero === true,
-          template: resolvePlotTemplate(template),
+          template: plotTemplate,
         })
       : buildPlotConfig({
           points,
@@ -433,7 +435,7 @@ export function StripLogTrack({
           property: track.label || track.property,
           chartType: drawnChartType,
           colourMap: categoryColours?.colourMap ?? track.colourMap,
-          template: resolvePlotTemplate(template),
+          template: plotTemplate,
           meta,
           colorBy,
           graded,
@@ -454,7 +456,7 @@ export function StripLogTrack({
       // Legends are drawn by the widget in one style, not inside the chart.
       layout: applyDepthRange({ ...layout, showlegend: false }, depthRange),
     };
-  }, [categoryColours, chartType, choiceHole, drawnChartType, lacksAssays, colorBy, hole, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, drawnSeries, template, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
+  }, [categoryColours, chartType, choiceHole, drawnChartType, lacksAssays, colorBy, hole, graded, isMulti, depthRange, isCategorical, meta, points, propertyMeta, drawnSeries, plotTemplate, track.colourMap, track.label, track.logScale, track.stepped, track.fillArea, track.startFromZero, track.property, track.usePatterns]);
   // The categories this track drew, read from its traces: a colour-by
   // chart's include any uncategorised points.
   const categoryLegend = useMemo(() => {
@@ -575,7 +577,8 @@ export function StripLogTrack({
 
   useEffect(() => {
     const target = ref.current;
-    if (!target) return undefined;
+    // Drawn once the strip log has read its palette.
+    if (!target || palette === null) return undefined;
 
     if (!drawnData.length) {
       target.replaceChildren(document.createTextNode(`No data for ${trackLabel}`));
@@ -683,6 +686,7 @@ export function StripLogTrack({
     isStackedAssay,
     drawnChartType,
     chartType,
+    palette,
   ]);
 
   useEffect(() => {
@@ -988,7 +992,7 @@ export function BaselodeStripLogToolUI({
   onIntervalClick,
   onDepthRangeChange,
 }) {
-  const [rootRef, template] = useToolUiTemplate(templateProp);
+  const [rootRef, template, palette] = useToolUiTemplate(templateProp);
   const {
     classified,
     resolvedPropertyMeta,
@@ -1039,6 +1043,7 @@ export function BaselodeStripLogToolUI({
             propertyMeta={resolvedPropertyMeta}
             height={height}
             template={template}
+            palette={palette}
             showModeBar={showModeBar}
             depthRange={resolvedDepthRange}
             categoryColours={legendColumns[index] ? sharedColours.get(legendColumns[index]) : undefined}

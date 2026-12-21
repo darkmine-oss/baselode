@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { readFileSync } from 'node:fs';
 import { act, create as createTestRenderer } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,7 +45,7 @@ import {
   readDocumentColorScheme,
   schemeFromColorScheme,
 } from '../src/tool-ui/hostTheme.js';
-import { getToolUiThemeStyle, toolUiChartClassName } from '../src/tool-ui/theme.js';
+import { toolUiChartClassName } from '../src/tool-ui/theme.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,28 +82,6 @@ function stubPage({ html = [], body = [], colorScheme = 'normal', prefersDark = 
 afterEach(() => {
   vi.unstubAllGlobals();
   backgrounds.length = 0;
-});
-
-describe('Tool UI palette stylesheet', () => {
-  const css = readFileSync(new URL('../src/tool-ui/style.css', import.meta.url), 'utf8');
-
-  function block(selector) {
-    const start = css.indexOf(`${selector} {`);
-    expect(start).toBeGreaterThanOrEqual(0);
-    const body = css.slice(start, css.indexOf('}', start));
-    return Object.fromEntries(
-      [...body.matchAll(/(--baselode-tool-[a-z0-9-]+):\s*([^;]+);/g)].map((match) => [match[1], match[2].trim()]),
-    );
-  }
-
-  it('carries the light palette of baselode_style.json', () => {
-    expect(block(':where(.baselode-tool)')).toMatchObject(getToolUiThemeStyle('baselode'));
-  });
-
-  it('carries the dark palette of baselode_style.json', () => {
-    expect(block(":where(.baselode-tool[data-baselode-theme='baselode-dark'])"))
-      .toMatchObject(getToolUiThemeStyle('baselode-dark'));
-  });
 });
 
 describe('host colour scheme', () => {
@@ -146,6 +123,27 @@ describe('toolUiChartClassName', () => {
 
   it('keeps the plotly-default plot area', () => {
     expect(toolUiChartClassName('plotly-default')).toBe('baselode-tool__chart baselode-tool__chart--own-plot-area');
+  });
+});
+
+// The card's computed style when an app sets --baselode-tool-* on an
+// ancestor: style.css resolves them into the card's --_bt-* values.
+function stubAppStyle(values, fontFamily) {
+  vi.stubGlobal('getComputedStyle', () => ({
+    colorScheme: 'normal',
+    fontFamily,
+    getPropertyValue: (name) => values[name] ?? '',
+  }));
+}
+
+describe('app styling', () => {
+  it('draws a chart in the colours and font the app set', async () => {
+    stubAppStyle({ '--_bt-ink': '#ede6da', '--_bt-bg': '#3e3836', '--_bt-ink-soft': 'rgb(201, 191, 176)' }, 'Georgia, serif');
+    const renderer = await render(<BaselodeScatterPlotToolUI rows={ROWS} xProp="au" yProp="cu" />);
+    const { layout, data } = renderer.root.findByType(PlotlyChart).props;
+    expect(layout.template.layout.font).toMatchObject({ color: '#ede6da', family: 'Georgia, serif' });
+    expect(layout.template.layout.paper_bgcolor).toBe('#3e3836');
+    expect(data[0].marker.color).toBe('rgb(201, 191, 176)');
   });
 });
 

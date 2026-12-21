@@ -76,12 +76,18 @@ const VALID = {
   'box-plot': { id: 'b', rows, prop: 'au_ppm', groupBy: 'lithology', showOutliers: true },
   'violin-plot': { id: 'v', rows, prop: 'au_ppm', showBox: true },
   'ternary-plot': { id: 't', rows, aProp: 'au_ppm', bProp: 'cu_pct', cProp: 'ni_pct' },
-  'collar-map': {
-    id: 'c',
-    collars: [{ id: 'H1', x: 400100, y: 6500200, depth: 120 }, { id: 'H2', x: 400300, y: 6500250 }],
+  map: {
+    id: 'm',
+    data: {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', id: 'H1', geometry: { type: 'Point', coordinates: [400100, 6500200] }, properties: { depth: 120 } },
+        { type: 'Feature', id: 'H1 trace', geometry: { type: 'LineString', coordinates: [[400100, 6500200], [400140, 6500210]] } },
+        { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[400000, 6500100], [400400, 6500100], [400400, 6500300], [400000, 6500100]]] }, properties: { tenement: 'E 01/1' } },
+      ],
+    },
     crs: 'EPSG:28350',
     colorBy: 'depth',
-    traces: [{ holeId: 'H1', path: [[400100, 6500200], [400140, 6500210]] }],
     basemap: 'none',
   },
 };
@@ -97,7 +103,7 @@ const INVALID = {
   'box-plot': { id: 'b', rows: 'not rows', prop: 'au_ppm' },
   'violin-plot': { id: '', rows, prop: 'au_ppm' },
   'ternary-plot': { id: 't', rows, aProp: 'au_ppm', bProp: 'cu_pct' },
-  'collar-map': { id: 'c', collars: [{ id: 'H1', x: 'east', y: 1 }] },
+  map: { id: 'm', data: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: ['east', 1] } }] } },
 };
 
 // Every property of every object in the schema carries a description.
@@ -143,11 +149,11 @@ describe('Baselode Tool UI tool definitions', () => {
   });
 
   it('rejects unknown kinds and bad options', () => {
-    expect(() => getBaselodeToolDefinitions({ kinds: ['map'] })).toThrow(/Unknown Baselode Tool UI kind: map/);
-    expect(() => getBaselodeToolDefinitions({ descriptions: { map: 'x' } })).toThrow(/map/);
+    expect(() => getBaselodeToolDefinitions({ kinds: ['heatmap'] })).toThrow(/Unknown Baselode Tool UI kind: heatmap/);
+    expect(() => getBaselodeToolDefinitions({ descriptions: { heatmap: 'x' } })).toThrow(/heatmap/);
     expect(() => getBaselodeToolDefinitions({ kinds: 'strip-log' })).toThrow(/array/);
     expect(() => getBaselodeToolDefinitions({ toolNames: { 'strip-log': 'baselode_3d_scene' } })).toThrow(/unique/);
-    expect(() => getBaselodeToolUiJsonSchema('map')).toThrow(/map/);
+    expect(() => getBaselodeToolUiJsonSchema('heatmap')).toThrow(/heatmap/);
     expect(() => getBaselodeToolUiJsonSchema(['strip-log'])).toThrow(/Unknown/);
     expect(() => getBaselodeToolUiJsonSchema('toString')).toThrow(/Unknown/);
   });

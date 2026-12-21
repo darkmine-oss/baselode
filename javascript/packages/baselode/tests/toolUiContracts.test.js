@@ -78,7 +78,7 @@ describe('published Tool UI schema contracts', () => {
   });
 
   it('rejects unknown kinds explicitly', () => {
-    expect(() => parseBaselodeToolUiResult('map', {}))
+    expect(() => parseBaselodeToolUiResult('heatmap', {}))
       .toThrow('Unknown Baselode Tool UI kind');
   });
 });

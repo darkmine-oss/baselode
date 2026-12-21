@@ -10,12 +10,16 @@ payload Python accepts is one the widget draws.
 """
 
 import json
+import math
 
+import geopandas
 import numpy as np
 import pandas as pd
 import pyproj
 import pytest
+import shapely.geometry
 
+import baselode.drill.data
 import baselode.geophysics.raster
 import baselode.tool_ui.builders
 import baselode.tool_ui.definitions
@@ -99,11 +103,19 @@ def built_payloads():
         ("violin-plot", builders.violin_plot_payload(table, "si", show_box=True, show_mean_line=False, result_id="p4")),
         ("ternary-plot", builders.ternary_plot_payload(table, "cu", "fe", "si", color_by="zone", result_id="p5")),
         ("geophysics-raster", raster_payload()),
-        ("collar-map", builders.collar_map_payload(
+        ("map", builders.map_payload(
             pd.DataFrame({"hole_id": ["A", "B"], "easting": [400000, 400100], "northing": [6500000, 6500050],
                           "crs": ["EPSG:28350", "EPSG:28350"], "depth": [np.int64(120), 80], "type": ["RC", "DD"]}),
             color_by="type", size_by="depth", basemap="none", result_id="m1",
-            traces=pd.DataFrame({"hole_id": ["A", "A"], "easting": [400000, 400020], "northing": [6500000, 6500010]}),
+        )),
+        ("map", builders.map_payload(
+            pd.concat([
+                builders.point_features(pd.DataFrame({"hole_id": ["A"], "easting": [400000.0], "northing": [6500000.0]}),
+                                        crs="EPSG:28350"),
+                builders.trace_lines(pd.DataFrame({"hole_id": ["A", "A"], "easting": [400000, 400020],
+                                                   "northing": [6500000, 6500010]}), crs="EPSG:28350"),
+            ]),
+            label_by="hole_id", result_id="m2",
         )),
     ]
 
@@ -137,12 +149,21 @@ VALID = [
                    "tracks": [{"property": "cu"}], "depthRange": [0, 10]}),
     ("geophysics-raster", {"id": "x", "raster": {"data": [[[1, None], [3, 4]]]},
                            "stretch": {"mode": "absolute", "min": 0, "max": 5}}),
-    ("collar-map", {"id": "x", "collars": [{"id": "A", "x": 117.5, "y": -31.2, "au": None}]}),
+    ("map", {"id": "x", "data": {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": "A", "geometry": {"type": "Point", "coordinates": [117.5, -31.2]},
+         "properties": {"au": None}},
+        {"type": "Feature", "id": "A", "geometry": {"type": "LineString", "coordinates": [[117.5, -31.2], [117.6, -31.3]]}},
+    ]}}),
 ]
 
 INVALID = [
-    ("collar-map", {"id": "x", "collars": [{"id": "A", "x": 1, "y": 2}, {"id": "A", "x": 3, "y": 4}]}, "collars[1].id"),
-    ("collar-map", {"id": "x", "collars": [{"id": "A", "x": 1, "y": 2}], "basemap": "streets"}, "basemap"),
+    ("map", {"id": "x", "data": {"type": "FeatureCollection", "features": []}}, "data.features"),
+    ("map", {"id": "x", "data": {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "MultiPolygon", "coordinates": [[
+            [[117, -31], [117.1, -31], [117.1, -31.1], [117, -31.1]]]]}}]}},
+     "data.features[0].geometry.coordinates[0][0]"),
+    ("map", {"id": "x", "data": {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [1, 2]}}]}, "basemap": "streets"}, "basemap"),
     ("strip-log-grid", {"id": "x", "holes": [], "tracks": [{"property": "cu"}]}, "holes"),
     ("strip-log-grid", {"id": "x", "holes": [{"id": "A", "points": []}, {"id": "A", "points": []}],
                         "tracks": [{"property": "cu"}]}, "holes[1].id"),
@@ -203,7 +224,7 @@ INVALID = [
 def test_widget_kinds_and_names():
     assert definitions.widget_kinds() == [
         "strip-log", "strip-log-grid", "3d-scene", "geophysics-raster", "scatter-plot",
-        "histogram-plot", "box-plot", "violin-plot", "ternary-plot", "collar-map",
+        "histogram-plot", "box-plot", "violin-plot", "ternary-plot", "map",
     ]
     assert definitions.tool_name("strip-log") == "baselode_strip_log"
     assert definitions.kind_for_tool_name("baselode_box_plot") == "box-plot"
@@ -585,107 +606,364 @@ def test_strip_log_grid_builder_warns_about_too_many_holes(monkeypatch):
         builders.strip_log_grid_payload(intervals())
 
 
-def test_collar_map_builder_reads_eastings_with_their_crs():
+def collar_frame():
+    return pd.DataFrame({"hole_id": ["A", "B"], "easting": [400000.0, 400100.0],
+                         "northing": [6500000.0, 6500100.0], "crs": "EPSG:28350"})
+
+
+def test_map_builder_reads_eastings_with_their_crs():
     collars = pd.DataFrame({
         "hole_id": [1, 2, 3], "easting": [400000.0, None, 400100.0], "northing": [6500000.0, 6500010.0, 6500050.0],
         "crs": "EPSG:28350", "au": [0.5, 2.0, None],
     })
-    with pytest.warns(UserWarning, match="1 collars without usable coordinates"):
-        payload = builders.collar_map_payload(collars, color_by="au", properties=["easting"])
+    with pytest.warns(UserWarning, match="1 rows without usable coordinates"):
+        payload = builders.map_payload(collars, color_by="au", properties=["easting"])
     assert payload["crs"] == "EPSG:28350"
-    assert payload["collars"] == [
-        {"id": "1", "x": 400000.0, "y": 6500000.0, "au": 0.5},
-        {"id": "3", "x": 400100.0, "y": 6500050.0, "au": None},
+    assert payload["data"]["features"] == [
+        {"type": "Feature", "id": "1", "geometry": {"type": "Point", "coordinates": [400000.0, 6500000.0]},
+         "properties": {"au": 0.5, "easting": 400000.0}},
+        {"type": "Feature", "id": "3", "geometry": {"type": "Point", "coordinates": [400100.0, 6500050.0]},
+         "properties": {"au": None, "easting": 400100.0}},
     ]
 
 
-def test_collar_map_builder_converts_other_systems_with_pyproj():
-    collars = pd.DataFrame({"hole_id": ["A"], "x": [530000.0], "y": [180000.0]})
-    payload = builders.collar_map_payload(collars, "x", "y", crs=27700)
+def test_map_builder_converts_other_systems_with_pyproj():
     longitude, latitude = pyproj.Transformer.from_crs(27700, 4326, always_xy=True).transform(530000.0, 180000.0)
+    frame = pd.DataFrame({"hole_id": ["A"], "x": [530000.0], "y": [180000.0]})
+    payload = builders.map_payload(frame, "x", "y", crs=27700, properties=["x"])
     assert "crs" not in payload
-    assert payload["collars"][0]["x"] == pytest.approx(longitude)
-    assert payload["collars"][0]["y"] == pytest.approx(latitude)
+    feature = payload["data"]["features"][0]
+    assert feature["geometry"]["coordinates"] == [pytest.approx(longitude), pytest.approx(latitude)]
+    # The source column still goes, under its own name.
+    assert feature["properties"] == {"x": 530000.0}
+    # GeoJSON given as is is converted the same way; a position that fails leaves its feature out.
+    geojson = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [530000.0, 180000.0]}},
+        {"type": "Feature", "geometry": {"type": "Point", "coordinates": [99999999.0, 99999999.0]}},
+    ]}
+    with pytest.warns(UserWarning, match="1 features without usable coordinates"):
+        converted = builders.map_payload(geojson, crs="EPSG:27700")
+    assert converted["data"]["features"][0]["geometry"]["coordinates"] == [pytest.approx(longitude),
+                                                                          pytest.approx(latitude)]
+    assert len(converted["data"]["features"]) == 1
 
 
-def test_collar_map_builder_keeps_source_coordinates_and_drops_failed_conversions():
-    collars = pd.DataFrame({"hole_id": ["A", "B", "C"], "e": [530000.0, 530000.0, 99999999.0],
-                            "n": [180000.0, 181000.0, 99999999.0]})
-    with pytest.warns(UserWarning, match="1 collars without usable coordinates"):
-        payload = builders.collar_map_payload(collars, "e", "n", crs=27700, color_by="e", size_by="hole_id")
-    # Converted to longitude and latitude, the eastings still colour the collars.
-    assert payload["colorBy"] == "e"
-    assert [collar["e"] for collar in payload["collars"]] == [530000.0, 530000.0]
-    assert [collar["id"] for collar in payload["collars"]] == ["A", "B"]
-    named_xy = collars.rename(columns={"e": "x", "n": "y"})
-    with pytest.raises(ValueError, match="replace the collar's id or position"):
-        builders.collar_map_payload(named_xy, "x", "y", crs=27700, color_by="x")
-
-
-def test_collar_map_builder_chooses_coordinates_it_can_place():
-    # A local grid near its origin uses the frame's crs, given as a float code by a column with gaps.
-    local = pd.DataFrame({"hole_id": ["A", "B"], "easting": [80.0, None], "northing": [50.0, None],
+def test_map_builder_chooses_coordinates_it_can_place():
+    # Eastings use the frame's crs, given as a float code by a column with gaps.
+    local = pd.DataFrame({"hole_id": ["A", "B"], "easting": [400000.0, None], "northing": [6500000.0, None],
                           "crs": [28350, None]})
     with pytest.warns(UserWarning):
-        assert builders.collar_map_payload(local)["crs"] == "EPSG:28350"
-    # A partial coordinate join: longitude and latitude place more collars.
+        assert builders.map_payload(local)["crs"] == "EPSG:28350"
+    # A partial coordinate join: longitude and latitude place more points.
     partial = pd.DataFrame({"hole_id": ["A", "B", "C"], "easting": [400000.0, None, None],
                             "northing": [6500000.0, None, None], "crs": "EPSG:28350",
                             "longitude": [117.0, 117.1, 117.2], "latitude": [-31.0, -31.1, -31.2]})
-    assert len(builders.collar_map_payload(partial)["collars"]) == 3
-    # Eastings that convert badly lose to longitude and latitude that all place.
-    failing = partial.assign(easting=[530000.0, 99999999.0, 530100.0], northing=[180000.0, 99999999.0, 180100.0],
-                             crs="EPSG:27700")
-    assert len(builders.collar_map_payload(failing)["collars"]) == 3
-
-
-def test_collar_map_builder_matches_numeric_trace_ids():
-    collars = pd.DataFrame({"hole_id": [1], "longitude": [117.0], "latitude": [-31.0]})
-    traces = pd.DataFrame({"hole_id": [1, 1, None], "longitude": [117.0, 117.001, 117.002],
-                           "latitude": [-31.0, -31.001, -31.002]})
-    payload = builders.collar_map_payload(collars, traces=traces)
-    assert [(trace["holeId"], len(trace["path"])) for trace in payload["traces"]] == [("1", 2)]
+    assert len(builders.map_payload(partial)["data"]["features"]) == 3
     # No eastings matched (a failed coordinate join): longitude and latitude are used.
     unmatched = pd.DataFrame({"hole_id": ["A"], "easting": [None], "northing": [None],
                               "longitude": [121.5], "latitude": [-30.7]})
-    assert builders.collar_map_payload(unmatched)["collars"][0]["x"] == 121.5
-    # Named projected columns still take the frame's crs, and send the hole id as id.
-    named = pd.DataFrame({"hole_id": ["A"], "e": [400000.0], "n": [6500000.0], "crs": ["EPSG:28350"]})
-    payload = builders.collar_map_payload(named, "e", "n", color_by="hole_id", size_by="e")
-    assert (payload["crs"], payload["colorBy"], payload["sizeBy"]) == ("EPSG:28350", "id", "x")
+    assert builders.map_payload(unmatched)["data"]["features"][0]["geometry"]["coordinates"] == [121.5, -30.7]
+
+
+def test_map_builder_draws_geodataframes_of_any_geometry():
+    tenement = shapely.geometry.Polygon([(400000, 6500000), (400200, 6500000), (400200, 6500200)])
+    frame = geopandas.GeoDataFrame(
+        {"name": ["E 01/1", "road"], "area": ["1.2", "n/a"]},
+        geometry=[tenement, shapely.geometry.LineString([(400000, 6500000), (400100, 6500100)])],
+        crs="EPSG:28350",
+    )
+    payload = builders.map_payload(frame, id_column="name", size_by="area", color="#b4c49c")
+    assert payload["crs"] == "EPSG:28350"
+    assert payload["color"] == "#b4c49c"
+    polygon, line = payload["data"]["features"]
+    assert (polygon["id"], polygon["geometry"]["type"], polygon["properties"]) == ("E 01/1", "Polygon", {"area": 1.2})
+    assert (line["geometry"]["type"], line["properties"]) == ("LineString", {"area": None})
+
+
+def test_trace_lines_combine_with_collar_points():
+    collars = builders.point_features(collar_frame())
+    traces = pd.DataFrame({"hole_id": [1, 1, None, 2, " ", " ", 3, 3], "easting": [400000, 400010, 400020, 400100, 1, 2,
+                                                                                   400200, 400200],
+                           "northing": [6500000, 6500010, 6500020, 6500100, 1, 2, 6500200, 6500200]})
+    # A hole id index beside the column is fine.
+    lines = builders.trace_lines(traces.set_index("hole_id", drop=False), crs="EPSG:28350")
+    # Numeric ids read as text; a hole with one position in plan (such as a
+    # vertical hole), or a blank id, has no line.
+    assert list(lines["hole_id"]) == ["1"]
+    assert list(lines.geometry.iloc[0].coords) == [(400000.0, 6500000.0), (400010.0, 6500010.0)]
+    payload = builders.map_payload(pd.concat([collars, lines]))
+    assert [(f["id"], f["geometry"]["type"]) for f in payload["data"]["features"]] == [
+        ("A", "Point"), ("B", "Point"), ("1", "LineString")]
 
 
 @pytest.mark.parametrize("change, options, message", [
-    ({"hole_id": ["A", "A"]}, {}, "more than once"),
-    ({"hole_id": ["A", " "]}, {}, "1 collars have no hole id"),
-    ({"hole_id": ["A", None]}, {}, "1 collars have no hole id"),
     ({"crs": None}, {}, "need their crs"),
-    ({"easting": [np.inf, None]}, {}, "no collar has coordinates"),
-    ({"id": [7, 8]}, {"properties": ["id"]}, "replace the collar's id"),
+    ({"easting": [np.inf, None]}, {}, "no row has coordinates"),
+    ({}, {"color_by": "au"}, "not in the DataFrame: au"),
+    ({}, {"basemap": "streets"}, "unknown basemap"),
 ])
-def test_collar_map_builder_errors(change, options, message):
-    collars = pd.DataFrame({"hole_id": ["A", "B"], "easting": [400000.0, 400100.0],
-                            "northing": [6500000.0, 6500100.0], "crs": "EPSG:28350"})
+def test_map_builder_errors(change, options, message):
     with pytest.raises(ValueError, match=message):
-        builders.collar_map_payload(collars.assign(**change), **options)
+        builders.map_payload(collar_frame().assign(**change), **options)
 
 
-def test_collar_map_builder_thins_traces_keeping_their_ends(monkeypatch):
-    collars = pd.DataFrame({"hole_id": ["A", "B"], "longitude": [117.0, 117.1], "latitude": [-31.0, -31.1]})
-    traces = pd.DataFrame({
-        "hole_id": ["A"] * 10 + ["B"] * 2 + ["C"] * 2,
-        "longitude": [117 + i / 1000 for i in range(14)], "latitude": [-31.0] * 14,
-    })
-    payload = builders.collar_map_payload(collars, traces=traces, max_trace_points=6)
-    paths = {trace["holeId"]: trace["path"] for trace in payload["traces"]}
-    assert set(paths) == {"A", "B"}
-    assert sum(len(path) for path in paths.values()) <= 6
-    assert paths["A"][0][0] == 117.0 and paths["A"][-1][0] == 117.009
-    with pytest.raises(ValueError, match="two ends of 2 traces"):
-        builders.collar_map_payload(collars, traces=traces, max_trace_points=3)
+def test_map_builder_asks_for_the_crs_of_eastings_in_geojson():
+    geojson = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [400000.0, 6500000.0]}}]
+    with pytest.raises(ValueError, match="need their crs"):
+        builders.map_payload(geojson)
+    with pytest.raises(TypeError, match="GeoJSON"):
+        builders.map_payload("not geojson")
+
+
+def test_map_builder_thins_only_lines_keeping_their_ends():
+    line = {"type": "Feature", "geometry": {"type": "LineString",
+                                            "coordinates": [[117 + i / 1000, -31.0] for i in range(10)]}}
+    point = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [117.0, -31.0]}}
+    ring = [[117.0, -31.0], [117.1, -31.0], [117.1, -31.1], [117.05, -31.15], [117.0, -31.1], [117.0, -31.0]]
+    polygon = {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]}}
+    payload = builders.map_payload([line, point, polygon], max_vertices=10)
+    thinned, kept, shape = payload["data"]["features"]
+    assert thinned["geometry"]["coordinates"] == [[117.0, -31.0], [117.004, -31.0], [117.009, -31.0]]
+    assert kept["geometry"] == point["geometry"]
+    assert shape["geometry"]["coordinates"] == [ring]
+    with pytest.raises(ValueError, match="allow at least 9"):
+        builders.map_payload([line, point, polygon], max_vertices=8)
+
+
+def test_map_builder_keeps_closed_lines_drawable_when_thinning():
+    loop = [[117 + 0.1 * math.cos(i * math.pi / 5), -31 + 0.1 * math.sin(i * math.pi / 5)] for i in range(10)]
+    closed = [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": loop + loop[:1]}}]
+    path = builders.map_payload(closed, max_vertices=4)["data"]["features"][0]["geometry"]["coordinates"]
+    assert len(path) == 4 and path[0] == path[-1]
+    assert len({tuple(position) for position in path}) == 3
+    with pytest.raises(ValueError, match="allow at least 4"):
+        builders.map_payload(closed, max_vertices=3)
+
+
+def test_map_builder_draws_rings_of_any_length_and_skips_empty_parts():
+    frame = geopandas.GeoDataFrame(
+        {"name": ["triangle", "square", "parts", "points", "nothing"]},
+        geometry=[
+            shapely.geometry.LinearRing([(117, -31), (117.1, -31), (117.1, -31.1)]),
+            shapely.geometry.LinearRing([(117, -31), (117.1, -31), (117.1, -31.1), (117, -31.1)]),
+            shapely.from_wkt("MULTILINESTRING (EMPTY, (117 -31, 118 -31))"),
+            shapely.from_wkt("MULTIPOINT (EMPTY, (117 -31))"),
+            shapely.from_wkt("MULTILINESTRING (EMPTY)"),
+        ],
+        crs="EPSG:4326",
+    )
+    with pytest.warns(UserWarning, match="1 features without usable coordinates"):
+        features = builders.map_payload(frame, id_column="name")["data"]["features"]
+    assert [(f["id"], f["geometry"]["type"], len(f["geometry"]["coordinates"])) for f in features] == [
+        ("triangle", "LineString", 4), ("square", "LineString", 5),
+        ("parts", "MultiLineString", 1), ("points", "MultiPoint", 1)]
+
+
+def test_map_builder_sends_large_whole_number_ids_as_text():
+    features = [{"type": "Feature", "id": 9007199254740992 + i,
+                 "geometry": {"type": "Point", "coordinates": [117, -31]}} for i in range(2)]
+    features.append({"type": "Feature", "id": 42, "geometry": {"type": "Point", "coordinates": [117, -31]}})
+    ids = [feature["id"] for feature in builders.map_payload(features)["data"]["features"]]
+    assert ids == ["9007199254740992", "9007199254740993", 42]
+    # A nullable integer column with a gap keeps them apart too.
+    frame = pd.DataFrame({"hole_id": pd.array([9007199254740992, 9007199254740993, pd.NA], dtype="Int64"),
+                          "longitude": [117.0, 117.1, 117.2], "latitude": [-31.0, -31.0, -31.0]})
+    ids = [feature.get("id") for feature in builders.map_payload(frame)["data"]["features"]]
+    assert ids == ["9007199254740992", "9007199254740993", None]
+
+
+def test_point_features_choose_placeable_columns_and_refuse_a_geometry_column_of_values():
+    frame = pd.DataFrame({"hole_id": ["A"], "easting": [400100.0], "northing": [10.0],
+                          "crs": ["EPSG:28350"], "longitude": [117.0], "latitude": [-31.0]})
+    # The eastings land past the widget's latitude limit, so longitude and latitude are used.
+    points = builders.point_features(frame)
+    assert (points.geometry.iloc[0].x, points.geometry.iloc[0].y) == (117.0, -31.0)
+    with pytest.raises(ValueError, match="rename it"):
+        builders.point_features(frame.assign(geometry=["vertical"]))
+
+
+def test_loaded_collars_combine_with_their_traces():
+    # load_collars makes a longitude and latitude geometry column; the points
+    # replace it, in the system of the eastings the traces share.
+    collars = baselode.drill.data.load_collars(pd.DataFrame({
+        "hole_id": ["A"], "longitude": [117.0], "latitude": [-31.0],
+        "easting": [400000.0], "northing": [6500000.0], "crs": ["EPSG:28350"]}))
+    traces = pd.DataFrame({"hole_id": ["A", "A"], "easting": [400000.0, 400020.0],
+                           "northing": [6500000.0, 6499980.0]})
+    holes = pd.concat([builders.point_features(collars, crs="EPSG:28350"),
+                       builders.trace_lines(traces, crs="EPSG:28350")])
+    payload = builders.map_payload(holes)
+    assert payload["crs"] == "EPSG:28350"
+    assert [(feature["id"], feature["geometry"]["type"]) for feature in payload["data"]["features"]] == [
+        ("A", "Point"), ("A", "LineString")]
+    assert payload["data"]["features"][0]["geometry"]["coordinates"] == [400000.0, 6500000.0]
+
+
+def test_map_builder_makes_points_from_the_columns_named_on_a_geodataframe():
+    # load_collars places these by longitude and latitude, one of which is missing.
+    collars = baselode.drill.data.load_collars(pd.DataFrame({
+        "hole_id": ["A", "B"], "longitude": [117.0, None], "latitude": [-31.0, None],
+        "easting": [400000.0, 400100.0], "northing": [6500000.0, 6500100.0]}))
+    payload = builders.map_payload(collars, x="easting", y="northing", crs="EPSG:28350")
+    assert payload["crs"] == "EPSG:28350"
+    assert [feature["geometry"]["coordinates"] for feature in payload["data"]["features"]] == [
+        [400000.0, 6500000.0], [400100.0, 6500100.0]]
+
+
+def test_map_builder_leaves_out_geometries_that_collapse_in_plan_before_sampling():
+    frame = geopandas.GeoDataFrame(
+        {"name": ["vertical", "sliver", "collar"]},
+        geometry=[shapely.from_wkt("LINESTRING Z (117 -31 0, 117 -31 -100)"),
+                  shapely.from_wkt("POLYGON ((117 -31, 117.1 -31, 117 -31, 117.1 -31, 117 -31))"),
+                  shapely.geometry.Point(117.2, -31)],
+        crs="EPSG:4326",
+    )
+    with pytest.warns(UserWarning, match="2 features without usable coordinates"):
+        payload = builders.map_payload(frame, id_column="name", max_features=1)
+    assert [feature["id"] for feature in payload["data"]["features"]] == ["collar"]
+
+
+def test_map_builder_thins_an_out_and_back_closed_line_to_distinct_positions():
+    a, b, c, d = [117.0, -31.0], [117.1, -31.0], [117.1, -31.1], [117.0, -31.1]
+    star = [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": [a, b, a, c, a, d, a]}}]
+    path = builders.map_payload(star, max_vertices=4)["data"]["features"][0]["geometry"]["coordinates"]
+    assert len(path) == 4 and path[0] == path[-1] == a
+    assert len({tuple(position) for position in path}) == 3
+
+
+def test_map_builder_thins_a_loop_to_positions_spread_around_it():
+    loop = [[117 + 0.01 * math.cos(2 * math.pi * i / 100), -31 + 0.01 * math.sin(2 * math.pi * i / 100)]
+            for i in range(100)]
+    feature = {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [*loop, loop[0]]}}
+    path = builders.map_payload([feature], max_vertices=4)["data"]["features"][0]["geometry"]["coordinates"]
+    assert [loop.index(position) for position in path] == [0, 33, 67, 0]
+
+
+def test_map_builder_drops_repeated_positions_so_closed_lines_keep_their_shape():
+    a, b, c = [117.0, -31.0], [117.1, -31.0], [117.1, -31.1]
+    closed = [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": [a, a, a, b, c, a, a, a]}}]
+    path = builders.map_payload(closed, max_vertices=4)["data"]["features"][0]["geometry"]["coordinates"]
+    assert path == [a, b, c, a]
+
+
+def test_map_builder_drops_empty_holes_and_never_sends_an_empty_map():
+    holed = geopandas.GeoDataFrame(
+        geometry=[shapely.from_wkt("POLYGON ((117 -31, 117.1 -31, 117.1 -31.1, 117 -31), EMPTY)")], crs="EPSG:4326")
+    rings = builders.map_payload(holed)["data"]["features"][0]["geometry"]["coordinates"]
+    assert len(rings) == 1
+    # A polygon whose only ring is one position repeated has nothing to draw.
+    degenerate = geopandas.GeoDataFrame(
+        geometry=[shapely.from_wkt("LINESTRING (117 -31, 117 -31)")], crs="EPSG:4326")
+    with pytest.raises(ValueError, match="nothing has a position"), pytest.warns(UserWarning):
+        builders.map_payload(degenerate)
+
+
+def test_map_builder_sends_large_whole_number_values_as_text():
+    frame = pd.DataFrame({"collar": [9007199254740992, 9007199254740993], "longitude": [117.0, 117.1],
+                          "latitude": [-31.0, -31.0], "depth": [12, 30]})
+    features = builders.map_payload(frame, label_by="collar", properties=["depth"])["data"]["features"]
+    assert [feature["properties"]["collar"] for feature in features] == ["9007199254740992", "9007199254740993"]
+    assert [feature["properties"]["depth"] for feature in features] == [12, 30]
+
+
+def test_map_builder_samples_only_features_it_can_draw(monkeypatch):
+    usable = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [117 + i / 100, -31.0]}}
+              for i in range(5)]
+    missing = [{"type": "Feature", "geometry": None}] * 5
+    with pytest.warns(UserWarning, match="5 features without usable coordinates"):
+        payload = builders.map_payload(missing + usable, max_features=5)
+    assert len(payload["data"]["features"]) == 5
     limits = baselode.tool_ui.limits.size_limits()
-    limits["collar-map"] = {**limits["collar-map"], "collars": 1}
+    limits["map"] = {**limits["map"], "features": 1}
     monkeypatch.setattr(baselode.tool_ui.limits, "size_limits", lambda: limits)
-    with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="max_collars=1"):
-        builders.collar_map_payload(collars)
+    with pytest.warns(baselode.tool_ui.limits.ToolUiSizeWarning, match="max_features=1"):
+        builders.map_payload(collar_frame())
+
+
+def test_map_builder_takes_a_geodataframe_crs_from_its_crs_column():
+    frame = geopandas.GeoDataFrame(
+        {"hole_id": ["A"], "crs": ["EPSG:28350"]},
+        geometry=[shapely.geometry.Point(400000.0, 6500000.0)],
+    )
+    assert frame.crs is None
+    assert builders.map_payload(frame)["crs"] == "EPSG:28350"
+
+
+def test_map_builder_sends_plan_positions_only():
+    longitude, latitude = pyproj.Transformer.from_crs(27700, 4326, always_xy=True).transform(530000.0, 180000.0)
+    frame = geopandas.GeoDataFrame(
+        {"name": ["flat", "deep"]},
+        geometry=[shapely.geometry.Point(530000.0, 180000.0, float("nan")),
+                  shapely.geometry.Point(530000.0, 180000.0, -250.0)],
+        crs="EPSG:27700",
+    )
+    # A missing elevation does not lose the position when it is converted.
+    for feature in builders.map_payload(frame)["data"]["features"]:
+        assert feature["geometry"]["coordinates"] == [pytest.approx(longitude), pytest.approx(latitude)]
+    measured = [{"type": "Feature", "geometry": {"type": "LineString",
+                                                 "coordinates": [[117, -31, 5, 9], [117.1, -31, None], [117.2, -31]]}}]
+    assert builders.map_payload(measured, max_vertices=2)["data"]["features"][0]["geometry"]["coordinates"] == [
+        [117.0, -31.0], [117.2, -31.0]]
+
+
+def test_map_builder_leaves_out_what_the_widget_cannot_place_before_sampling():
+    features = [
+        {"type": "Feature", "id": "pole", "geometry": {"type": "Point", "coordinates": [117.0, 86.0]}},
+        {"type": "Feature", "id": "kept", "geometry": {"type": "Point", "coordinates": [117.0, -31.0]}},
+    ]
+    with pytest.warns(UserWarning, match="1 features without usable coordinates"):
+        payload = builders.map_payload(features, crs=4326, max_features=1)
+    assert [feature["id"] for feature in payload["data"]["features"]] == ["kept"]
+    # In a system the widget converts itself, positions are checked where they land but sent as given.
+    projected = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [400000.0, 6500000.0]}},
+                 {"type": "Feature", "geometry": {"type": "Point", "coordinates": [400000.0, 10.0]}}]
+    with pytest.warns(UserWarning, match="1 features without usable coordinates"):
+        sent = builders.map_payload(projected, crs="EPSG:28350")
+    assert sent["data"]["features"][0]["geometry"]["coordinates"] == [400000.0, 6500000.0]
+
+
+def test_map_builder_closes_rings_and_keeps_only_usable_ids():
+    features = [
+        {"type": "Feature", "id": np.nan, "geometry": {"type": "Polygon", "coordinates": [
+            [[117, -31], [117.1, -31], [117.1, -31.1], [117, -31.1]]]}},
+        {"type": "Feature", "id": np.int64(7), "geometry": {"type": "Point", "coordinates": [117, -31]}},
+        {"type": "Feature", "id": pd.NA, "geometry": {"type": "Point", "coordinates": [117, -31]}},
+    ]
+    polygon, numbered, unnamed = builders.map_payload(features)["data"]["features"]
+    assert polygon["geometry"]["coordinates"][0][-1] == [117.0, -31.0]
+    assert "id" not in polygon and "id" not in unnamed
+    assert numbered["id"] == 7
+
+
+def test_map_builder_leaves_out_missing_and_empty_geojson_geometries():
+    features = [
+        {"type": "Feature", "id": "kept", "geometry": {"type": "Point", "coordinates": [117.0, -31.0]}},
+        {"type": "Feature", "geometry": None},
+        {"type": "Feature", "geometry": {"type": "LineString", "coordinates": []}},
+        {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[117, -31], [117.1, -31], [117, -31]]]}},
+    ]
+    with pytest.warns(UserWarning, match="3 features without usable coordinates"):
+        payload = builders.map_payload(features)
+    assert [feature["id"] for feature in payload["data"]["features"]] == ["kept"]
+    with pytest.raises(ValueError, match="nothing has a position"), pytest.warns(UserWarning):
+        builders.map_payload(features[1:])
+
+
+def test_map_builder_leaves_out_property_values_the_widget_cannot_show(tmp_path):
+    features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [117.0, -31.0]},
+                 "properties": {"au": np.float64(1.5), "extra": {"source": "GSWA"}, "tags": ["a"], "ok": True}}]
+    with pytest.warns(UserWarning, match="left out: extra, tags"):
+        payload = builders.map_payload(features)
+    assert payload["data"]["features"][0]["properties"] == {"au": 1.5, "ok": True}
+    assert zod_results([("map", payload)], tmp_path)[0]["success"]
+
+
+def test_map_builder_draws_rings_and_refuses_collections():
+    ring = geopandas.GeoDataFrame(geometry=[shapely.geometry.LinearRing([(117, -31), (117.1, -31), (117.1, -31.1)])],
+                                  crs="EPSG:4326")
+    assert builders.map_payload(ring)["data"]["features"][0]["geometry"]["type"] == "LineString"
+    collection = geopandas.GeoDataFrame(
+        geometry=[shapely.geometry.GeometryCollection([shapely.geometry.Point(117, -31)])], crs="EPSG:4326")
+    with pytest.raises(ValueError, match="not GeometryCollection; explode"):
+        builders.map_payload(collection)
 

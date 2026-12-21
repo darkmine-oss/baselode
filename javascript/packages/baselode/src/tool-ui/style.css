@@ -4,53 +4,68 @@
  *
  * Baselode Tool UI: every widget is a `.baselode-tool` card.
  *
- * Palette. `data-baselode-theme` ('baselode' or 'baselode-dark') picks the
- * `--baselode-tool-*` colours, which match the Plotly template the widget
- * draws with. The rules have no specificity (`:where`), so any app rule that
- * sets these variables on the widgets wins.
+ * The cards take the app's styling: every variable below is an input, unset
+ * by Baselode, that an app sets on the widgets or on any ancestor (html,
+ * body, a chat column). Charts, maps and labels drawn in JavaScript read the
+ * same values. The text follows the app's font unless --baselode-tool-font
+ * is set.
  *
- * Frame hooks. Unset by default; set them on the widgets or any ancestor to
- * restyle every card (baselode-style's `.glass` scheme does):
+ * Palette. Without app values, `data-baselode-theme` ('baselode' or
+ * 'baselode-dark') picks Baselode's light or dark colours, those of the
+ * Plotly template:
+ *   --baselode-tool-bg, -panel, -ink, -ink-soft, -grid, -line, -accent,
+ *   -muted-1, -muted-2, -muted-3, -primary
+ *   --baselode-tool-map-point     points without a colour (#b4c49c)
+ *   --baselode-tool-map-edge      point edges (#1a1714)
+ *   --baselode-tool-map-no-value  features without a value to colour by
+ * The rules read them through private `--_bt-*` copies; don't set those.
+ *
+ * Frame hooks. Unset by default (baselode-style's `.glass` scheme sets them):
  *   --baselode-tool-font, --baselode-tool-title-font
  *   --baselode-tool-radius, --baselode-tool-control-radius
  *   --baselode-tool-control-bg   select background
  *   --baselode-tool-surface      card background (any `background` value)
  *   --baselode-tool-header-bg    header background
- *   --baselode-tool-border-color
- *   --baselode-tool-shadow
+ *   --baselode-tool-border-color card edge (none by default)
+ *   --baselode-tool-divider      header and legend rules
+ *   --baselode-tool-shadow       (none by default)
  *   --baselode-tool-backdrop     a `backdrop-filter` value
  */
 
-/* Keep in sync with baselode_style.json palettes (checked by toolUiTheme.test.js). */
-:where(.baselode-tool) {
-  --baselode-tool-bg: #ffffff;
-  --baselode-tool-panel: #f8fafc;
-  --baselode-tool-ink: #1e293b;
-  --baselode-tool-ink-soft: #64748b;
-  --baselode-tool-grid: #e8e8e8;
-  --baselode-tool-line: #d0d0d0;
-  --baselode-tool-accent: #f59e0b;
-  --baselode-tool-muted-1: #94a3b8;
-  --baselode-tool-muted-2: #cbd5e1;
-  --baselode-tool-muted-3: #e2e8f0;
-  --baselode-tool-primary: #8b1e3f;
-  --baselode-tool-elevation: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 28px -14px rgba(15, 23, 42, 0.22);
+/* The resolved palette, private to the cards (`--_bt-*`): an app's
+   `--baselode-tool-*` value wins wherever it is set, else Baselode's own.
+   Keep the fallbacks in sync with baselode_style.json palettes (checked by
+   toolUiTheme.test.js). */
+:where(.baselode-tool, .baselode-assistant-tool-state, .baselode-tool-ui-loading) {
+  --_bt-bg: var(--baselode-tool-bg, #ffffff);
+  --_bt-panel: var(--baselode-tool-panel, #f8fafc);
+  --_bt-ink: var(--baselode-tool-ink, #1e293b);
+  --_bt-ink-soft: var(--baselode-tool-ink-soft, #64748b);
+  --_bt-grid: var(--baselode-tool-grid, #e8e8e8);
+  --_bt-line: var(--baselode-tool-line, #d0d0d0);
+  --_bt-accent: var(--baselode-tool-accent, #f59e0b);
+  --_bt-muted-1: var(--baselode-tool-muted-1, #94a3b8);
+  --_bt-muted-2: var(--baselode-tool-muted-2, #cbd5e1);
+  --_bt-muted-3: var(--baselode-tool-muted-3, #e2e8f0);
+  --_bt-primary: var(--baselode-tool-primary, #8b1e3f);
+  --_bt-map-point: var(--baselode-tool-map-point, #b4c49c);
+  --_bt-map-edge: var(--baselode-tool-map-edge, #1a1714);
+  --_bt-map-no-value: var(--baselode-tool-map-no-value, #94a3b8);
   color-scheme: light;
 }
 
-:where(.baselode-tool[data-baselode-theme='baselode-dark']) {
-  --baselode-tool-bg: #1b1b1f;
-  --baselode-tool-panel: #25252a;
-  --baselode-tool-ink: #f0f0e4;
-  --baselode-tool-ink-soft: #c8c8b8;
-  --baselode-tool-grid: #2a2a26;
-  --baselode-tool-line: #3a3a34;
-  --baselode-tool-accent: #ffffbb;
-  --baselode-tool-muted-1: #8a8a80;
-  --baselode-tool-muted-2: #5e5e56;
-  --baselode-tool-muted-3: #3a3a34;
-  --baselode-tool-primary: #ffffbb;
-  --baselode-tool-elevation: 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 32px -16px rgba(0, 0, 0, 0.7);
+:where(.baselode-tool, .baselode-assistant-tool-state)[data-baselode-theme='baselode-dark'] {
+  --_bt-bg: var(--baselode-tool-bg, #1b1b1f);
+  --_bt-panel: var(--baselode-tool-panel, #25252a);
+  --_bt-ink: var(--baselode-tool-ink, #f0f0e4);
+  --_bt-ink-soft: var(--baselode-tool-ink-soft, #c8c8b8);
+  --_bt-grid: var(--baselode-tool-grid, #2a2a26);
+  --_bt-line: var(--baselode-tool-line, #3a3a34);
+  --_bt-accent: var(--baselode-tool-accent, #ffffbb);
+  --_bt-muted-1: var(--baselode-tool-muted-1, #8a8a80);
+  --_bt-muted-2: var(--baselode-tool-muted-2, #5e5e56);
+  --_bt-muted-3: var(--baselode-tool-muted-3, #3a3a34);
+  --_bt-primary: var(--baselode-tool-primary, #ffffbb);
   color-scheme: dark;
 }
 
@@ -60,21 +75,24 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  /* A flat card on the panel colour: no edge or shadow unless an app sets one. */
+  border: 1px solid var(--baselode-tool-border-color, transparent);
   border-radius: var(--baselode-tool-radius, 12px);
-  background: var(--baselode-tool-surface, var(--baselode-tool-bg));
-  box-shadow: var(--baselode-tool-shadow, var(--baselode-tool-elevation));
+  background: var(--baselode-tool-surface, var(--_bt-panel));
+  box-shadow: var(--baselode-tool-shadow, none);
   -webkit-backdrop-filter: var(--baselode-tool-backdrop, none);
   backdrop-filter: var(--baselode-tool-backdrop, none);
-  color: var(--baselode-tool-ink);
-  font-family: var(--baselode-tool-font, Inter, system-ui, sans-serif);
+  color: var(--_bt-ink);
+  font-family: var(--baselode-tool-font, inherit);
   font-size: 13px;
   line-height: 1.45;
 }
 
 .baselode-tool__header {
-  padding: 14px 18px 12px;
-  border-bottom: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--baselode-tool-divider, color-mix(in srgb, var(--_bt-muted-1) 15%, transparent));
   background: var(--baselode-tool-header-bg, transparent);
 }
 
@@ -83,18 +101,21 @@
   margin: 0;
 }
 
+/* A quiet label, not a heading: small tracked capitals in the soft ink,
+   which keeps 4.5:1 contrast on the panel in both default palettes. */
 .baselode-tool__title {
-  color: var(--baselode-tool-ink);
+  color: var(--_bt-ink-soft);
   font-family: var(--baselode-tool-title-font, inherit);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
 }
 
 .baselode-tool__eyebrow {
   margin-bottom: 2px;
-  color: var(--baselode-tool-muted-1);
+  color: var(--_bt-ink-soft);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -103,9 +124,9 @@
 }
 
 .baselode-tool__subtitle {
-  margin-top: 2px;
-  color: var(--baselode-tool-ink-soft);
-  font-size: 13px;
+  color: var(--_bt-ink-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ─── Charts ───────────────────────────────────────────────────────── */
@@ -144,7 +165,7 @@
 
 .baselode-tool-strip-log__track {
   min-width: 0;
-  border-right: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  border-right: 1px solid var(--baselode-tool-border-color, var(--_bt-muted-3));
   padding-bottom: 12px;
 }
 
@@ -181,7 +202,7 @@
 
 .baselode-tool-strip-log__track-title {
   padding: 12px 14px 0;
-  color: var(--baselode-tool-ink);
+  color: var(--_bt-ink);
   font-size: 13px;
   font-weight: 600;
 }
@@ -221,17 +242,17 @@
   width: 100%;
   min-height: 34px;
   padding: 7px 30px 7px 11px;
-  border: 1px solid var(--baselode-tool-line);
+  border: 1px solid var(--_bt-line);
   border-radius: var(--baselode-tool-control-radius, 8px);
   /* A chevron drawn in the text colour, so it follows the theme. */
-  background-color: var(--baselode-tool-control-bg, var(--baselode-tool-bg));
+  background-color: var(--baselode-tool-control-bg, var(--_bt-bg));
   background-image:
     linear-gradient(45deg, transparent 50%, currentColor 50%),
     linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%;
   background-size: 5px 5px, 5px 5px;
   background-repeat: no-repeat;
-  color: var(--baselode-tool-ink);
+  color: var(--_bt-ink);
   font: inherit;
   font-size: 13px;
   text-overflow: ellipsis;
@@ -242,14 +263,14 @@
 .baselode-tool-strip-log__controls select:hover,
 .baselode-tool .plot-settings-field select:hover,
 .baselode-tool .plot-settings-button:hover {
-  border-color: var(--baselode-tool-muted-1);
+  border-color: var(--_bt-muted-1);
 }
 
 .baselode-tool-strip-log__controls select:focus-visible,
 .baselode-tool .plot-settings-field select:focus-visible,
 .baselode-tool .plot-settings-button:focus-visible,
 .baselode-tool .plot-toggle input:focus-visible {
-  outline: 2px solid var(--baselode-tool-accent);
+  outline: 2px solid var(--_bt-accent);
   outline-offset: 1px;
 }
 
@@ -267,10 +288,10 @@
   width: 34px;
   height: 34px;
   padding: 0;
-  border: 1px solid var(--baselode-tool-line);
+  border: 1px solid var(--_bt-line);
   border-radius: var(--baselode-tool-control-radius, 8px);
-  background: var(--baselode-tool-control-bg, var(--baselode-tool-bg));
-  color: var(--baselode-tool-ink-soft);
+  background: var(--baselode-tool-control-bg, var(--_bt-bg));
+  color: var(--_bt-ink-soft);
   font-size: 15px;
   line-height: 1;
   cursor: pointer;
@@ -278,8 +299,8 @@
 }
 
 .baselode-tool .plot-settings-button.open {
-  border-color: var(--baselode-tool-accent);
-  color: var(--baselode-tool-ink);
+  border-color: var(--_bt-accent);
+  color: var(--_bt-ink);
 }
 
 .baselode-tool .plot-settings-popover {
@@ -298,17 +319,17 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 12px;
-  border: 1px solid var(--baselode-tool-line);
+  border: 1px solid var(--_bt-line);
   border-radius: calc(var(--baselode-tool-control-radius, 8px) + 2px);
-  background: var(--baselode-tool-bg);
-  color: var(--baselode-tool-ink);
+  background: var(--_bt-bg);
+  color: var(--_bt-ink);
   box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 
 .baselode-tool .plot-settings-field {
   display: grid;
   gap: 4px;
-  color: var(--baselode-tool-ink-soft);
+  color: var(--_bt-ink-soft);
   font-size: 12px;
 }
 
@@ -321,7 +342,7 @@
   margin: 0;
   padding: 0 0 10px;
   border: 0;
-  border-bottom: 1px solid var(--baselode-tool-line);
+  border-bottom: 1px solid var(--_bt-line);
   gap: 6px;
   max-height: 11rem;
   overflow: hidden auto;
@@ -331,7 +352,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--baselode-tool-ink);
+  color: var(--_bt-ink);
   font-size: 13px;
   cursor: pointer;
   user-select: none;
@@ -339,12 +360,12 @@
 
 .baselode-tool .plot-toggle input {
   margin: 0;
-  accent-color: var(--baselode-tool-accent);
+  accent-color: var(--_bt-accent);
 }
 
 .baselode-tool-strip-log__plot {
   min-height: 240px;
-  color: var(--baselode-tool-ink-soft);
+  color: var(--_bt-ink-soft);
   font-size: 13px;
 }
 
@@ -362,7 +383,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--baselode-tool-ink);
+  color: var(--_bt-ink);
   font-size: 12px;
   line-height: 18px;
 }
@@ -401,7 +422,7 @@
 }
 
 .baselode-tool-strip-log__chip-toggle:focus-visible {
-  outline: 2px solid var(--baselode-tool-accent);
+  outline: 2px solid var(--_bt-accent);
   outline-offset: 1px;
 }
 
@@ -416,7 +437,7 @@
   width: 10px;
   height: 10px;
   border-radius: 3px;
-  box-shadow: inset 0 0 0 1px var(--baselode-tool-line);
+  box-shadow: inset 0 0 0 1px var(--_bt-line);
 }
 
 /* The widget's shared key: one group per category column, under the
@@ -429,7 +450,7 @@
 
   .baselode-tool-strip-log__track {
     border-right: 0;
-    border-bottom: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+    border-bottom: 1px solid var(--baselode-tool-border-color, var(--_bt-muted-3));
   }
 
   .baselode-tool-strip-log__track:last-child {
@@ -453,7 +474,7 @@
   position: relative;
   width: 100%;
   min-height: 320px;
-  background: var(--baselode-tool-bg);
+  background: var(--_bt-bg);
 }
 
 .baselode-tool-3d-scene__viewport canvas {
@@ -465,16 +486,16 @@
 .baselode-tool-ui-loading {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--baselode-tool-border-color, rgba(148, 163, 184, 0.3));
+  border: 1px solid var(--baselode-tool-border-color, color-mix(in srgb, var(--_bt-muted-1) 30%, transparent));
   border-radius: var(--baselode-tool-radius, 12px);
-  background: rgba(148, 163, 184, 0.08);
+  background: color-mix(in srgb, var(--_bt-muted-1) 8%, transparent);
 }
 
 .baselode-tool-ui-loading::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 20%, rgba(148, 163, 184, 0.16) 50%, transparent 80%);
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--_bt-muted-1) 16%, transparent) 50%, transparent 80%);
   transform: translateX(-100%);
   animation: baselode-tool-shimmer 1.6s ease-in-out infinite;
 }
@@ -484,12 +505,14 @@
 }
 
 .baselode-assistant-tool-state {
-  border: 1px solid var(--baselode-tool-border-color, light-dark(#e2e8f0, #3a3a34));
+  border: 1px solid var(--baselode-tool-border-color, var(--_bt-muted-3));
   border-radius: var(--baselode-tool-radius, 12px);
   padding: 12px 16px;
-  background: light-dark(#f8fafc, #25252a);
-  color: light-dark(#64748b, #c8c8b8);
-  font: 13px/1.45 var(--baselode-tool-font, Inter, system-ui, sans-serif);
+  background: var(--_bt-panel);
+  color: var(--_bt-ink-soft);
+  font-family: var(--baselode-tool-font, inherit);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .baselode-assistant-tool-state[data-baselode-theme='baselode'] {
@@ -571,6 +594,19 @@
 .baselode-geophysics-raster__checkbox { align-content: end; grid-template-columns: auto 1fr !important; align-items: center; }
 .baselode-geophysics-raster__checkbox input { width: auto !important; }
 
+/* Inside a Tool UI card the raster viewer takes the card's palette and font
+   (the standalone viewer keeps its own dark look above). */
+.baselode-tool .baselode-geophysics-raster { background: transparent; color: var(--_bt-ink); font: inherit; }
+.baselode-tool .baselode-geophysics-raster__canvas { background: var(--_bt-bg); }
+.baselode-tool .baselode-geophysics-raster__ticks,
+.baselode-tool .baselode-geophysics-raster__controls label { color: var(--_bt-ink-soft); }
+.baselode-tool .baselode-geophysics-raster__colorbar figcaption,
+.baselode-tool .baselode-geophysics-raster__summary { color: var(--_bt-ink-soft); }
+.baselode-tool .baselode-geophysics-raster__controls {
+  border-top: 1px solid var(--baselode-tool-divider, color-mix(in srgb, var(--_bt-muted-1) 15%, transparent));
+  background: transparent;
+}
+
 /* Multi-hole strip log: one column per hole, scrolling sideways when the
    holes do not fit; each hole's tracks keep a readable width. */
 .baselode-tool-strip-log-grid__holes {
@@ -581,7 +617,7 @@
 .baselode-tool-strip-log-grid__hole {
   flex: 1 0 calc(var(--baselode-tool-strip-log-grid-tracks, 1) * 160px);
   min-width: 0;
-  border-right: 2px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  border-right: 2px solid var(--baselode-tool-border-color, var(--_bt-muted-3));
 }
 
 .baselode-tool-strip-log-grid__hole:last-child {
@@ -606,7 +642,7 @@
 }
 
 .baselode-tool-strip-log-grid__hole .baselode-tool-strip-log__track {
-  border-right: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  border-right: 1px solid var(--baselode-tool-border-color, var(--_bt-muted-3));
   border-bottom: 0;
 }
 
@@ -614,56 +650,56 @@
   border-right: 0;
 }
 
-/* Collar map. MapLibre's own stylesheet is not needed: these rules cover
+/* Map. MapLibre's own stylesheet is not needed: these rules cover
    the parts of it the map uses (MapLibre GL JS, BSD-3-Clause). */
-.baselode-tool-collar-map__viewport {
+.baselode-tool-map__viewport {
   position: relative;
   overflow: hidden;
-  background: var(--baselode-tool-panel);
+  background: var(--_bt-panel);
 }
 
-.baselode-tool-collar-map__map,
-.baselode-tool-collar-map__labels {
+.baselode-tool-map__map,
+.baselode-tool-map__labels {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 
-.baselode-tool-collar-map__labels {
+.baselode-tool-map__labels {
   pointer-events: none;
 }
 
-.baselode-tool-collar-map .maplibregl-map {
+.baselode-tool-map .maplibregl-map {
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }
 
-.baselode-tool-collar-map .maplibregl-canvas {
+.baselode-tool-map .maplibregl-canvas {
   position: absolute;
   left: 0;
   top: 0;
   outline: none;
 }
 
-.baselode-tool-collar-map .maplibregl-canvas-container.maplibregl-interactive {
+.baselode-tool-map .maplibregl-canvas-container.maplibregl-interactive {
   cursor: grab;
 }
 
-.baselode-tool-collar-map .maplibregl-canvas-container.maplibregl-interactive:active {
+.baselode-tool-map .maplibregl-canvas-container.maplibregl-interactive:active {
   cursor: grabbing;
 }
 
-.baselode-tool-collar-map .maplibregl-control-container {
+.baselode-tool-map .maplibregl-control-container {
   display: none;
 }
 
 /* MapLibre checks for this rule to tell that its styles are present. */
-.baselode-tool-collar-map .maplibregl-canary {
+.baselode-tool-map .maplibregl-canary {
   background-color: salmon;
 }
 
-.baselode-tool-collar-map__buttons {
+.baselode-tool-map__buttons {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -672,36 +708,36 @@
   gap: 4px;
 }
 
-.baselode-tool-collar-map__buttons button,
-.baselode-tool-collar-map__credits button {
-  width: 26px;
-  height: 26px;
+.baselode-tool-map__buttons button,
+.baselode-tool-map__credits button {
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  border: 0;
   border-radius: 6px;
-  background: var(--baselode-tool-bg);
-  color: var(--baselode-tool-ink);
+  background: color-mix(in srgb, var(--_bt-panel) 80%, transparent);
+  color: var(--_bt-ink);
   font: inherit;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1;
   cursor: pointer;
   opacity: 0.9;
 }
 
-.baselode-tool-collar-map__buttons button:hover,
-.baselode-tool-collar-map__credits button:hover {
+.baselode-tool-map__buttons button:hover,
+.baselode-tool-map__credits button:hover {
   opacity: 1;
 }
 
-.baselode-tool-collar-map__buttons button:focus-visible,
-.baselode-tool-collar-map__credits button:focus-visible {
-  outline: 2px solid var(--baselode-tool-accent);
+.baselode-tool-map__buttons button:focus-visible,
+.baselode-tool-map__credits button:focus-visible {
+  outline: 2px solid var(--_bt-accent);
   outline-offset: 1px;
 }
 
 /* Tile credits: a small button, with the text beside it until the user
    first moves the map. */
-.baselode-tool-collar-map__credits {
+.baselode-tool-map__credits {
   position: absolute;
   right: 6px;
   bottom: 6px;
@@ -711,16 +747,16 @@
   max-width: calc(100% - 12px);
 }
 
-.baselode-tool-collar-map__credits span {
+.baselode-tool-map__credits span {
   padding: 2px 6px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--baselode-tool-bg) 85%, transparent);
-  color: var(--baselode-tool-ink-soft);
+  background: color-mix(in srgb, var(--_bt-bg) 85%, transparent);
+  color: var(--_bt-ink-soft);
   font-size: 10px;
   line-height: 1.3;
 }
 
-.baselode-tool-collar-map__credits button {
+.baselode-tool-map__credits button {
   width: 20px;
   height: 20px;
   border-radius: 50%;
@@ -729,51 +765,55 @@
   font-weight: 600;
 }
 
-.baselode-tool-collar-map__tooltip {
+.baselode-tool-map__tooltip {
   position: absolute;
   z-index: 1;
   min-width: min(140px, calc(100% - 8px));
   max-width: min(260px, calc(100% - 8px));
-  padding: 8px 10px;
-  border: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  padding: 8px;
   border-radius: 8px;
-  background: var(--baselode-tool-bg);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
-  color: var(--baselode-tool-ink);
-  font-size: 12px;
+  background: var(--_bt-bg);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  color: var(--_bt-ink);
+  font-size: 11px;
   pointer-events: none;
   transform: translate(12px, 12px);
 }
 
-.baselode-tool-collar-map__tooltip dl {
-  display: grid;
-  gap: 1px;
-  margin: 4px 0 0;
+.baselode-tool-map__tooltip strong {
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.baselode-tool-collar-map__tooltip dl div {
+.baselode-tool-map__tooltip dl {
+  display: grid;
+  gap: 1px;
+  margin: 2px 0 0;
+}
+
+.baselode-tool-map__tooltip dl div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
 }
 
-.baselode-tool-collar-map__tooltip dt {
-  color: var(--baselode-tool-ink-soft);
+.baselode-tool-map__tooltip dt {
+  color: var(--_bt-ink-soft);
 }
 
-.baselode-tool-collar-map__tooltip dd {
+.baselode-tool-map__tooltip dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
 
-.baselode-tool-collar-map__message,
-.baselode-tool-collar-map__note {
+.baselode-tool-map__message,
+.baselode-tool-map__note {
   margin: 0;
   padding: 12px 18px;
-  color: var(--baselode-tool-ink-soft);
+  color: var(--_bt-ink-soft);
 }
 
-.baselode-tool-collar-map__message {
+.baselode-tool-map__message {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -783,27 +823,28 @@
   box-sizing: border-box;
 }
 
-.baselode-tool-collar-map__message p {
+.baselode-tool-map__message p {
   margin: 0;
 }
 
-.baselode-tool-collar-map__message button {
+.baselode-tool-map__message button {
   padding: 4px 10px;
-  border: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+  border: 1px solid var(--baselode-tool-border-color, var(--_bt-muted-3));
   border-radius: 6px;
-  background: var(--baselode-tool-bg);
-  color: var(--baselode-tool-ink);
+  background: var(--_bt-bg);
+  color: var(--_bt-ink);
   font: inherit;
   cursor: pointer;
 }
 
-.baselode-tool-collar-map__note {
+.baselode-tool-map__note {
   padding-top: 8px;
   padding-bottom: 0;
   font-size: 12px;
 }
 
-.baselode-tool-collar-map__legend {
-  padding: 8px 12px 10px;
-  border-top: 1px solid var(--baselode-tool-border-color, var(--baselode-tool-muted-3));
+.baselode-tool-map__legend {
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--baselode-tool-divider, color-mix(in srgb, var(--_bt-muted-1) 15%, transparent));
+  font-size: 11px;
 }

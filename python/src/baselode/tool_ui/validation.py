@@ -245,6 +245,33 @@ def _repeated_id_issues(items, field, what, issues):
         seen.add(item_id)
 
 
+def _unclosed_ring_issues(payload, issues):
+    """Polygon rings whose last position does not repeat the first."""
+    data = payload.get("data")
+    features = data.get("features") if isinstance(data, dict) else None
+    if not isinstance(features, list):
+        return
+    for index, feature in enumerate(features):
+        geometry = feature.get("geometry") if isinstance(feature, dict) else None
+        if not isinstance(geometry, dict) or not isinstance(geometry.get("coordinates"), list):
+            continue
+        if geometry.get("type") == "Polygon":
+            polygons = [([], geometry["coordinates"])]
+        elif geometry.get("type") == "MultiPolygon":
+            polygons = [([part], polygon) for part, polygon in enumerate(geometry["coordinates"])
+                        if isinstance(polygon, list)]
+        else:
+            continue
+        for prefix, rings in polygons:
+            for ring_index, ring in enumerate(rings):
+                if isinstance(ring, list) and len(ring) >= 4 and ring[0] != ring[-1]:
+                    where = "".join(f"[{part}]" for part in [*prefix, ring_index])
+                    issues.append({
+                        "path": f"data.features[{index}].geometry.coordinates{where}",
+                        "message": "A ring must close: its last position repeats the first.",
+                    })
+
+
 def validate_tool_ui_payload(kind, payload):
     """Return the problems the widget would reject a payload for.
 
@@ -254,7 +281,8 @@ def validate_tool_ui_payload(kind, payload):
     increasing stretch limits; for the 3D scene, colour intervals for the
     selected property, strip logs on a drillhole of the scene with two or
     more depths with values and one value per depth, and overlay bounds the scene can read;
-    for the multi-hole strip log and the collar map, hole ids used once each.
+    for the multi-hole strip log, hole ids used once each; for the map,
+    polygon rings that close.
 
     Parameters
     ----------
@@ -297,8 +325,8 @@ def validate_tool_ui_payload(kind, payload):
         _scene_issues(payload, issues)
     if kind == "strip-log-grid" and isinstance(payload, dict):
         _repeated_id_issues(payload.get("holes"), "holes", "Hole", issues)
-    if kind == "collar-map" and isinstance(payload, dict):
-        _repeated_id_issues(payload.get("collars"), "collars", "Collar", issues)
+    if kind == "map" and isinstance(payload, dict):
+        _unclosed_ring_issues(payload, issues)
     return issues
 
 

@@ -11,7 +11,7 @@ export function legendKey(item) {
 
 /**
  * Legend entries as chips, each a button that shows or hides its entry.
- * Used under strip-log plots and the collar map.
+ * Used under strip-log plots and the map.
  */
 export function LegendChips({ title, items, hidden, onToggle }) {
   return (

@@ -71,7 +71,7 @@ export interface BaselodeAssistantUiToolkitOptions {
   theme?: BaselodeToolUiHostTheme;
   /**
    * Props drawn over each result of a kind, such as
-   * `{ 'collar-map': { basemap: 'none' } }` or a MapLibre style URL for the basemap.
+   * `{ map: { basemap: 'none' } }` or a MapLibre style URL for the basemap.
    */
   widgetProps?: { [P in BaselodeToolUiKind]?: Partial<BaselodeToolUiPropsMap[P]> };
 }
@@ -86,7 +86,7 @@ export const BASELODE_TOOL_UI_KINDS: Readonly<{
   BOX_PLOT: 'box-plot';
   VIOLIN_PLOT: 'violin-plot';
   TERNARY_PLOT: 'ternary-plot';
-  COLLAR_MAP: 'collar-map';
+  MAP: 'map';
 }>;
 export const BASELODE_TOOL_UI_TOOL_NAMES: Readonly<Record<BaselodeToolUiKind, string>>;
 

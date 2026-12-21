@@ -14,6 +14,8 @@ export type {
   BaselodeHoleClickEvent,
   BaselodeStructureClickEvent,
   BaselodeBlockClickEvent,
+  BaselodeFeatureClickEvent,
+  BaselodeMapCallbacks,
   Baselode3DSceneCallbacks,
   BaselodePointClickEvent,
   BaselodeSelectionChangeEvent,

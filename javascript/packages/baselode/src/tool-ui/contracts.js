@@ -5,7 +5,7 @@
 
 import {
   LazyBaselode3DSceneToolUI,
-  LazyBaselodeCollarMapToolUI,
+  LazyBaselodeMapToolUI,
   LazyBaselodeGeophysicsRasterToolUI,
 } from './lazyToolUi.jsx';
 import { BaselodeBoxPlotToolUI } from './BaselodeBoxPlotToolUI.jsx';
@@ -69,9 +69,9 @@ export const BASELODE_TOOL_UI_CONTRACTS = Object.freeze({
     BASELODE_TOOL_UI_KINDS.TERNARY_PLOT,
     BaselodeTernaryPlotToolUI,
   ),
-  [BASELODE_TOOL_UI_KINDS.COLLAR_MAP]: contract(
-    BASELODE_TOOL_UI_KINDS.COLLAR_MAP,
-    LazyBaselodeCollarMapToolUI,
+  [BASELODE_TOOL_UI_KINDS.MAP]: contract(
+    BASELODE_TOOL_UI_KINDS.MAP,
+    LazyBaselodeMapToolUI,
   ),
 });
 

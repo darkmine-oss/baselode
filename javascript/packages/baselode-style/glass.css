@@ -193,14 +193,17 @@
 }
 
 /* ─── baselode Tool UI cards ──────────────────────────────────────── */
+/* --_bt-bg and --_bt-ink are the card's resolved palette (the app's
+   --baselode-tool-* values, else Baselode's), which baselode's style.css
+   sets on every card. */
 .glass .baselode-tool,
 .baselode-tool.glass {
   --baselode-tool-radius: var(--glass-radius);
   --baselode-tool-control-radius: var(--glass-radius-sm);
-  --baselode-tool-surface: var(--glass-sheen), color-mix(in srgb, var(--baselode-tool-bg) 52%, transparent);
-  --baselode-tool-control-bg: color-mix(in srgb, var(--baselode-tool-bg) 60%, transparent);
+  --baselode-tool-surface: var(--glass-sheen), color-mix(in srgb, var(--_bt-bg) 52%, transparent);
+  --baselode-tool-control-bg: color-mix(in srgb, var(--_bt-bg) 60%, transparent);
   --baselode-tool-header-bg: transparent;
-  --baselode-tool-border-color: color-mix(in srgb, var(--baselode-tool-ink) 10%, transparent);
+  --baselode-tool-border-color: color-mix(in srgb, var(--_bt-ink) 10%, transparent);
   --baselode-tool-shadow:
     inset 0 1px 0 var(--glass-specular),
     inset 0 -14px 24px -20px var(--glass-glow),
@@ -214,11 +217,11 @@
    legend, mode bar and hover labels inline; these rules restyle them on
    screen only (the figure, and so any downloaded image, keeps its own). */
 .glass .baselode-tool {
-  --glass-pane: color-mix(in srgb, var(--baselode-tool-bg) 38%, transparent);
+  --glass-pane: color-mix(in srgb, var(--_bt-bg) 38%, transparent);
   --glass-pane-radius: calc(var(--glass-radius) - 6px);
   --glass-pane-shadow:
     inset 0 1px 0 var(--glass-specular),
-    inset 0 0 0 1px color-mix(in srgb, var(--baselode-tool-ink) 7%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--_bt-ink) 7%, transparent),
     0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
@@ -326,8 +329,8 @@
    lose label contrast: keep it nearly opaque. */
 .glass .baselode-tool[data-baselode-theme='baselode-dark']:not(:is(.dark.glass, :root.dark .glass:not(.light), .glass .dark) *),
 :is(.dark.glass, :root.dark .glass:not(.light), .glass .dark) .baselode-tool[data-baselode-theme='baselode'] {
-  --baselode-tool-surface: var(--glass-sheen), color-mix(in srgb, var(--baselode-tool-bg) 94%, transparent);
-  --baselode-tool-control-bg: var(--baselode-tool-bg);
+  --baselode-tool-surface: var(--glass-sheen), color-mix(in srgb, var(--_bt-bg) 94%, transparent);
+  --baselode-tool-control-bg: var(--_bt-bg);
 }
 
 .glass .baselode-tool-ui-loading,
@@ -350,8 +353,8 @@
 
   .glass .baselode-tool,
   .baselode-tool.glass {
-    --baselode-tool-surface: var(--glass-sheen), var(--baselode-tool-bg);
-    --baselode-tool-control-bg: var(--baselode-tool-bg);
+    --baselode-tool-surface: var(--glass-sheen), var(--_bt-bg);
+    --baselode-tool-control-bg: var(--_bt-bg);
   }
 }
 
@@ -365,9 +368,9 @@
 
   .glass .baselode-tool,
   .baselode-tool.glass {
-    --baselode-tool-surface: var(--baselode-tool-bg);
-    --baselode-tool-control-bg: var(--baselode-tool-bg);
-    --glass-pane: var(--baselode-tool-bg);
+    --baselode-tool-surface: var(--_bt-bg);
+    --baselode-tool-control-bg: var(--_bt-bg);
+    --glass-pane: var(--_bt-bg);
   }
 }
 

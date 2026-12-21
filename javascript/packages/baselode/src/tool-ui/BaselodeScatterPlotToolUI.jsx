@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import { buildScatterPlotConfig } from '../viz/scatterViz.js';
 import { useChartRowEvents } from './chartEvents.js';
 import { ToolUiPlotFrame } from './ToolUiPlotFrame.jsx';
-import { defaultMarkerColour, resolvePlotTemplate, useToolUiTemplate } from './theme.js';
+import { defaultMarkerColour, toolUiPlotTemplate, useToolUiTemplate } from './theme.js';
 
 /**
  * React wrapper around :func:`buildScatterPlotConfig`.  Accepts the same
@@ -33,21 +33,21 @@ export function BaselodeScatterPlotToolUI({
   onSelectionChange,
 }) {
   const { chartRows, rowIndex, events, selectable, clickable } = useChartRowEvents(rows, { onPointClick, onSelectionChange });
-  const [rootRef, resolvedTemplate] = useToolUiTemplate(template);
+  const [rootRef, resolvedTemplate, palette] = useToolUiTemplate(template);
   const { data, layout } = useMemo(
     () => buildScatterPlotConfig(chartRows, {
       xProp,
       yProp,
       colorBy,
       colourMap,
-      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate),
+      markerColor: markerColor ?? defaultMarkerColour(resolvedTemplate, palette),
       markerSize,
       markerOpacity,
       log,
-      template: resolvePlotTemplate(resolvedTemplate),
+      template: toolUiPlotTemplate(resolvedTemplate, palette),
       rowIndex,
     }),
-    [chartRows, xProp, yProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, log, resolvedTemplate, rowIndex],
+    [chartRows, xProp, yProp, colorBy, colourMap, markerColor, markerSize, markerOpacity, log, resolvedTemplate, palette, rowIndex],
   );
 
   return (
@@ -56,6 +56,7 @@ export function BaselodeScatterPlotToolUI({
       rootRef={rootRef}
       kind="scatter"
       template={resolvedTemplate}
+      ready={palette != null}
       title={title}
       data={data}
       layout={layout}

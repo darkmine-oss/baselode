@@ -62,7 +62,7 @@ order southwest → southeast → northeast → northwest → southwest.
 npm install react react-dom three three-viewport-gizmo plotly.js-dist-min papaparse
 ```
 
-Your app also needs `react-dom` to render React components; `baselode` does not import it. `zod` is an optional peer, needed only for the Tool UI entry points: `baselode/tool-ui`, `baselode/tool-ui/registry`, `baselode/tool-ui/contracts` and `baselode/assistant-ui`. `maplibre-gl` (5 or later) is an optional peer, needed only to show the Tool UI collar map; the app passes it in (see [Collar map](#collar-map)), and Baselode never imports it.
+Your app also needs `react-dom` to render React components; `baselode` does not import it. `zod` is an optional peer, needed only for the Tool UI entry points: `baselode/tool-ui`, `baselode/tool-ui/registry`, `baselode/tool-ui/contracts` and `baselode/assistant-ui`. `maplibre-gl` (5 or later) is an optional peer, needed only to show the Tool UI map; the app passes it in (see [Map](#map)), and Baselode never imports it.
 
 ## 3D sections and slabs
 
@@ -904,7 +904,7 @@ export default function App() {
 The canonical names are `baselode_strip_log`, `baselode_strip_log_grid`, `baselode_3d_scene`,
 `baselode_scatter_plot`, `baselode_histogram_plot`, `baselode_box_plot`,
 `baselode_violin_plot`, `baselode_ternary_plot`,
-`baselode_geophysics_raster` and `baselode_collar_map`. Alias only the primitives
+`baselode_geophysics_raster` and `baselode_map`. Alias only the primitives
 your backend names differently. Names must be unique.
 
 By default the adapter validates `part.result`. Use `payloadSource: 'args'` only
@@ -959,7 +959,7 @@ Each registry record exposes `kind`, `toolName`, `schema`, `callbacks`,
 registry as `BASELODE_TOOL_UI_CONTRACTS`, which is useful when integrating a
 framework other than assistant-ui.
 
-In that registry the 3D scene, geophysics raster and collar map components load on first render, so an app that only renders 2D plot results never downloads three.js. `BaselodeCollarMapToolUI` from `baselode/tool-ui` loads the same way. They suspend inside their own `Suspense` boundary and reserve their `height` while loading. Import `Baselode3DSceneToolUI` or `BaselodeGeophysicsRasterToolUI` directly to load them up front.
+In that registry the 3D scene, geophysics raster and map components load on first render, so an app that only renders 2D plot results never downloads three.js. `BaselodeMapToolUI` from `baselode/tool-ui` loads the same way. They suspend inside their own `Suspense` boundary and reserve their `height` while loading. Import `Baselode3DSceneToolUI` or `BaselodeGeophysicsRasterToolUI` directly to load them up front.
 
 Import the registry from `baselode/tool-ui/registry` when an app renders results only through it. That entry leaves out the direct component exports, so three.js is fetched only when a 3D result is rendered, provided the app keeps dynamic imports as separate chunks: native ES modules, or a bundler with code splitting (Vite and Rollup by default; esbuild with `splitting: true`). A single-file bundle inlines three.js. `baselode/tool-ui` re-exports `Baselode3DSceneToolUI`, which some bundlers and unbundled loaders fetch eagerly.
 
@@ -971,7 +971,7 @@ underneath, so install them, but the page writes no React:
 
 ```bash
 npm install baselode react react-dom plotly.js-dist-min zod
-# and three three-viewport-gizmo for the 3D scene, maplibre-gl for the collar map
+# and three three-viewport-gizmo for the 3D scene, maplibre-gl for the map
 ```
 
 ```js
@@ -998,12 +998,12 @@ afresh. `update` with the same content changes nothing the user set;
 changed content redraws as any new result does (charts keep their zoom,
 while a strip log resets its tracks and a 3D scene reframes). Use
 `setOptions` for theme or handler changes. `widgetProps` sets props for
-every result of a kind, such as `{ 'collar-map': { basemap: 'none' } }`
-(see "Collar map").
+every result of a kind, such as `{ map: { basemap: 'none' } }`
+(see "Map").
 
 The entry adds about 55 kB gzipped of Baselode code, shared with
 `baselode/tool-ui/registry` and `baselode/assistant-ui`. The 3D scene, the
-raster viewer and the collar map load only when a result of that kind is mounted. Plotly,
+raster viewer and the map load only when a result of that kind is mounted. Plotly,
 React and react-dom are peer dependencies the page provides.
 
 #### Tool UI events
@@ -1020,7 +1020,7 @@ Widgets report what the user does through callback props, listed in each registr
 | 3D scene | `onHoleClick` | `hole-click` | `{ holeId, project, md, point }`; `md` is the measured depth at the clicked point, or null |
 | 3D scene | `onStructureClick` | `structure-click` | `{ hole_id, depth, structure_type, dip, azimuth, comments }` |
 | 3D scene | `onBlockClick` | `block-click` | `{ block }`, the block row as drawn |
-| Collar map | `onHoleClick` | `hole-click` | `{ holeId, x, y }`, the collar's coordinates as given |
+| Map | `onFeatureClick` | `feature-click` | `{ id, label, properties, geometryType, longitude, latitude }`; `id` is the feature's position in `data.features` when it has none, and `longitude` and `latitude` are where the user clicked |
 | Scatter, histogram, box, violin, ternary | `onPointClick` | `point-click` | `{ rowIndexes, rows, trace }`; `trace` is null when the click covers several series |
 | Scatter, histogram, ternary | `onSelectionChange` | `selection-change` | `{ rowIndexes, rows }`, empty when the selection is cleared |
 
@@ -1108,7 +1108,7 @@ in the tool definitions tell the model the same numbers:
 | 3D scene | 200 holes, 20,000 trace points in all, 50 strip logs, 2,000 structural discs, 20,000 blocks |
 | Geophysics raster | 40,000 cells per band (about 200 by 200) |
 | Scatter, histogram, box, violin and ternary plots | 2,000 rows |
-| Collar map | 2,000 collars, 20,000 trace points in all |
+| Map | 5,000 features, 50,000 positions in all |
 
 These are guidance, not checks: larger results still validate and draw.
 Two helpers, also in `baselode/tool-ui/contracts`, thin data to fit:
@@ -1185,13 +1185,14 @@ result is a strip log's with `holes` in place of `hole`:
 
 Hole ids must be unique within a result.
 
-#### Collar map
+#### Map
 
-`baselode_collar_map` (kind `collar-map`, component
-`BaselodeCollarMapToolUI`) puts drillhole collars on a map in plan, drawn with
-[MapLibre](https://maplibre.org). Baselode never imports `maplibre-gl`, so
-apps without maps build without it. An app that shows collar maps installs
-`maplibre-gl` (5 or later) and passes it in once, before the first map:
+`baselode_map` (kind `map`, component `BaselodeMapToolUI`) draws GeoJSON
+points, lines and polygons on a map, such as drillhole collars, hole traces,
+samples and tenements, with [MapLibre](https://maplibre.org). Baselode never
+imports `maplibre-gl`, so apps without maps build without it. An app that
+shows maps installs `maplibre-gl` (5 or later) and passes it in once, before
+the first map:
 
 ```js
 import * as maplibregl from 'maplibre-gl';
@@ -1202,45 +1203,48 @@ setBaselodeMapLibre(maplibregl);
 
 `setBaselodeMapLibre` is also exported by `baselode/tool-ui/registry`,
 `baselode/tool-ui/mount` and `baselode/assistant-ui`. Until it is called,
-a collar map says it needs MapLibre.
+a map says it needs MapLibre.
 
 ```js
 {
-  id: 'prospect-collars',
+  id: 'prospect',
   crs: 'EPSG:28351',
-  collars: [
-    { id: 'DH1', x: 384200, y: 6612400, depth: 120, max_au_ppm: 2.1 },
-    { id: 'DH2', x: 384300, y: 6612480, depth: 80, max_au_ppm: 0.3 },
-  ],
+  data: {
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', id: 'DH1', geometry: { type: 'Point', coordinates: [384200, 6612400] }, properties: { depth: 120, max_au_ppm: 2.1 } },
+      { type: 'Feature', id: 'DH2', geometry: { type: 'Point', coordinates: [384300, 6612480] }, properties: { depth: 80, max_au_ppm: 0.3 } },
+      { type: 'Feature', id: 'DH1', geometry: { type: 'LineString', coordinates: [[384200, 6612400], [384242, 6612442]] } },
+      { type: 'Feature', id: 'E 51/1234', geometry: { type: 'Polygon', coordinates: [[[384080, 6612280], [384720, 6612240], [384760, 6612780], [384080, 6612280]]] } },
+    ],
+  },
   colorBy: 'max_au_ppm',
-  traces: [{ holeId: 'DH1', path: [[384200, 6612400], [384242, 6612442]] }],
 }
 ```
 
-- **Coordinates:** `x` and `y` are longitude and latitude, or eastings and northings with their `crs`: an EPSG code or a proj4 definition. MGA and AMG zones (GDA2020, GDA94, AGD84, AGD66) and the WGS84 UTM zones work by code; register others with `proj4.defs`. A proj4 definition may leave out a datum shift that moves collars by tens of metres, so the Python builder converts other systems to longitude and latitude with pyproj. A local mine grid can't be placed on a map; convert it first. A prospect across the 180° meridian opens at its own scale.
-- **Colour and size:** `colorBy` colours collars by a number on Baselode's assay ramp, or by text with one colour per value (`colourMap` names the colours). `sizeBy` sizes them by a number. The legend under the map hides and shows its entries.
-- **Traces and labels:** `traces` draws inclined holes in plan; a trace of a hole not among the collars is left out. Hole ids are written beside the collars when there are 30 or fewer, or as `labels` says.
-- **Interaction:** pointing at a collar shows its values. Clicking it calls `onHoleClick({ holeId, x, y })`, which the toolkit reports as `hole-click` ("The user clicked drillhole DH1."). The mouse wheel zooms the map while the pointer is over it; the buttons zoom and show every collar again.
+- **Features:** `data` is a GeoJSON FeatureCollection of Point, MultiPoint, LineString, MultiLineString, Polygon and MultiPolygon features. Polygon rings must close: the last position repeats the first. A feature's `id` names it; its `properties` are the values to show, colour or size by. The component also takes an array of features. Polygons draw under lines, and lines under points.
+- **Coordinates:** positions are longitude and latitude, or eastings and northings with their `crs`: an EPSG code or a proj4 definition. MGA and AMG zones (GDA2020, GDA94, AGD84, AGD66) and the WGS84 UTM zones work by code; register others with `proj4.defs`. A proj4 definition may leave out a datum shift that moves features by tens of metres, so the Python builder converts other systems to longitude and latitude with pyproj. A local mine grid can't be placed on a map; convert it first. Lines and polygons across the 180° meridian take the short way, and an area across it opens at its own scale. A feature with a position that can't be placed is left out, and the map says how many.
+- **Colour and size:** `colorBy` colours every kind of feature by a number on Baselode's assay ramp, or by text with one colour per value (`colourMap` names the colours); `color` colours features without a `colorBy` value (default: gold without `colorBy`, grey for missing values). `sizeBy` sizes points by a number. The legend under the map hides and shows its entries on points, lines and polygons alike.
+- **Labels:** points are named beside them by `labelBy`, or by their id when that is missing, when there are 30 or fewer and none share a position, or as `labels` says.
+- **Interaction:** pointing at a feature shows its values, with the coordinates of a point. Clicking it calls `onFeatureClick({ id, label, properties, geometryType, longitude, latitude })`, with the longitude within ±180°, which the toolkit reports as `feature-click` ("The user clicked DH1 on the map."); a point is picked before a line, and a line before a polygon. The mouse wheel zooms the map while the pointer is over it; the button in the corner shows everything again.
 - **Graphics memory:** each map holds a WebGL context, and browsers allow only a few, so a map is created only when the user scrolls near it. A map that loses its context, or whose basemap style fails to load, says so and offers **Try again**.
 - **Theme:** a theme change repaints the map's background in place, keeping the user's view.
 
-Hole ids must be unique within a result.
-
 **Basemap.** A result may ask for `basemap: 'satellite'` (Esri World
 Imagery, the default) or `'none'`. The app showing the widget chooses for
-every collar map through the `widgetProps` option of the assistant-ui toolkit
+every map through the `widgetProps` option of the assistant-ui toolkit
 or `mountBaselodeToolUi`, which is drawn over the result's own props:
 
 ```js
 createBaselodeAssistantUiToolkit({
-  widgetProps: { 'collar-map': { basemap: 'https://tiles.example.com/styles/outdoor/style.json' } },
+  widgetProps: { map: { basemap: 'https://tiles.example.com/styles/outdoor/style.json' } },
 });
 ```
 
 `basemap` is then `'satellite'`, `'none'`, a MapLibre style URL or a style
 object. Tile services ask to be credited; the map shows the credits of its
-sources, including those a source reads from its TileJSON, in a corner, beside a small **i** button, and folds them away once the
-user moves the map. A page whose content security policy limits images or
+sources, including those a source reads from its TileJSON, behind a small **i** button in a corner: they are folded
+until the user opens them, and fold again once the user moves the map. A page whose content security policy limits images or
 connections must allow the tile servers, such as `server.arcgisonline.com`
 for satellite imagery, or use `'none'`.
 
@@ -1320,38 +1324,45 @@ import { BaselodeToolUiThemeProvider } from 'baselode/tool-ui';
 </BaselodeToolUiThemeProvider>
 ```
 
-The card colours are `--baselode-tool-*` CSS variables taken from the Baselode light and dark palettes, chosen by the card's `data-baselode-theme` attribute. The stylesheet sets them with no specificity, so any rule of your own wins:
+#### Styling Tool UI in your app
+
+The widgets take your app's styling. Set any of these CSS variables on the widgets or on any ancestor (`html`, `body`, a chat column), and every card, chart, map and raster uses them: the Plotly charts' paper, text, grid and hover labels, and the map's background, labels and point colours. Those you leave unset keep Baselode's light or dark value, chosen by the card's theme:
 
 ```css
-.my-assistant-theme .baselode-tool[data-baselode-theme='baselode'] {
-  --baselode-tool-bg: #ffffff;
-  --baselode-tool-panel: #f8fafc;
-  --baselode-tool-ink: #1e293b;
-  --baselode-tool-ink-soft: #64748b;
-  --baselode-tool-grid: #e8e8e8;
-  --baselode-tool-line: #d0d0d0;
-  --baselode-tool-accent: #f59e0b;
-  --baselode-tool-muted-1: #94a3b8;
-  --baselode-tool-muted-2: #cbd5e1;
-  --baselode-tool-muted-3: #e2e8f0;
-  --baselode-tool-primary: #8b1e3f;
+.chat {
+  --baselode-tool-panel: #2e2927;  /* card background */
+  --baselode-tool-bg: #3e3836;     /* chart paper, menus, inputs */
+  --baselode-tool-ink: #ede6da;    /* text */
+  --baselode-tool-ink-soft: #c9bfb0;
+  --baselode-tool-muted-1: #978d7f;
+  --baselode-tool-grid: rgba(237, 230, 218, 0.12);
+  --baselode-tool-line: rgba(237, 230, 218, 0.12);
 }
 ```
 
-The card frame has hooks of its own, unset by default. Set them on the cards or on any ancestor:
-
 | Variable | Controls |
 |---|---|
-| `--baselode-tool-font`, `--baselode-tool-title-font` | Body and title font families |
+| `--baselode-tool-bg`, `-panel` | Chart, menu and input background; card background |
+| `--baselode-tool-ink`, `-ink-soft` | Text; quieter text (titles, ticks, captions) |
+| `--baselode-tool-grid`, `-line` | Chart grid; axis lines and control edges |
+| `--baselode-tool-accent`, `-primary` | Focus rings and highlights |
+| `--baselode-tool-muted-1`, `-muted-2`, `-muted-3` | Dividers, borders and quiet fills |
+| `--baselode-tool-map-point` | Map features without a colour (`#b4c49c`) |
+| `--baselode-tool-map-edge` | Map point edges (`#1a1714`) |
+| `--baselode-tool-map-no-value` | Map features without a value to colour by (`#94a3b8`) |
+| `--baselode-tool-font`, `--baselode-tool-title-font` | Body and title font; by default the app's font |
 | `--baselode-tool-radius`, `--baselode-tool-control-radius` | Card and select corner radius |
 | `--baselode-tool-surface` | Card background (any `background` value, gradients included) |
 | `--baselode-tool-header-bg` | Header background |
 | `--baselode-tool-control-bg` | Select background |
 | `--baselode-tool-border-color` | Card border and dividers |
+| `--baselode-tool-divider` | Header and legend rules |
 | `--baselode-tool-shadow` | Card shadow |
 | `--baselode-tool-backdrop` | A `backdrop-filter` for the card |
 
-The `baselode-style` package sets these for the Baselode look, and its opt-in liquid glass scheme (`class="glass"`) turns the cards into frosted glass.
+The text uses your app's font unless `--baselode-tool-font` is set. Charts and maps read the values when they draw and again when the page switches between light and dark, so set different values per scheme (for example under `.dark`) to restyle both. A `template` of `plotly-default` keeps Plotly's own look.
+
+The `baselode-style` package sets the frame variables for the Baselode look, and its opt-in liquid glass scheme (`class="glass"`) turns the cards into frosted glass.
 
 ### Plotly templates
 

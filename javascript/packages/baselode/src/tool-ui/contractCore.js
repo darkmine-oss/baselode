@@ -5,10 +5,10 @@
 
 import {
   SerializableBaselode3DSceneSchema,
-  SerializableBaselodeCollarMapSchema,
   SerializableBaselodeGeophysicsRasterSchema,
   SerializableBaselodeBoxPlotSchema,
   SerializableBaselodeHistogramPlotSchema,
+  SerializableBaselodeMapSchema,
   SerializableBaselodeScatterPlotSchema,
   SerializableBaselodeStripLogGridSchema,
   SerializableBaselodeStripLogSchema,
@@ -27,7 +27,7 @@ export const BASELODE_TOOL_UI_KINDS = Object.freeze({
   BOX_PLOT: 'box-plot',
   VIOLIN_PLOT: 'violin-plot',
   TERNARY_PLOT: 'ternary-plot',
-  COLLAR_MAP: 'collar-map',
+  MAP: 'map',
 });
 
 export const BASELODE_TOOL_UI_TOOL_NAMES = Object.freeze({
@@ -40,7 +40,7 @@ export const BASELODE_TOOL_UI_TOOL_NAMES = Object.freeze({
   [BASELODE_TOOL_UI_KINDS.BOX_PLOT]: 'baselode_box_plot',
   [BASELODE_TOOL_UI_KINDS.VIOLIN_PLOT]: 'baselode_violin_plot',
   [BASELODE_TOOL_UI_KINDS.TERNARY_PLOT]: 'baselode_ternary_plot',
-  [BASELODE_TOOL_UI_KINDS.COLLAR_MAP]: 'baselode_collar_map',
+  [BASELODE_TOOL_UI_KINDS.MAP]: 'baselode_map',
 });
 
 const TOOL_UI_STYLES = Object.freeze(['baselode/tool-ui/style.css']);
@@ -119,10 +119,10 @@ export const BASELODE_TOOL_UI_SCHEMA_CONTRACTS = Object.freeze({
     SerializableBaselodeTernaryPlotSchema,
     { callbacks: CHART_CALLBACKS },
   ),
-  [BASELODE_TOOL_UI_KINDS.COLLAR_MAP]: schemaContract(
-    BASELODE_TOOL_UI_KINDS.COLLAR_MAP,
-    SerializableBaselodeCollarMapSchema,
-    { callbacks: ['onHoleClick'], peerDependencies: MAP_PEERS },
+  [BASELODE_TOOL_UI_KINDS.MAP]: schemaContract(
+    BASELODE_TOOL_UI_KINDS.MAP,
+    SerializableBaselodeMapSchema,
+    { callbacks: ['onFeatureClick'], peerDependencies: MAP_PEERS },
   ),
 });
 
@@ -186,8 +186,8 @@ export function isBaselodeToolUiResultEmpty(kind, value) {
     case BASELODE_TOOL_UI_KINDS.VIOLIN_PLOT:
     case BASELODE_TOOL_UI_KINDS.TERNARY_PLOT:
       return !value?.rows?.length;
-    case BASELODE_TOOL_UI_KINDS.COLLAR_MAP:
-      return !value?.collars?.length;
+    case BASELODE_TOOL_UI_KINDS.MAP:
+      return !value?.data?.features?.length;
     default:
       throw new TypeError(`Unknown Baselode Tool UI kind: ${String(kind)}`);
   }
