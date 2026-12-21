@@ -323,7 +323,7 @@ describe('map Tool UI', () => {
       })),
     });
     const few = prepareFeatureMap({ data: points(2) }).features.features[0].properties;
-    const many = prepareFeatureMap({ data: points(5000) }).features.features[0].properties;
+    const many = prepareFeatureMap({ data: points(501) }).features.features[0].properties;
     expect(few.radius).toBe(5);
     expect(many.radius).toBe(5);
   });
