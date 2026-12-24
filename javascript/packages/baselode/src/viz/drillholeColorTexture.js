@@ -78,7 +78,9 @@ export function getCategoryHexColor(category) {
  */
 export function holeBaseColor(index) {
   const hue = ((index * 137.5) % 360) / 360;
-  return new THREE.Color().setHSL(hue, 0.62, 0.52);
+  // The palette describes display colours. Keep the working colour linear,
+  // just like an explicit hex colour from an assay or lithology palette.
+  return new THREE.Color().setHSL(hue, 0.62, 0.52, THREE.SRGBColorSpace);
 }
 
 /**
@@ -600,7 +602,8 @@ export function createHoleTexture(data, count, textureWidth = PACKED_TEXTURE_WID
 export function sampleLayerColorBytes(layer, holeIndex, mdNorm, fallback) {
   if (!layer || layer.mode === 'none' || !layer.intervalData) {
     const c = fallback || holeBaseColor(holeIndex);
-    return [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)];
+    const rgb = c.getHex(THREE.SRGBColorSpace);
+    return [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
   }
   const x = Math.min(layer.width - 1, Math.max(0, Math.floor(mdNorm * layer.width)));
   const t = layer.intervalData[holeIndex * layer.width + x];

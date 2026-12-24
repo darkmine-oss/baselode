@@ -49,9 +49,24 @@ export function pointAtNormalisedDepth(hole, t, out = new THREE.Vector3()) {
  * @returns {LineSegments2}
  */
 export function buildDrillholeLines(holesMeta, layer, opts = {}) {
-  const positions = [];
-  const colors = [];
-  const segmentToHole = [];
+  // One segment per survey span plus at most one extra per colour
+  // transition. Coincident boundaries need just one split. Allocate GPU
+  // buffers directly instead of growing two large arrays of JS numbers.
+  let capacity = 0;
+  const data = layer?.intervalData;
+  for (const hole of holesMeta) {
+    capacity += hole.mds.length - 1;
+    if (!data) continue;
+    const start = hole.index * layer.width;
+    const end = start + layer.width;
+    for (let i = start + 1; i < end; i += 1) {
+      if (data[i] !== data[i - 1]) capacity += 1;
+    }
+  }
+  const positions = new Float32Array(capacity * 6);
+  const colors = new Float32Array(capacity * 6);
+  const segmentToHole = new Uint32Array(capacity);
+  let count = 0;
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const tmpColor = new THREE.Color();
@@ -59,38 +74,49 @@ export function buildDrillholeLines(holesMeta, layer, opts = {}) {
   const ghost = opts.ghostColor || new THREE.Color(0xffffff);
   const ghostMix = opts.ghostMix ?? 0.12;
 
+  function append(end, index) {
+    if (a.distanceToSquared(end) >= 1e-12) {
+      const offset = count * 6;
+      positions[offset] = a.x - origin.x;
+      positions[offset + 1] = a.y - origin.y;
+      positions[offset + 2] = a.z - origin.z;
+      positions[offset + 3] = end.x - origin.x;
+      positions[offset + 4] = end.y - origin.y;
+      positions[offset + 5] = end.z - origin.z;
+      tmpColor.toArray(colors, offset);
+      tmpColor.toArray(colors, offset + 3);
+      segmentToHole[count++] = index;
+    }
+    a.copy(end);
+  }
+
   holesMeta.forEach((hole) => {
     const runs = intervalRunsForHole(layer, hole.index);
     const base = holeBaseColor(hole.index);
     const ghosted = opts.holeFlags ? opts.holeFlags[hole.index * 4 + 3] < 0.5 : false;
-    runs.forEach((run) => {
+    // Runs and stations are both ordered by measured depth. Walk them
+    // together, retaining every bend without rescanning from the collar.
+    const { points, mds } = hole;
+    a.copy(points[0]);
+    let station = 1;
+    for (const run of runs) {
       const [r, g, bb] = sampleLayerColorBytes(layer, hole.index, (run.start + run.end) / 2, base);
       tmpColor.setRGB(r / 255, g / 255, bb / 255, THREE.SRGBColorSpace);
       if (ghosted) tmpColor.lerpColors(ghost, tmpColor, ghostMix);
-      // Break the run at survey stations so curved holes stay curved.
-      const mdStart = hole.mdMin + run.start * hole.length;
       const mdEnd = hole.mdMin + run.end * hole.length;
-      const breakpoints = [run.start];
-      for (let i = 1; i < hole.mds.length - 1; i += 1) {
-        const md = hole.mds[i];
-        if (md > mdStart && md < mdEnd) breakpoints.push((md - hole.mdMin) / hole.length);
+      while (station < mds.length - 1 && mds[station] < mdEnd) {
+        append(points[station++], hole.index);
       }
-      breakpoints.push(run.end);
-      for (let i = 0; i < breakpoints.length - 1; i += 1) {
-        pointAtNormalisedDepth(hole, breakpoints[i], a);
-        pointAtNormalisedDepth(hole, breakpoints[i + 1], b);
-        if (a.distanceToSquared(b) < 1e-12) continue;
-        positions.push(a.x - origin.x, a.y - origin.y, a.z - origin.z, b.x - origin.x, b.y - origin.y, b.z - origin.z);
-        colors.push(tmpColor.r, tmpColor.g, tmpColor.b, tmpColor.r, tmpColor.g, tmpColor.b);
-        segmentToHole.push(hole.index);
-      }
-    });
+      const fraction = (mdEnd - mds[station - 1]) / (mds[station] - mds[station - 1]);
+      b.lerpVectors(points[station - 1], points[station], Math.min(1, fraction));
+      append(b, hole.index);
+    }
   });
 
   const geometry = new LineSegmentsGeometry();
-  if (positions.length) {
-    geometry.setPositions(positions);
-    geometry.setColors(colors);
+  if (count) {
+    geometry.setPositions(positions.subarray(0, count * 6));
+    geometry.setColors(colors.subarray(0, count * 6));
   }
   const material = new LineMaterial({
     color: 0xffffff,
@@ -98,12 +124,12 @@ export function buildDrillholeLines(holesMeta, layer, opts = {}) {
     linewidth: opts.lineWidth ?? 2.5,
     worldUnits: false,
     fog: true,
+    toneMapped: false,
   });
   if (opts.resolution) material.resolution.copy(opts.resolution);
   const lines = new LineSegments2(geometry, material);
   lines.name = 'baselode-drillhole-lines';
-  lines.userData.segmentToHole = segmentToHole;
-  lines.computeLineDistances?.();
+  lines.userData.segmentToHole = segmentToHole.subarray(0, count);
   return lines;
 }
 

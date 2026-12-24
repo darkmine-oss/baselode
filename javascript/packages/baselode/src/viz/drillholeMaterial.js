@@ -76,7 +76,7 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
   material.envMap = opts.envMap || null;
   material.envMapIntensity = opts.envMapIntensity ?? 0.7;
   material.userData.uniforms = uniforms;
-  material.customProgramCacheKey = () => 'baselode-drillhole-tube-v3';
+  material.customProgramCacheKey = () => 'baselode-drillhole-tube-v4';
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -135,7 +135,6 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
         uniform float uMode;
         uniform float uModePrev;
         uniform float uMix;
-        uniform float uSelected;
         uniform vec3 uNoDataColor;
         uniform vec3 uGhostColor;
         uniform float uGhostMix;
@@ -195,13 +194,17 @@ export function createDrillholeTubeMaterial(uniforms, opts = {}) {
           baselodeColor = mix(prev, baselodeColor, uMix);
         }
         if (baselodeHole.a < 0.5) baselodeColor = mix(uGhostColor, baselodeColor, uGhostMix);
-        if (uSelected >= 0.0 && abs(vHole - uSelected) > 0.5) {
-          float lum = dot(baselodeColor, vec3(0.299, 0.587, 0.114));
-          baselodeColor = mix(baselodeColor, vec3(lum), 0.7) * 0.85;
-        }
+        // Selection changes radius in the vertex shader, never the data.
         vec4 diffuseColor = vec4( baselodeColor * diffuse, opacity );`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (uSelected >= 0.0 && abs(vHole - uSelected) < 0.5) totalEmissiveRadiance += baselodeColor * 0.22;`);
+      .replace('#include <tonemapping_fragment>', `
+        // Retain the shape from the scene lighting without adding white
+        // specular highlights or tinting the palette. Shade in linear space
+        // before Three converts the result to the output colour space.
+        const vec3 baselodeLuma = vec3(0.2126, 0.7152, 0.0722);
+        float baselodeLight = dot(gl_FragColor.rgb, baselodeLuma)
+          / max(dot(diffuseColor.rgb, baselodeLuma), 0.0001);
+        gl_FragColor.rgb = diffuseColor.rgb * mix(0.76, 1.0, clamp(baselodeLight, 0.0, 1.0));
+        #include <tonemapping_fragment>`);
   };
 
   return material;
