@@ -33,6 +33,20 @@ describe('createDrillholeTubeMaterial', () => {
     expect(createDrillholeTubeMaterial(createDrillholeUniforms()).toneMapped).toBe(false);
   });
 
+  it('limits lighting to neutral shading and selects by width without bleaching other traces', () => {
+    const material = createDrillholeTubeMaterial(createDrillholeUniforms());
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    material.onBeforeCompile(shader);
+    const { vertexShader, fragmentShader } = shader;
+    expect(vertexShader).toContain('baselodeRadius *= uSelectedBoost');
+    expect(fragmentShader).not.toContain('uSelected');
+    expect(fragmentShader).toContain('mix(uGhostColor, baselodeColor, uGhostMix)');
+    expect(fragmentShader).toContain('vec4 diffuseColor = vec4( baselodeColor * diffuse, opacity );');
+    const shade = fragmentShader.indexOf('gl_FragColor.rgb = diffuseColor.rgb * mix(0.76, 1.0, clamp(baselodeLight, 0.0, 1.0))');
+    expect(shade).toBeGreaterThan(fragmentShader.indexOf('#include <opaque_fragment>'));
+    expect(shade).toBeLessThan(fragmentShader.indexOf('#include <colorspace_fragment>'));
+  });
+
   it("takes the scene's environment map so its own envMapIntensity applies", () => {
     const envMap = new THREE.Texture();
     const material = createDrillholeTubeMaterial(createDrillholeUniforms(), { envMap });

@@ -293,7 +293,7 @@ export function setDrillholeFilter(sceneCtx, visibleIds) {
 }
 
 /**
- * Highlight a hole (and quieten the rest).  Pass null to clear.
+ * Highlight a hole by width, keeping the other colours intact. Pass null to clear.
  * @param {object} sceneCtx
  * @param {string|null} holeId
  * @returns {boolean} true when a hole was selected
@@ -501,6 +501,7 @@ export function updateDrillholeFrame(sceneCtx, { dt = 0.016, viewportHeight = 1 
     const threshold = layer.lod.pixelThreshold ?? 1.1;
     useLines = layer.lod.active ? pixelRadius < threshold * 1.5 : pixelRadius < threshold;
   }
+  layer.uniforms.uScreenRadius.value = layer.screenPixels;
   if (useLines) {
     if (!layer.lines || layer.linesDirty) rebuildLines(sceneCtx);
     if (layer.lines) {
@@ -515,6 +516,10 @@ export function updateDrillholeFrame(sceneCtx, { dt = 0.016, viewportHeight = 1 
     const selected = layer.selectedIndex >= 0 ? layer.holes[layer.selectedIndex] : null;
     if (layer.mesh) {
       if (selected) {
+        // Only the selected tube is drawn here. If its world radius is a
+        // fraction of a pixel the width boost would otherwise be hidden
+        // inside the line. Start the boost at the line's radius or wider.
+        layer.uniforms.uScreenRadius.value = Math.max(pixelRadius, layer.lines.material.linewidth / 2);
         layer.geometry.setDrawRange(selected.indexStart, selected.indexCount);
         layer.mesh.visible = true;
       } else {
